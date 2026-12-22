@@ -454,6 +454,40 @@ async fn too_many_sessions() {
     assert_eq!(server.handle.metrics().rejected_sessions, 1);
 }
 
+/// Regression (security review): sessions that are created but never activated (no
+/// authentication needed) used to occupy the session table until their timeout (up to 1 h).
+#[tokio::test]
+async fn sessions_never_activated_are_evicted_when_full() {
+    let server = start_with(|b| {
+        b.allow_anonymous(true).limits(ServerLimits {
+            max_sessions: 2,
+            ..Default::default()
+        })
+    })
+    .await;
+    let mut a = Client::connect(&server, SecurityPolicy::None, MessageSecurityMode::None).await;
+    a.create_session_with(3_600_000.0).await.unwrap();
+    let mut b = Client::connect(&server, SecurityPolicy::None, MessageSecurityMode::None).await;
+    b.create_session_with(3_600_000.0).await.unwrap();
+    // the table is full of sessions nobody activated: a new client still gets one
+    let mut c = Client::connect(&server, SecurityPolicy::None, MessageSecurityMode::None).await;
+    c.create_session().await;
+    c.activate_anonymous().await.unwrap();
+    // the oldest one was evicted, the other one still works
+    assert_eq!(
+        a.activate_anonymous().await.unwrap_err(),
+        StatusCode::BAD_SESSION_ID_INVALID
+    );
+    b.activate_anonymous().await.unwrap();
+    assert_eq!(server.handle.metrics().sessions, 2);
+    // activated sessions are never evicted
+    let mut d = Client::connect(&server, SecurityPolicy::None, MessageSecurityMode::None).await;
+    assert_eq!(
+        d.create_session_with(10_000.0).await.unwrap_err(),
+        StatusCode::BAD_TOO_MANY_SESSIONS
+    );
+}
+
 /// Password verifications are rate-limited by a semaphore (Argon2 uses ~19 MiB each):
 /// concurrent logins still all complete.
 #[tokio::test]

@@ -76,7 +76,16 @@ impl Session {
     }
 
     pub fn is_expired(&self, now: Instant) -> bool {
-        now.saturating_duration_since(*self.last_activity.lock()) > self.timeout
+        let timeout = if self.state.lock().activated {
+            self.timeout
+        } else {
+            self.timeout.min(ACTIVATION_TIMEOUT)
+        };
+        now.saturating_duration_since(self.last_activity()) > timeout
+    }
+
+    fn last_activity(&self) -> Instant {
+        *self.last_activity.lock()
     }
 
     pub fn access(&self) -> AccessContext {
@@ -85,6 +94,9 @@ impl Session {
 }
 
 /// All sessions, indexed by authentication token.
+/// A session must be activated within this delay (or its own timeout, if shorter).
+pub(crate) const ACTIVATION_TIMEOUT: Duration = Duration::from_secs(30);
+
 #[derive(Debug, Default)]
 pub(crate) struct SessionManager {
     sessions: RwLock<HashMap<NodeId, Arc<Session>>>,
@@ -92,13 +104,26 @@ pub(crate) struct SessionManager {
 
 impl SessionManager {
     /// Inserts a session unless `max` sessions exist already.
-    pub fn insert(&self, session: Arc<Session>, max: usize) -> Result<(), StatusCode> {
+    /// Insert a new session. When `max` sessions exist, the oldest session that was never
+    /// activated is evicted (and returned) to make room: unauthenticated clients cannot
+    /// lock legitimate ones out by creating sessions they never activate. Without such a
+    /// session the call fails with `BadTooManySessions`.
+    pub fn insert(&self, session: Arc<Session>, max: usize) -> Result<Option<Arc<Session>>, StatusCode> {
         let mut map = self.sessions.write();
+        let mut evicted = None;
         if map.len() >= max {
-            return Err(StatusCode::BAD_TOO_MANY_SESSIONS);
+            let oldest = map
+                .iter()
+                .filter(|(_, s)| !s.state.lock().activated)
+                .min_by_key(|(_, s)| s.last_activity())
+                .map(|(k, _)| k.clone());
+            match oldest.and_then(|k| map.remove(&k)) {
+                Some(s) => evicted = Some(s),
+                None => return Err(StatusCode::BAD_TOO_MANY_SESSIONS),
+            }
         }
         map.insert(session.auth_token.clone(), session);
-        Ok(())
+        Ok(evicted)
     }
 
     pub fn get(&self, token: &NodeId) -> Option<Arc<Session>> {
