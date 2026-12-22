@@ -52,7 +52,7 @@ time = { version = "0.3", default-features = false, features = ["std"] }
 rustls-pki-types = "1"
 tempfile = "3"
 zeroize = { version = "1", features = ["derive"] }
-quick-xml = "0.37"
+quick-xml = "0.43"
 parking_lot = "0.12"
 proptest = "1"
 criterion = "0.5"

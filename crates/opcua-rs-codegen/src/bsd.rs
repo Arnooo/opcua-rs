@@ -55,9 +55,9 @@ pub struct Dictionary {
 fn attr(e: &BytesStart<'_>, name: &str) -> Result<Option<String>, Error> {
     for a in e.attributes() {
         let a = a.map_err(|err| Error(format!("bad attribute: {err}")))?;
-        if a.key.local_name().as_ref() == name.as_bytes() {
+        if a.key.local_name().as_ref() == name {
             let v = a
-                .unescape_value()
+                .normalized_value(quick_xml::XmlVersion::Implicit1_0)
                 .map_err(|err| Error(format!("bad attribute value: {err}")))?;
             return Ok(Some(v.into_owned()));
         }
@@ -124,7 +124,7 @@ pub fn parse(xml: &str) -> Result<Dictionary, Error> {
             Event::End(e) => close(e.local_name().as_ref(), &mut current, &mut dict, &mut in_doc),
             Event::Text(t) => {
                 if in_doc {
-                    let text = t.unescape().map_err(|e| Error(format!("XML text error: {e}")))?;
+                    let text = t.xml10_content();
                     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
                     match &mut current {
                         Current::Struct(s) => s.doc = Some(text),
@@ -142,7 +142,7 @@ pub fn parse(xml: &str) -> Result<Dictionary, Error> {
 
 fn open(e: &BytesStart<'_>, current: &mut Current, in_doc: &mut bool) -> Result<(), Error> {
     match e.local_name().as_ref() {
-        b"StructuredType" => {
+        "StructuredType" => {
             *current = Current::Struct(StructType {
                 name: req_attr(e, "Name")?,
                 base: attr(e, "BaseType")?.as_deref().map(parse_type_ref),
@@ -150,7 +150,7 @@ fn open(e: &BytesStart<'_>, current: &mut Current, in_doc: &mut bool) -> Result<
                 fields: Vec::new(),
             });
         }
-        b"EnumeratedType" => {
+        "EnumeratedType" => {
             *current = Current::Enum(EnumType {
                 name: req_attr(e, "Name")?,
                 bits: parse_num(attr(e, "LengthInBits")?, "LengthInBits")?.unwrap_or(32),
@@ -159,12 +159,12 @@ fn open(e: &BytesStart<'_>, current: &mut Current, in_doc: &mut bool) -> Result<
                 values: Vec::new(),
             });
         }
-        b"Field" => {
+        "Field" => {
             if let Current::Struct(s) = current {
                 s.fields.push(parse_field(e)?);
             }
         }
-        b"EnumeratedValue" => {
+        "EnumeratedValue" => {
             if let Current::Enum(en) = current {
                 let name = req_attr(e, "Name")?;
                 let value = parse_num(attr(e, "Value")?, "Value")?
@@ -172,16 +172,16 @@ fn open(e: &BytesStart<'_>, current: &mut Current, in_doc: &mut bool) -> Result<
                 en.values.push((name, value));
             }
         }
-        b"Documentation" => *in_doc = true,
+        "Documentation" => *in_doc = true,
         _ => {}
     }
     Ok(())
 }
 
-fn close(name: &[u8], current: &mut Current, dict: &mut Dictionary, in_doc: &mut bool) {
+fn close(name: &str, current: &mut Current, dict: &mut Dictionary, in_doc: &mut bool) {
     match name {
-        b"Documentation" => *in_doc = false,
-        b"StructuredType" | b"EnumeratedType" => match std::mem::replace(current, Current::None) {
+        "Documentation" => *in_doc = false,
+        "StructuredType" | "EnumeratedType" => match std::mem::replace(current, Current::None) {
             Current::Struct(s) => dict.structs.push(s),
             Current::Enum(e) => dict.enums.push(e),
             Current::None => {}
