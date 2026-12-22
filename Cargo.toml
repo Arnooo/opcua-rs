@@ -1,0 +1,62 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+repository = "https://github.com/Arnooo/opcua-rs"
+homepage = "https://github.com/Arnooo/opcua-rs"
+authors = ["opcua-rs contributors"]
+keywords = ["opcua", "opc-ua", "iiot", "industrial", "automation"]
+categories = ["network-programming", "asynchronous"]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+indexing_slicing = "warn"
+cast_possible_truncation = "warn"
+
+[workspace.dependencies]
+opcua-rs-types = { path = "crates/opcua-rs-types", version = "0.1.0" }
+opcua-rs-crypto = { path = "crates/opcua-rs-crypto", version = "0.1.0" }
+opcua-rs-transport = { path = "crates/opcua-rs-transport", version = "0.1.0" }
+opcua-rs-secure-channel = { path = "crates/opcua-rs-secure-channel", version = "0.1.0" }
+opcua-rs-address-space = { path = "crates/opcua-rs-address-space", version = "0.1.0" }
+opcua-rs-server = { path = "crates/opcua-rs-server", version = "0.1.0" }
+opcua-rs-client = { path = "crates/opcua-rs-client", version = "0.1.0" }
+
+bytes = "1"
+thiserror = "2"
+tracing = "0.1"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }
+tokio-util = { version = "0.7", features = ["codec"] }
+futures = "0.3"
+uuid = { version = "1", features = ["v4"] }
+aws-lc-rs = "1"
+x509-parser = "0.17"
+rcgen = "0.13"
+argon2 = "0.5"
+zeroize = { version = "1", features = ["derive"] }
+quick-xml = "0.37"
+parking_lot = "0.12"
+proptest = "1"
+criterion = "0.5"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[profile.bench]
+debug = true

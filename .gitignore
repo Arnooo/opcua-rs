@@ -1,0 +1,13 @@
+/target
+**/*.rs.bk
+/fuzz/target
+/fuzz/corpus
+/fuzz/artifacts
+/tests/interop/node_modules
+/tests/interop/pki*
+/pki
+*.pem
+*.der
+!crates/**/testdata/**/*.der
+!crates/**/testdata/**/*.pem
+.env

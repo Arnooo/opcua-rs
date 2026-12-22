@@ -1,0 +1,18 @@
+[package]
+name = "opcua-rs"
+description = "OPC UA server and client in safe, async Rust — a port of node-opcua."
+readme = "../../README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
