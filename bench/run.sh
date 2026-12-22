@@ -12,12 +12,13 @@
 #   RUST_THREADS=2        tokio worker threads of the Rust server
 #   VARS=1000 UPDATE_MS=0 bench namespace size and value update period of the servers
 #   SECURITY=none         passed to the load client (none | sign-encrypt)
+#   BIN_DIR=...           directory of bench_server and load (default target/release)
 # Build first: cargo build --release -p opcua-rs-bench; (cd bench && npm ci)
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/.." && pwd)"
-target="${CARGO_TARGET_DIR:-$root/target}/release"
+target="${BIN_DIR:-${CARGO_TARGET_DIR:-$root/target}/release}"
 which="${1:?rust|node|both}"
 shift
 REPEAT="${REPEAT:-3}"
