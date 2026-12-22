@@ -198,3 +198,65 @@ fn data_value_partial_masks() {
     let now = DataValue::new_now(1u32);
     assert!(now.source_timestamp.is_some() && now.server_timestamp.is_some());
 }
+
+/// Numeric arrays are encoded by blocks: same bytes as the element-wise encoding, around the
+/// block boundaries, and `BufferFull` on a too small fixed buffer.
+#[test]
+#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+fn numeric_array_block_encoding() {
+    fn reference<T: BinaryEncode>(type_id: u8, values: &[T]) -> Vec<u8> {
+        let mut out = vec![type_id | 0x80];
+        out.extend_from_slice(&(values.len() as i32).to_le_bytes());
+        for v in values {
+            v.encode(&mut out).unwrap();
+        }
+        out
+    }
+    for n in [0usize, 1, 63, 64, 65, 127, 128, 129, 511, 512, 513, 1000] {
+        let d: Vec<f64> = (0..n).map(|i| i as f64 * 0.5 - 7.25).collect();
+        assert_eq!(
+            encode_to_vec(&Variant::from(d.clone())).unwrap(),
+            reference(11, &d),
+            "f64 {n}"
+        );
+        let f: Vec<f32> = (0..n).map(|i| i as f32 * -1.5).collect();
+        assert_eq!(
+            encode_to_vec(&Variant::from(f.clone())).unwrap(),
+            reference(10, &f),
+            "f32 {n}"
+        );
+        let i: Vec<i16> = (0..n).map(|i| (i as i16).wrapping_mul(-321)).collect();
+        assert_eq!(
+            encode_to_vec(&Variant::from(i.clone())).unwrap(),
+            reference(4, &i),
+            "i16 {n}"
+        );
+        let u: Vec<u64> = (0..n)
+            .map(|i| (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))
+            .collect();
+        assert_eq!(
+            encode_to_vec(&Variant::from(u.clone())).unwrap(),
+            reference(9, &u),
+            "u64 {n}"
+        );
+        let b: Vec<u8> = (0..n).map(|i| i as u8).collect();
+        assert_eq!(
+            encode_to_vec(&Variant::from(b.clone())).unwrap(),
+            reference(3, &b),
+            "u8 {n}"
+        );
+        let s: Vec<i8> = (0..n).map(|i| (i as i8).wrapping_neg()).collect();
+        assert_eq!(
+            encode_to_vec(&Variant::from(s.clone())).unwrap(),
+            reference(2, &s),
+            "i8 {n}"
+        );
+        round_trip(&Variant::from(d));
+    }
+    let v = Variant::from(vec![1.0f64; 100]);
+    let mut small = [0u8; 100];
+    assert!(matches!(
+        v.encode(&mut &mut small[..]),
+        Err(EncodingError::BufferFull)
+    ));
+}
