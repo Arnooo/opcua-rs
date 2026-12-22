@@ -18,7 +18,7 @@ opcua-rs (facade)
 |---|---|
 | `opcua-rs-types` | basic-types, binary-stream, nodeid, guid, date-time, status-code, variant, data-value, extension-object, types, constants, factory |
 | `opcua-rs-codegen` | generator, schemas, code_gen |
-| `opcua-rs-crypto` | crypto (node-opcua-crypto), certificate-manager, security-ecc (later) |
+| `opcua-rs-crypto` | crypto (node-opcua-crypto), certificate-manager, security-ecc (ECC_nistP256 / P384) |
 | `opcua-rs-transport` | transport, chunkmanager, packet-assembler |
 | `opcua-rs-secure-channel` | secure-channel, service-secure-channel |
 | `opcua-rs-address-space` | address-space, address-space-base, nodesets, model |
