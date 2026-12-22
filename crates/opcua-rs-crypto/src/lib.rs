@@ -1,6 +1,54 @@
-//! OPC UA security policies, X.509 certificates and PKI trust store (port of node-opcua crypto and certificate-manager).
+//! OPC UA security policies, X.509 certificates and PKI trust store (port of node-opcua-crypto,
+//! node-opcua-certificate-manager and the crypto parts of node-opcua-secure-channel).
 //!
 //! Part of [opcua-rs](https://github.com/Arnooo/opcua-rs), a Rust port of node-opcua.
-//! Status: under construction.
+//!
+//! All cryptographic primitives come from [aws-lc-rs](https://docs.rs/aws-lc-rs) (constant-time
+//! RSA, AES, HMAC, SHA, CSPRNG). Certificates are parsed with `x509-parser` and generated with
+//! `rcgen` (aws-lc-rs backend).
+//!
+//! ```
+//! use opcua_rs_crypto::{SecurityPolicy, random_nonce};
+//!
+//! let policy = SecurityPolicy::from_uri("http://opcfoundation.org/UA/SecurityPolicy#Basic256Sha256").unwrap();
+//! let client_nonce = random_nonce(policy);
+//! let server_nonce = random_nonce(policy);
+//! // keys used by the client to secure the messages it sends
+//! let client_keys = policy.derive_keys(&server_nonce, &client_nonce);
+//! let mut chunk = vec![0u8; 64];
+//! let signature = policy.symmetric_sign(&client_keys, &chunk);
+//! policy.symmetric_verify(&client_keys, &chunk, &signature).unwrap();
+//! policy.symmetric_encrypt(&client_keys, &mut chunk).unwrap();
+//! policy.symmetric_decrypt(&client_keys, &mut chunk).unwrap();
+//! assert_eq!(chunk, vec![0u8; 64]);
+//! ```
+//!
+//! See `docs/API-crypto.md` for an overview.
 
 #![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+mod certificate;
+mod encoding;
+mod error;
+mod keys;
+mod password;
+mod pki;
+mod policy;
+mod random;
+mod user_token;
+
+pub use certificate::{Certificate, ExtendedKeyUsage, KeyUsage, MAX_CERTIFICATE_SIZE};
+pub use error::CryptoError;
+pub use keys::PrivateKey;
+pub use password::{hash_password, verify_password};
+pub use pki::{
+    CertificateManager, CertificateUsage, OwnCertificateParams, PkiOptions, VerifyContext,
+    create_self_signed_certificate,
+};
+pub use policy::{MessageSecurityMode, RsaPadding, SecurityPolicy, SymmetricKeys, p_sha256};
+pub use random::{random_bytes, random_nonce, try_random_bytes};
+pub use user_token::{decrypt_user_secret, encrypt_user_secret};
+
+/// Re-export of `zeroize` (used in return types).
+pub use zeroize;

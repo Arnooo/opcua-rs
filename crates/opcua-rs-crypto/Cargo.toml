@@ -15,3 +15,16 @@ categories.workspace = true
 workspace = true
 
 [dependencies]
+aws-lc-rs = { workspace = true }
+x509-parser = { workspace = true }
+rcgen = { workspace = true }
+argon2 = { workspace = true }
+zeroize = { workspace = true }
+thiserror = { workspace = true }
+parking_lot = { workspace = true }
+tracing = { workspace = true }
+time = { workspace = true }
+rustls-pki-types = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
