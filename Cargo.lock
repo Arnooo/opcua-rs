@@ -817,12 +817,26 @@ version = "0.1.0"
 name = "opcua-rs-address-space"
 version = "0.1.0"
 dependencies = [
+ "criterion",
  "opcua-rs-types",
  "parking_lot",
  "quick-xml",
  "thiserror",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "opcua-rs-bench"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "opcua-rs-address-space",
+ "opcua-rs-client",
+ "opcua-rs-server",
+ "opcua-rs-types",
+ "tokio",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -923,6 +937,7 @@ name = "opcua-rs-types"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "criterion",
  "proptest",
  "thiserror",
 ]

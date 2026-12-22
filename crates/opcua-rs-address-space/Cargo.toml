@@ -21,3 +21,10 @@ parking_lot.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "address_space"
+harness = false
