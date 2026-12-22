@@ -13,6 +13,13 @@ use crate::error::AddressSpaceError;
 use crate::ids;
 use crate::node::{MethodHandler, Node, NodeKind, Reference, ValueGetter, ValueSetter, VariableValue};
 
+/// Hasher of the node maps: foldhash (per-process random seed) instead of SipHash. Node ids
+/// are hashed on every Read / Browse / Write / set_value and SipHash was ~30 % of the CPU time
+/// of a 100-node Read; the keys are server-defined (clients cannot add nodes), and lookups
+/// with client-supplied ids cannot grow the tables (watchers exist only for existing nodes).
+pub(crate) type NodeHasher = foldhash::fast::RandomState;
+pub(crate) type NodeMap<V> = HashMap<NodeId, V, NodeHasher>;
+
 /// First numeric identifier generated for new nodes of a namespace (like node-opcua).
 pub(crate) const FIRST_GENERATED_ID: u32 = 1000;
 
@@ -27,13 +34,13 @@ const MAX_TYPE_DEPTH: usize = 64;
 /// `method_handler` take the read lock, Write / `set_value` / node management take the write
 /// lock. See `docs/API-address-space.md` for the locking guidance.
 pub struct AddressSpace {
-    pub(crate) nodes: HashMap<NodeId, Node>,
+    pub(crate) nodes: NodeMap<Node>,
     pub(crate) namespaces: Vec<String>,
     /// child type -> parent type (from `HasSubtype` references).
-    pub(crate) supertypes: HashMap<NodeId, NodeId>,
+    pub(crate) supertypes: NodeMap<NodeId>,
     /// next generated numeric id per namespace.
     pub(crate) next_ids: HashMap<u16, u32>,
-    pub(crate) watchers: Mutex<HashMap<NodeId, watch::Sender<DataValue>>>,
+    pub(crate) watchers: Mutex<NodeMap<watch::Sender<DataValue>>>,
 }
 
 impl fmt::Debug for AddressSpace {
@@ -56,11 +63,11 @@ impl AddressSpace {
     /// `["http://opcfoundation.org/UA/"]`.
     pub fn new_empty() -> Self {
         Self {
-            nodes: HashMap::new(),
+            nodes: NodeMap::default(),
             namespaces: vec![ids::OPC_UA_NAMESPACE.to_owned()],
-            supertypes: HashMap::new(),
+            supertypes: NodeMap::default(),
             next_ids: HashMap::new(),
-            watchers: Mutex::new(HashMap::new()),
+            watchers: Mutex::new(NodeMap::default()),
         }
     }
 

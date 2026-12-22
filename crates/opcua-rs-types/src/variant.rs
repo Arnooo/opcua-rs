@@ -281,6 +281,31 @@ macro_rules! with_array {
     };
 }
 
+/// Encodes fixed-size numeric elements (little endian) through a 512-byte stack block: one
+/// capacity check and one copy per block instead of per element (same bytes as encoding the
+/// elements one by one; `BufferFull` before writing anything when the buffer is too small).
+fn encode_le_elements<T, B: BufMut + ?Sized, const N: usize>(
+    values: &[T],
+    buf: &mut B,
+    to_le: impl Fn(&T) -> [u8; N],
+) -> EncodingResult<()> {
+    const BLOCK: usize = 512;
+    let total = values
+        .len()
+        .checked_mul(N)
+        .ok_or(EncodingError::Encoding("array too large"))?;
+    crate::encoding::ensure_capacity(buf, total)?;
+    let mut block = [0u8; BLOCK];
+    for chunk in values.chunks((BLOCK / N).max(1)) {
+        for (dst, v) in block.as_chunks_mut::<N>().0.iter_mut().zip(chunk) {
+            *dst = to_le(v);
+        }
+        let used = block.get(..chunk.len() * N).ok_or(EncodingError::BufferFull)?;
+        buf.put_slice(used);
+    }
+    Ok(())
+}
+
 fn decode_elems<T: BinaryDecode>(dec: &mut Decoder<'_>, n: usize) -> EncodingResult<Vec<T>> {
     dec.charge_array::<T>(n)?;
     let mut v = Vec::with_capacity(prealloc_len::<T>(n));
@@ -375,12 +400,24 @@ impl ArrayValues {
     }
 
     fn encode_elements<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {
-        with_array!(self, v => {
-            for x in v {
-                x.encode(buf)?;
-            }
-            Ok(())
-        })
+        match self {
+            Self::SByte(v) => encode_le_elements(v, buf, |x| x.to_le_bytes()),
+            Self::Byte(v) => write_bytes(buf, v),
+            Self::Int16(v) => encode_le_elements(v, buf, |x| x.to_le_bytes()),
+            Self::UInt16(v) => encode_le_elements(v, buf, |x| x.to_le_bytes()),
+            Self::Int32(v) => encode_le_elements(v, buf, |x| x.to_le_bytes()),
+            Self::UInt32(v) => encode_le_elements(v, buf, |x| x.to_le_bytes()),
+            Self::Int64(v) => encode_le_elements(v, buf, |x| x.to_le_bytes()),
+            Self::UInt64(v) => encode_le_elements(v, buf, |x| x.to_le_bytes()),
+            Self::Float(v) => encode_le_elements(v, buf, |x| x.to_le_bytes()),
+            Self::Double(v) => encode_le_elements(v, buf, |x| x.to_le_bytes()),
+            _ => with_array!(self, v => {
+                for x in v {
+                    x.encode(buf)?;
+                }
+                Ok(())
+            }),
+        }
     }
 
     fn decode_elements(type_id: VariantTypeId, n: usize, dec: &mut Decoder<'_>) -> EncodingResult<Self> {

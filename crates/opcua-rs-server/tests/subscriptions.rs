@@ -59,6 +59,96 @@ async fn data_changes_on_write_and_set_value() {
     assert_eq!(values(&c.collect(1, 1, 5 * SECOND).await), vec![3.5]);
 }
 
+/// A batch update of many watched variables under one write lock (what a device driver
+/// does): every item reports the initial and the new value exactly once.
+#[tokio::test]
+async fn batch_update_of_many_watched_items() {
+    use opcua_rs_address_space::{VariableOptions, VariableValue};
+    const N: usize = 700;
+    let server = start().await;
+    let vars: Vec<NodeId> = {
+        let mut space = server.handle.address_space().write();
+        let mut n = space.namespace(server.nodes.ns);
+        (0..N)
+            .map(|i| {
+                n.add_variable(VariableOptions {
+                    browse_name: format!("Batch{i}"),
+                    organized_by: Some(server.nodes.folder.clone()),
+                    data_type: DataTypeId::Double.into(),
+                    access_level: AccessLevelType::CURRENT_READ,
+                    value: VariableValue::Static(DataValue::new(0.0f64)),
+                    ..Default::default()
+                })
+                .unwrap()
+            })
+            .collect()
+    };
+    let c = Client::anonymous(&server).await;
+    let s = c.create_subscription(100.0, 300, 10).await;
+    let items = vars
+        .iter()
+        .enumerate()
+        .map(|(i, v)| MonitoredItemCreateRequest {
+            item_to_monitor: ReadValueId::value_of(v.clone()),
+            monitoring_mode: MonitoringMode::Reporting,
+            requested_parameters: MonitoringParameters {
+                client_handle: u32::try_from(i).unwrap(),
+                queue_size: 1,
+                discard_oldest: true,
+                ..Default::default()
+            },
+        })
+        .collect();
+    let r = c
+        .send(CreateMonitoredItemsRequest {
+            request_header: c.header(),
+            subscription_id: s.subscription_id,
+            timestamps_to_return: TimestampsToReturn::Both,
+            items_to_create: Some(items),
+        })
+        .await;
+    assert!(r.service_result().is_good());
+
+    // collects the last value of every handle until all have `expected`
+    async fn until_all(c: &Client, expected: f64) -> Vec<usize> {
+        let mut counts = vec![0usize; N];
+        let mut done = vec![false; N];
+        let mut acks = Vec::new();
+        let deadline = Instant::now() + 10 * SECOND;
+        while done.iter().any(|d| !d) && Instant::now() < deadline {
+            let r = c.publish(std::mem::take(&mut acks)).await.unwrap();
+            let m = &r.notification_message;
+            if m.notification_data.as_ref().is_some_and(|d| !d.is_empty()) {
+                acks.push(SubscriptionAcknowledgement {
+                    subscription_id: r.subscription_id,
+                    sequence_number: m.sequence_number,
+                });
+            }
+            for d in m.notification_data.iter().flatten().filter_map(|eo| {
+                eo.decode_inner::<DataChangeNotification>(&DecodingOptions::default())
+                    .ok()
+            }) {
+                for n in d.monitored_items.unwrap_or_default() {
+                    let h = n.client_handle as usize;
+                    if double(&n.value) == expected {
+                        counts[h] += 1;
+                        done[h] = true;
+                    }
+                }
+            }
+        }
+        counts
+    }
+    assert!(until_all(&c, 0.0).await.iter().all(|&n| n == 1), "initial values");
+    {
+        let mut space = server.handle.address_space().write();
+        for v in &vars {
+            space.set_value(v, DataValue::new_now(1.0f64));
+        }
+    }
+    assert!(until_all(&c, 1.0).await.iter().all(|&n| n == 1), "batch update");
+}
+
 #[tokio::test]
 async fn keep_alive_when_idle() {
     let server = start().await;

@@ -1,0 +1,13 @@
+{
+  "name": "opcua-rs-bench-node",
+  "private": true,
+  "description": "node-opcua side of the opcua-rs benchmarks (see BENCHMARKS.md)",
+  "type": "module",
+  "scripts": {
+    "server": "node node_server.mjs",
+    "codec": "node codec.mjs"
+  },
+  "dependencies": {
+    "node-opcua": "2.197.1"
+  }
+}

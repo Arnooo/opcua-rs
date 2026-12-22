@@ -1,0 +1,23 @@
+[package]
+name = "opcua-rs-bench"
+description = "Load-test binaries for opcua-rs (bench server and load client, see BENCHMARKS.md)."
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+opcua-rs-types = { workspace = true }
+opcua-rs-address-space = { workspace = true }
+opcua-rs-server = { workspace = true }
+opcua-rs-client = { workspace = true }
+tokio = { workspace = true, features = ["signal"] }
+futures = { workspace = true }
+tracing-subscriber = { workspace = true }
