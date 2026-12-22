@@ -54,6 +54,7 @@ tempfile = "3"
 zeroize = { version = "1", features = ["derive"] }
 quick-xml = "0.43"
 parking_lot = "0.12"
+foldhash = { version = "0.1", default-features = false, features = ["std"] }
 proptest = "1"
 criterion = "0.5"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }

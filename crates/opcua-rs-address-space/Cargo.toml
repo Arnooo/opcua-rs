@@ -21,6 +21,7 @@ parking_lot.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tokio.workspace = true
+foldhash.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true
