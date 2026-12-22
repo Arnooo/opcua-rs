@@ -797,3 +797,42 @@ async fn transfer_subscriptions() {
     server.set_value(&server.nodes.double, 4.0f64);
     assert_eq!(values(&b.collect(1, 1, 5 * SECOND).await), vec![4.0]);
 }
+
+/// Regression (security review): a huge MinimumSamplingInterval in the address space used to
+/// become the revised sampling interval and overflow the sampling timer of the subscription
+/// task (`Duration::from_secs_f64` panic).
+#[tokio::test]
+async fn huge_minimum_sampling_interval_is_capped() {
+    use opcua_rs_address_space::{VariableOptions, VariableValue};
+    let server = start().await;
+    let slow = {
+        let mut space = server.handle.address_space().write();
+        let ns = space.namespace_index(NS).unwrap();
+        let getter: opcua_rs_address_space::ValueGetter = std::sync::Arc::new(|| DataValue::new(1.0f64));
+        space
+            .namespace(ns)
+            .add_variable(VariableOptions {
+                browse_name: "Slow".into(),
+                organized_by: Some(ObjectId::ObjectsFolder.into()),
+                data_type: DataTypeId::Double.into(),
+                access_level: AccessLevelType::CURRENT_READ,
+                minimum_sampling_interval: 1e300,
+                value: VariableValue::Bound {
+                    get: getter,
+                    set: None,
+                },
+                ..Default::default()
+            })
+            .unwrap()
+    };
+    let c = Client::anonymous(&server).await;
+    let s = c.create_subscription(100.0, 300, 10).await;
+    let m = c
+        .monitor(s.subscription_id, &slow, 1, 100.0, 1, ExtensionObject::null())
+        .await;
+    assert!(m.status_code.is_good(), "{}", m.status_code);
+    let max = ServerLimits::default().max_sampling_interval.as_secs_f64() * 1000.0;
+    assert_eq!(m.revised_sampling_interval, max);
+    // the subscription task is still alive: the initial value is published
+    assert_eq!(values(&c.collect(1, 1, 5 * SECOND).await), vec![1.0]);
+}
