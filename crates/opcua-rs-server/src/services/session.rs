@@ -106,7 +106,14 @@ pub(crate) fn create_session(
         NodeId::guid(1, Guid::from_bytes(b))
     };
     let auth_token = NodeId::opaque(0, random_bytes(32));
-    let mut name: String = r.session_name.as_str().chars().take(MAX_SESSION_NAME).collect();
+    // client-provided: no control characters in logs
+    let mut name: String = r
+        .session_name
+        .as_str()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_SESSION_NAME)
+        .collect();
     if name.is_empty() {
         name = format!("session{}", inner.next_session_id.fetch_add(1, Ordering::Relaxed));
     }
@@ -265,7 +272,7 @@ async fn identify(
             Err(status) => {
                 inner.throttle.failure(ip);
                 inner.metrics.failed_logins.fetch_add(1, Ordering::Relaxed);
-                tracing::warn!(user = %user, remote = ?ip, %status, "authentication failed");
+                tracing::warn!(user = ?user, remote = ?ip, %status, "authentication failed");
                 Err(if status.is_bad() {
                     status
                 } else {

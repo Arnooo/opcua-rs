@@ -233,7 +233,7 @@ impl SessionSubscriptions {
     }
 
     /// Sends a ready message (expired subscription) if a request is waiting.
-    async fn flush_ready(&self) {
+    pub(crate) async fn flush_ready(&self) {
         loop {
             let Some((id, msg)) = self.queue.pop_ready() else {
                 return;
@@ -432,6 +432,10 @@ impl SubState {
         }
     }
 
+    pub fn available_sequence_numbers(&self) -> Vec<u32> {
+        self.available()
+    }
+
     pub fn republish(&self, seq: u32) -> Option<NotificationMessage> {
         self.retransmission
             .iter()
@@ -504,7 +508,7 @@ pub(crate) struct Subscription {
     pub state: Mutex<SubState>,
     wake: Notify,
     cancel: CancellationToken,
-    owner: Weak<SessionSubscriptions>,
+    owner: Mutex<Weak<SessionSubscriptions>>,
     stopped: std::sync::atomic::AtomicBool,
 }
 
@@ -544,7 +548,7 @@ impl Subscription {
             }),
             wake: Notify::new(),
             cancel: CancellationToken::new(),
-            owner: Arc::downgrade(owner),
+            owner: Mutex::new(Arc::downgrade(owner)),
             stopped: std::sync::atomic::AtomicBool::new(false),
         });
         env.metrics.subscription_created();
@@ -553,6 +557,17 @@ impl Subscription {
         let span = tracing::debug_span!("subscription", id = task_sub.id);
         tokio::spawn(tracing::Instrument::instrument(run(task_sub, task_env), span));
         sub
+    }
+
+    /// The session registry owning the subscription.
+    pub fn owner(&self) -> Option<Arc<SessionSubscriptions>> {
+        self.owner.lock().upgrade()
+    }
+
+    /// Moves the subscription to another session (TransferSubscriptions).
+    pub fn set_owner(&self, owner: &Arc<SessionSubscriptions>) {
+        *self.owner.lock() = Arc::downgrade(owner);
+        self.wake();
     }
 
     /// Wakes the task after a change of the state (items, parameters).
@@ -628,8 +643,9 @@ fn rebuild_groups(st: &SubState, old: &BTreeMap<u64, Group>, min_sampling: Durat
 }
 
 async fn run(sub: Arc<Subscription>, env: Arc<SubscriptionEnv>) {
-    let Some(owner) = sub.owner.upgrade() else { return };
+    let Some(owner) = sub.owner() else { return };
     let mut publish_signal = owner.queue.subscribe();
+    let mut owner_ptr = Arc::as_ptr(&owner) as usize;
     drop(owner);
     let mut watchers: FuturesUnordered<WatchFuture> = FuturesUnordered::new();
     let (mut interval, mut params_version) = {
@@ -639,6 +655,15 @@ async fn run(sub: Arc<Subscription>, env: Arc<SubscriptionEnv>) {
     let mut groups: BTreeMap<u64, Group> = BTreeMap::new();
     let min_sampling = env.limits.min_sampling_interval.max(Duration::from_millis(1));
     loop {
+        // transferred to another session: listen to its publish queue
+        match sub.owner() {
+            Some(o) if Arc::as_ptr(&o) as usize != owner_ptr => {
+                owner_ptr = Arc::as_ptr(&o) as usize;
+                publish_signal = o.queue.subscribe();
+            }
+            Some(_) => {}
+            None => break,
+        }
         let late = {
             let mut st = sub.state.lock();
             for w in st.new_watchers.drain(..) {
@@ -772,7 +797,7 @@ fn sample_due(sub: &Subscription, env: &SubscriptionEnv, groups: &mut BTreeMap<u
 
 /// One publishing cycle. `false` when the subscription expired.
 async fn publish_tick(sub: &Arc<Subscription>, env: &SubscriptionEnv) -> bool {
-    let Some(owner) = sub.owner.upgrade() else {
+    let Some(owner) = sub.owner() else {
         return false;
     };
     let (outgoing, expired) = {
@@ -813,7 +838,7 @@ async fn publish_tick(sub: &Arc<Subscription>, env: &SubscriptionEnv) -> bool {
 
 /// A late subscription got a publish request.
 async fn publish_now(sub: &Arc<Subscription>) {
-    let Some(owner) = sub.owner.upgrade() else { return };
+    let Some(owner) = sub.owner() else { return };
     let outgoing = {
         let mut st = sub.state.lock();
         if !st.late {

@@ -1,20 +1,22 @@
 //! Subscription and MonitoredItem service sets.
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use opcua_rs_address_space::{AccessContext, AddressSpace, IndexRange};
 use opcua_rs_types::{
     AttributeId, CreateMonitoredItemsRequest, CreateMonitoredItemsResponse, CreateSubscriptionRequest,
-    CreateSubscriptionResponse, DataTypeId, DataValue, DeleteMonitoredItemsRequest,
-    DeleteMonitoredItemsResponse, DeleteSubscriptionsRequest, DeleteSubscriptionsResponse, ExtensionObject,
-    ModifyMonitoredItemsRequest, ModifyMonitoredItemsResponse, ModifySubscriptionRequest,
+    CreateSubscriptionResponse, DataTypeId, DataValue, DateTime, DeleteMonitoredItemsRequest,
+    DeleteMonitoredItemsResponse, DeleteSubscriptionsRequest, DeleteSubscriptionsResponse, DiagnosticInfo,
+    ExtensionObject, ModifyMonitoredItemsRequest, ModifyMonitoredItemsResponse, ModifySubscriptionRequest,
     ModifySubscriptionResponse, MonitoredItemCreateRequest, MonitoredItemCreateResult,
-    MonitoredItemModifyResult, MonitoringMode, MonitoringParameters, NodeClass, NodeId, PublishRequest,
-    QualifiedName, Range, ReferenceTypeId, RepublishRequest, RepublishResponse, ResponseHeader,
-    ServiceResponse, SetMonitoringModeRequest, SetMonitoringModeResponse, SetPublishingModeRequest,
-    SetPublishingModeResponse, SetTriggeringRequest, SetTriggeringResponse, StatusCode, TimestampsToReturn,
-    TransferSubscriptionsRequest, Variant,
+    MonitoredItemModifyResult, MonitoringMode, MonitoringParameters, NodeClass, NodeId, NotificationMessage,
+    PublishRequest, QualifiedName, Range, ReferenceTypeId, RepublishRequest, RepublishResponse,
+    ResponseHeader, ServiceResponse, SetMonitoringModeRequest, SetMonitoringModeResponse,
+    SetPublishingModeRequest, SetPublishingModeResponse, SetTriggeringRequest, SetTriggeringResponse,
+    StatusChangeNotification, StatusCode, TimestampsToReturn, TransferResult, TransferSubscriptionsRequest,
+    TransferSubscriptionsResponse, Variant,
 };
 use tokio::sync::watch;
 
@@ -167,14 +169,105 @@ pub(crate) async fn delete_subscriptions(
     .into()
 }
 
-/// TransferSubscriptions is not supported in 0.1 (clients then re-create their
-/// subscriptions).
+/// TransferSubscriptions: moves subscriptions of another session of the same user to this
+/// session; the old session gets a `StatusChangeNotification(GoodSubscriptionTransferred)`.
 pub(crate) async fn transfer_subscriptions(
-    _inner: &ServerInner,
-    _session: &Session,
+    inner: &ServerInner,
+    session: &Session,
     r: &TransferSubscriptionsRequest,
 ) -> ServiceResponse {
-    fault(&r.request_header, StatusCode::BAD_SERVICE_UNSUPPORTED)
+    let h = &r.request_header;
+    let ids = r.subscription_ids.as_deref().unwrap_or(&[]);
+    if let Err(s) = check_count(ids.len(), inner.config.limits.max_subscriptions_per_session) {
+        return fault(h, s);
+    }
+    let identity = session.state.lock().identity.clone();
+    let access = session.access();
+    let mut results = Vec::with_capacity(ids.len());
+    for id in ids {
+        let source = inner
+            .sessions
+            .all()
+            .into_iter()
+            .find(|s| s.subscriptions.get(*id).is_some());
+        let Some(source) = source else {
+            results.push(TransferResult {
+                status_code: StatusCode::BAD_SUBSCRIPTION_ID_INVALID,
+                available_sequence_numbers: None,
+            });
+            continue;
+        };
+        if source.state.lock().identity != identity {
+            results.push(TransferResult {
+                status_code: StatusCode::BAD_USER_ACCESS_DENIED,
+                available_sequence_numbers: None,
+            });
+            continue;
+        }
+        let moved = if std::ptr::eq(Arc::as_ptr(&source), session) {
+            session.subscriptions.get(*id)
+        } else {
+            let sub = source.subscriptions.subscriptions.lock().remove(id);
+            if let Some(sub) = &sub {
+                session
+                    .subscriptions
+                    .subscriptions
+                    .lock()
+                    .insert(*id, sub.clone());
+                sub.set_owner(&session.subscriptions);
+                let seq = sub
+                    .state
+                    .lock()
+                    .available_sequence_numbers()
+                    .last()
+                    .copied()
+                    .unwrap_or(0);
+                source.subscriptions.queue.push_ready(
+                    *id,
+                    NotificationMessage {
+                        sequence_number: seq.wrapping_add(1).max(1),
+                        publish_time: DateTime::now(),
+                        notification_data: Some(vec![ExtensionObject::from_value(
+                            StatusChangeNotification {
+                                status: StatusCode::GOOD_SUBSCRIPTION_TRANSFERRED,
+                                diagnostic_info: DiagnosticInfo::null(),
+                            },
+                        )]),
+                    },
+                );
+                source.subscriptions.flush_ready().await;
+            }
+            sub
+        };
+        let Some(sub) = moved else {
+            results.push(TransferResult {
+                status_code: StatusCode::BAD_SUBSCRIPTION_ID_INVALID,
+                available_sequence_numbers: None,
+            });
+            continue;
+        };
+        let available = {
+            let mut st = sub.state.lock();
+            st.access = access.clone();
+            if r.send_initial_values {
+                for item in st.items.values_mut() {
+                    item.resend_last();
+                }
+            }
+            st.available_sequence_numbers()
+        };
+        sub.wake();
+        results.push(TransferResult {
+            status_code: StatusCode::GOOD,
+            available_sequence_numbers: Some(available),
+        });
+    }
+    TransferSubscriptionsResponse {
+        response_header: ResponseHeader::new(h, StatusCode::GOOD),
+        results: Some(results),
+        diagnostic_infos: None,
+    }
+    .into()
 }
 
 /// Publish: acknowledgements, then queue the request (answered by a subscription), or
