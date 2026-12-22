@@ -1,0 +1,156 @@
+# Security review (pre-0.1)
+
+Scope: the whole workspace at the time of the 0.1 release candidate (types, transport, secure
+channel, crypto / PKI, address space, server, client), its dependencies, and a new fuzzing
+setup. Method: reading the code paths that handle untrusted input (not only grepping),
+fuzzing, targeted regression tests for every fix. This is an internal review, not an
+external audit.
+
+## Threat model
+
+| Attacker | Capabilities | Main assets at risk |
+|---|---|---|
+| **Network attacker** (no credentials) | opens TCP connections, sends arbitrary bytes, Hello / OPN with any policy offered, `None` channels if configured; on a `None` channel can read and modify traffic (MITM) | server availability (CPU, memory, disk, connection and session slots), confidentiality / integrity of secured channels, credentials |
+| **Malicious client** (valid certificate and/or user) | everything above plus authenticated services: sessions, subscriptions, monitored items, browse, write, call | other sessions (hijacking), server resources, data the user may not access |
+| **Malicious server** (for `opcua-rs-client`) | answers with arbitrary messages and revised parameters, controls GetEndpoints content | client availability (panics, loops, memory), credentials sent by the client, downgrade |
+| **Local file system** | whoever can write the PKI folder or the NodeSet2 files | trust decisions (trusted/ is a trust anchor by design), private key confidentiality |
+
+Out of scope: physical access, a compromised host, side channels other than timing of
+secret comparisons, denial of service by bandwidth alone.
+
+## What was reviewed
+
+* **Decoding limits** (`opcua-rs-types`): every length prefix is checked against the limit
+  and the remaining input before allocation; arrays pre-allocate at most 64 KiB; nesting
+  depth limited for Variant / DataValue / ExtensionObject / DiagnosticInfo (extension object
+  bodies inherit the depth). New: decoded-memory budget (F-01).
+* **Encoding recursion**: `encode` / `byte_len` are not depth-limited. Values reach the
+  encoder either decoded (depth ≤ `max_recursion_depth`, so encoding recursion is bounded by
+  the same depth) or built by the application (address space values, method results).
+  Risk accepted (A-03): no network path builds deeper values than it decoded.
+* **Integer arithmetic in size computations**: chunk sizes (`u32::try_from` on sealing,
+  header size checked against the negotiated buffer before buffering), symmetric /
+  asymmetric padding (`checked_sub` chains, `ExtraPaddingSize` path), assembler sums
+  (`saturating_add`), `usize`/`u32`/`i32` casts (clippy `cast_possible_truncation` is on;
+  remaining `as` casts are widening). No issue found.
+* **Secure channel**: sequence numbers (strict `last + 1`, wrap only after
+  `UInt32::MAX − 1024`, shared by OPN/MSG/CLO), token selection and expiry (old token
+  accepted only until its lifetime, channel closed when the current token expires), renewal
+  checks (same policy, same certificates, same mode, Renew only), policy downgrade
+  (policy URI and `(policy, mode)` must be in `allowed`, `None` only if configured, mode
+  `None` iff policy `None`), receiver thumbprint, client nonce length, symmetric signature
+  verified *before* the padding is inspected (no padding oracle), asymmetric padding and
+  signature, channel id checks. Client: server nonce length, pinned server certificate, OPN
+  response request id, renewal delay (F-07).
+* **Certificate validation**: server side the client certificate is verified by the PKI
+  before the RSA work, the CreateSession certificate must be the channel certificate and its
+  SAN URI must equal `ClientDescription.ApplicationUri`; client side the endpoint
+  certificate is verified (trust list, chain, policy, usage `Server`, application URI, host
+  name of the URL) whenever it protects the channel or the user token, is pinned for the OPN,
+  must be the one returned by CreateSession, and the CreateSession endpoint list must still
+  offer the selected policy and mode. `.security_auto()` never selects `None` when the client
+  has a certificate, so stripping secure endpoints from an unsecured GetEndpoints fails.
+* **Timing-safe comparisons**: HMAC verification (aws-lc), user secret nonce suffix
+  (`verify_slices_are_equal`), Argon2 verification, dummy hash for unknown users. Equality
+  checks on certificates, thumbprints and policy URIs compare public data. Session lookup by
+  authentication token is a hash map lookup on 32 random bytes (no practical oracle).
+* **Nonces and randomness**: aws-lc `RAND_bytes`; channel nonces 32 bytes (length enforced
+  both ways), session nonces 32 bytes renewed on every Create/ActivateSession, authentication
+  tokens 32 random bytes, session ids random GUIDs, channel ids a counter (public, not an
+  authenticator).
+* **Session hijacking**: a request is accepted only on the channel the session is bound to
+  (`BadSecureChannelIdInvalid`); re-binding requires an activated session, the same client
+  certificate (none ↔ none), a valid client signature on secure channels and the same user
+  identity. CloseSession only from the bound channel. See A-04 for `None` channels.
+* **User tokens**: clear-text passwords refused unless the channel is SignAndEncrypt or
+  `allow_plaintext_password`; encrypted secrets checked (algorithm URI, length prefix, nonce);
+  X.509 tokens need a signature with the user key and an `X509Authenticator`; client refuses
+  to send a password in clear unless `allow_insecure_password`. Zeroization: see A-05.
+* **DoS limits**: connections (semaphore, pre-handshake 8 KiB chunks, 10 s Hello+OPN
+  deadline against slowloris), chunk / message / chunk count / interleaved partial messages,
+  pending and in-flight requests per channel, sessions, subscriptions, monitored items,
+  publish requests, continuation points, references per browse, operations per service,
+  browse-path elements and fan-out, NodeSet2 loader bounds, failed-login delays. New:
+  F-01 to F-04. Remaining: A-01, A-02.
+* **Logs**: no passwords, nonces, keys or tokens are logged; client-provided session names
+  are stripped of control characters, user names are logged with `Debug` (escaped). New:
+  F-08. Remaining: A-10.
+* **Panics reachable from the network**: clippy denies `unwrap`/`expect`/`panic`/indexing in
+  non-test code; every remaining slicing (`Bytes::slice`, `split_at`) and arithmetic in the
+  chunk code was checked by hand. Float-to-`Duration` conversions were the gap (F-05, F-06).
+* **PKI file system**: file names are derived from hex thumbprints / SHA-256 of CRLs (no path
+  traversal from certificate content); private key written atomically with mode 0600 in a
+  0700 folder; reads bounded in size and file count. New: F-04. Symlinks in the trust
+  folders are followed (local administrator's choice).
+* **`unsafe`**: forbidden by the workspace lints; no occurrence.
+* **Supply chain**: `cargo deny check` (advisories, bans, licences, sources) and
+  `cargo audit` clean; no `[advisories] ignore` needed. Licence allow-list reduced to the
+  licences actually used; `ring` and `openssl-sys` banned in addition to `rsa` and `openssl`.
+  Duplicates: `syn` 2/3 (build time only), `rand_core` 0.6/0.10 (small), `windows-link`
+  (Windows only); no duplicated heavy runtime dependency.
+
+## Findings
+
+| id | severity | component | description | status |
+|---|---|---|---|---|
+| F-01 | High | types | **Decoded memory amplification.** An empty `DataValue` is 1 byte on the wire and ~80 bytes in memory (Variant 32, boxed payloads more). A 15 MB request (within `max_message_size` and `max_array_length`) made of Variant arrays of DataValue arrays decoded into ~1.2 GB before any session check, on any channel including `None`; up to 100 such requests could be queued per channel. | Fixed: `DecodingOptions::max_decoded_memory` (default 128 MiB) charges `size_of` × length of every array and 64 bytes per nested value, extension object bodies included (`tests/hostile.rs::decoded_memory_is_bounded`). |
+| F-02 | High | server | **Argon2 memory exhaustion.** Every password verification allocates ~19 MiB on the blocking pool (512 threads). A flood of ActivateSession requests with user name tokens (CreateSession needs no credentials; the per-IP throttle only applies after failures are recorded) could run hundreds of verifications at once → several GB. | Fixed: a semaphore sized to the CPU count (2..=16) guards user token decryption and password verification (`tests/sessions.rs::concurrent_password_logins`). |
+| F-03 | Medium | server | **Session table exhaustion.** Sessions created but never activated stayed until their requested timeout (≤ 1 h): `max_sessions` CreateSession requests locked every other client out. | Fixed: non-activated sessions expire after ≤ 30 s and the oldest of them is evicted when the table is full; activated sessions are never evicted (`sessions_never_activated_are_evicted_when_full`). |
+| F-04 | Medium | crypto | **Unbounded writes to `rejected/`.** Each unknown certificate presented in an OPN (before any proof of key possession) was written with an fsync on the async thread: disk filling and runtime stalls. | Fixed: `PkiOptions::max_rejected_certificates` (default 1000) (`tests/pki.rs::rejected_folder_is_bounded`). |
+| F-05 | Medium | client | **Panic on hostile revised values.** NaN / infinite / huge revised publishing intervals and session timeouts from the server reached `Duration::from_secs_f64` (`clamp` keeps NaN) and panicked in session / subscription code. | Fixed: `server_millis()` maps non-finite / negative values to zero and caps large ones (`config.rs` unit test). |
+| F-06 | Low | server | A huge node `MinimumSamplingInterval` (nodeset, attribute write) became the revised sampling interval and overflowed `Duration::from_secs_f64` in the subscription task. | Fixed: capped at `max_sampling_interval` (`subscriptions.rs::huge_minimum_sampling_interval_is_capped`). |
+| F-07 | Low | secure-channel (client) | A server revising the token lifetime to 0 made the client renew in a tight loop (RSA sign + encrypt per iteration). | Fixed: renewal delay ≥ 1 s (unit test). |
+| F-08 | Low | transport | ERR reasons are peer-controlled and logged / returned by `close_reason()`: CR/LF and ANSI escapes could forge log lines. | Fixed: control characters replaced with U+FFFD on decode (unit test). |
+| F-09 | Info | supply chain | Licence allow-list contained five unused licences; `ring` (second crypto backend) not banned. | Fixed (`deny.toml`). |
+| A-01 | Medium | server | A secure channel without any session keeps its connection slot until its token expires (≤ `max_token_lifetime`, 1 h, renewable): `max_connections` (200) idle unauthenticated connections deny service. Inherent to connection-limited servers; the Hello / first OPN deadline already prevents slowloris before the channel exists. | Accepted. Recommendation: an idle-channel timeout (no session after N s), per-IP connection limits in front of the server. |
+| A-02 | Medium | server / secure-channel | Worst-case memory per connection: a 16 MiB message being assembled, plus up to `max_pending_requests_per_channel` (100) + `max_requests_in_flight_per_channel` (64) decoded requests of up to `max_decoded_memory` each. F-01 lowers the amplification from ~80× to ≤ 8×, but the product with the default queue sizes and 200 connections is still far above typical device memory. | Accepted for 0.1 (limits are configurable). Recommendation: size `max_request_size`, `max_decoded_memory` (via the server decoding options) and the per-channel queues to the deployment; consider a global decoded-bytes budget. |
+| A-03 | Low | types | Encoding (`encode`, `byte_len`) is recursive without a depth limit. Only values decoded under `max_recursion_depth` or built by the application reach it. | Accepted. |
+| A-04 | Low | server | On a `None` channel the authentication token travels in clear: a passive attacker can re-bind an *anonymous* session to their own channel (same identity: anonymous). Sessions with user credentials need the credentials again; secured sessions need the client certificate and its key. | Accepted (inherent to `None`; documented in SECURITY.md). |
+| A-05 | Low | server / secure-channel | Not zeroized: the clear-text password inside the decoded `UserNameIdentityToken` when clear-text passwords are accepted, decrypted OpenSecureChannel bodies (nonces) in some paths, the decoded request buffers. | Accepted (known limitation, short-lived heap copies). |
+| A-06 | Low | server | One `warn` log line per refused connection / failed login: an attacker can flood the logs. | Accepted. Recommendation: rate-limited logging. |
+| A-07 | Low | crypto | Certificate verification (and the bounded `rejected/` writes) run on the async threads; CRL `nextUpdate` not enforced, no OCSP / CRL download. | Accepted (documented limitations). |
+| A-08 | Low | server | The failed-login throttle is per IP address (10 000 entries): an attacker with many addresses gets no delay. F-02 bounds the global cost. | Accepted. |
+| A-09 | Info | client | Server-provided NodeIds (event notification type ids) are logged at debug level with `Display` (string identifiers not escaped). | Accepted (debug level). |
+
+Totals: 2 High, 3 Medium (+2 accepted Medium), 3 Low fixed (+6 accepted Low / Info),
+1 Info fixed. Every fix has a regression test; all fixes are in separate commits.
+
+## Fuzzing
+
+Setup: `fuzz/` (cargo-fuzz, libFuzzer + AddressSanitizer, nightly), seeds generated by
+`gen_seeds` (node-opcua recorded packets, every service message of the standard dictionary,
+sample values, chunks sealed with the targets' fixed keys, OPN requests for the fixed server
+certificate, NodeSet2 fixture). Options: `-rss_limit_mb=2048 -timeout=10`. Coverage counts are libFuzzer's (instrumented edges of the whole binary reached / features). Two targets ran
+in parallel on a shared 6-core VPS (other builds running), so exec/s are conservative.
+
+| target | time | execs | exec/s | coverage (edges / features) | corpus | crashes |
+|---|---|---|---|---|---|---|
+| `service_messages` | 15 min + 3 min (after F-01) | 8 820 394 + 1 689 718 | ~9 800 | 15 145 / 32 171 | 5 989 | 0 |
+| `builtin_types` | 15 min + 3 min (after F-01) | 10 517 028 + 1 670 310 | ~11 700 | 20 177 / 38 899 | 6 440 | 0 |
+| `transport` | 6 min | 1 402 908 | 3 886 | 572 / 3 126 | 387 | 0 |
+| `symmetric_open` | 6 min | 4 219 658 | 11 688 | 5 752 / 9 172 | 2 271 | 0 |
+| `asymmetric_open` | 6 min | 3 844 801 | 10 650 | 6 113 / 10 629 | 1 463 | 0 |
+| `text_parsing` | 6 min | 1 348 849 | 3 736 | 937 / 3 432 | 807 | 0 |
+| `nodeset_xml` | 6 min | 112 041 | 310 | 3 675 / 10 264 | 805 | 0 |
+| `server_requests` | 6 min | 1 634 915 | 4 528 | 14 977 / 26 566 | 3 209 | 0 |
+
+No crash, timeout or out-of-memory was found. The decoder targets ran before the F-01 fix;
+the 16 KiB `max_len` is too small for an amplification payload to exceed 2 GiB, which is why
+F-01 was found by review, not by the fuzzer. CI runs every target for 60 s each week
+(`.github/workflows/fuzz.yml`).
+
+## Remaining risks and recommendations
+
+1. **Resource budgets per deployment** (A-01, A-02): the defaults favour compatibility.
+   Small devices should lower `max_connections`, `max_request_size`,
+   `max_pending_requests_per_channel`, `max_requests_in_flight_per_channel` and the decoded
+   memory budget, and put an idle-channel timeout / per-IP connection limit in front.
+2. **`None` endpoints** give no confidentiality or integrity; enable them only for
+   discovery or isolated networks, never with clear-text passwords.
+3. **`auto_accept_unknown` / `trust_server_certificate_on_first_use`** are development
+   options: they turn the first peer into a trust anchor.
+4. **Longer fuzzing** (hours per decoder target, larger `max_len`), and a fuzz target for
+   the client response path (subscriptions, publish engine) against a scripted server.
+5. **External review** of the secure channel and PKI before a 1.0, and interoperability
+   tests with negative cases against other stacks (UA-.NETStandard).
+6. Keep `cargo deny` in CI; review `deny.toml` when a dependency adds a licence.
