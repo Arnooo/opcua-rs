@@ -69,6 +69,20 @@ doc = false
 bench = false
 
 [[bin]]
+name = "ecc_open"
+path = "fuzz_targets/ecc_open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ecc_secret"
+path = "fuzz_targets/ecc_secret.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "text_parsing"
 path = "fuzz_targets/text_parsing.rs"
 test = false

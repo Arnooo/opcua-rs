@@ -5,7 +5,9 @@
 
 use std::sync::OnceLock;
 
-use opcua_rs_crypto::{Certificate, MessageSecurityMode, PrivateKey, SecurityPolicy, SymmetricKeys};
+use opcua_rs_crypto::{
+    Certificate, EccCurve, EphemeralKey, MessageSecurityMode, PrivateKey, SecurityPolicy, SymmetricKeys,
+};
 use opcua_rs_types::{BinaryDecode, BinaryEncode, DecodingOptions, decode_from_slice};
 
 /// node-opcua test certificate (2048 bits) used as the fixed "server" identity.
@@ -13,6 +15,30 @@ const SERVER_CERT_PEM: &[u8] =
     include_bytes!("../../crates/opcua-rs-crypto/tests/fixtures/node-opcua-crypto/server_cert_2048.pem");
 const SERVER_KEY_PEM: &[u8] =
     include_bytes!("../../crates/opcua-rs-crypto/tests/fixtures/node-opcua-crypto/server_key_2048.pem");
+
+/// ECC P-256 test identity (OpenSSL-made fixture of the crypto crate): signer of the ECC seeds
+/// and sender of the fixed EccEncryptedSecret target.
+const ECC_CERT_DER: &[u8] = include_bytes!("../../crates/opcua-rs-crypto/tests/fixtures/ecc/client_p256_cert.der");
+const ECC_KEY_PEM: &[u8] = include_bytes!("../../crates/opcua-rs-crypto/tests/fixtures/ecc/client_p256_key.pem");
+
+/// The fixed ECC P-256 identity of the ECC targets.
+pub fn ecc_identity() -> &'static (Certificate, PrivateKey) {
+    static ID: OnceLock<(Certificate, PrivateKey)> = OnceLock::new();
+    ID.get_or_init(|| {
+        let cert = Certificate::from_der(ECC_CERT_DER).expect("fixture certificate");
+        let key = PrivateKey::from_pem(ECC_KEY_PEM).expect("fixture key");
+        (cert, key)
+    })
+}
+
+/// Fixed ephemeral keys of the "server" of the ECC targets (one per curve).
+pub fn ecc_server_ephemeral(curve: EccCurve) -> EphemeralKey {
+    let mut scalar = vec![0x42u8; curve.coordinate_size()];
+    if let Some(first) = scalar.first_mut() {
+        *first = 0x2a;
+    }
+    EphemeralKey::from_private_scalar(curve, &scalar).expect("fixed ephemeral key")
+}
 
 /// The fixed receiver identity of the asymmetric target.
 pub fn server_identity() -> &'static (Certificate, PrivateKey) {
@@ -25,7 +51,7 @@ pub fn server_identity() -> &'static (Certificate, PrivateKey) {
 }
 
 /// All (policy, mode) combinations used by the channel targets; the first input byte selects one.
-pub const COMBINATIONS: [(SecurityPolicy, MessageSecurityMode); 7] = [
+pub const COMBINATIONS: [(SecurityPolicy, MessageSecurityMode); 11] = [
     (SecurityPolicy::None, MessageSecurityMode::None),
     (SecurityPolicy::Basic256Sha256, MessageSecurityMode::Sign),
     (
@@ -42,6 +68,10 @@ pub const COMBINATIONS: [(SecurityPolicy, MessageSecurityMode); 7] = [
         SecurityPolicy::Aes256Sha256RsaPss,
         MessageSecurityMode::SignAndEncrypt,
     ),
+    (SecurityPolicy::EccNistP256, MessageSecurityMode::Sign),
+    (SecurityPolicy::EccNistP256, MessageSecurityMode::SignAndEncrypt),
+    (SecurityPolicy::EccNistP384, MessageSecurityMode::Sign),
+    (SecurityPolicy::EccNistP384, MessageSecurityMode::SignAndEncrypt),
 ];
 
 /// Select a (policy, mode) combination from a byte.
@@ -50,7 +80,8 @@ pub fn combination(b: u8) -> (SecurityPolicy, MessageSecurityMode) {
 }
 
 /// Fixed symmetric keys of a policy (deterministic nonces), so that seeds sealed by
-/// `gen_seeds` open in the target.
+/// `gen_seeds` open in the target. ECC policies get keys of the right lengths (HKDF is
+/// exercised by `ecc_open`).
 pub fn symmetric_keys(policy: SecurityPolicy) -> SymmetricKeys {
     let n = policy.nonce_length();
     let secret = vec![0x11u8; n];
