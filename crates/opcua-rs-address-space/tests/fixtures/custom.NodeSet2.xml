@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Small custom nodeset used by tests/xml_loader.rs -->
+<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd" xmlns:uax="http://opcfoundation.org/UA/2008/02/Types.xsd">
+  <NamespaceUris>
+    <Uri>urn:opcua-rs:test:pumps</Uri>
+    <Uri>urn:opcua-rs:test:other</Uri>
+  </NamespaceUris>
+  <Models>
+    <Model ModelUri="urn:opcua-rs:test:pumps" Version="1.0.0" />
+  </Models>
+  <Aliases>
+    <Alias Alias="Int32">i=6</Alias>
+    <Alias Alias="Double">i=11</Alias>
+    <Alias Alias="String">i=12</Alias>
+    <Alias Alias="Organizes">i=35</Alias>
+    <Alias Alias="HasComponent">i=47</Alias>
+    <Alias Alias="HasProperty">i=46</Alias>
+    <Alias Alias="HasSubtype">i=45</Alias>
+    <Alias Alias="HasTypeDefinition">i=40</Alias>
+    <Alias Alias="HasEncoding">i=38</Alias>
+    <Alias Alias="Argument">i=296</Alias>
+    <Alias Alias="PumpSettings">ns=1;i=3001</Alias>
+  </Aliases>
+
+  <UAObjectType NodeId="ns=1;i=1001" BrowseName="1:PumpType">
+    <DisplayName>PumpType</DisplayName>
+    <Description Locale="en">A pump &amp; its motor</Description>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
+    </References>
+  </UAObjectType>
+
+  <UADataType NodeId="ns=1;i=3000" BrowseName="1:PumpMode">
+    <DisplayName>PumpMode</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=29</Reference>
+    </References>
+    <Definition Name="1:PumpMode">
+      <Field Name="Off" Value="0" />
+      <Field Name="Auto" Value="1" />
+      <Field Name="Manual" Value="2" />
+    </Definition>
+  </UADataType>
+
+  <UADataType NodeId="ns=1;i=3001" BrowseName="1:PumpSettings">
+    <DisplayName>PumpSettings</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=22</Reference>
+    </References>
+    <Definition Name="1:PumpSettings">
+      <Field Name="Name" DataType="String" />
+      <Field Name="Speed" DataType="Double" />
+      <Field Name="Mode" DataType="ns=1;i=3000" />
+      <Field Name="Limits" DataType="Int32" ValueRank="1" />
+      <Field Name="Label" DataType="i=21" />
+      <Field Name="Comment" DataType="String" IsOptional="true" />
+    </Definition>
+  </UADataType>
+
+  <UAObject NodeId="ns=1;i=3002" BrowseName="Default Binary" SymbolicName="DefaultBinary">
+    <DisplayName>Default Binary</DisplayName>
+    <References>
+      <Reference ReferenceType="HasEncoding" IsForward="false">ns=1;i=3001</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=76</Reference>
+    </References>
+  </UAObject>
+  <UAObject NodeId="ns=1;i=3003" BrowseName="Default XML" SymbolicName="DefaultXml">
+    <DisplayName>Default XML</DisplayName>
+    <References>
+      <Reference ReferenceType="HasEncoding" IsForward="false">ns=1;i=3001</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=76</Reference>
+    </References>
+  </UAObject>
+
+  <UAObject NodeId="ns=1;s=Pump1" BrowseName="1:Pump1" EventNotifier="1">
+    <DisplayName Locale="en">Pump 1</DisplayName>
+    <References>
+      <Reference ReferenceType="Organizes" IsForward="false">i=85</Reference>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1001</Reference>
+    </References>
+  </UAObject>
+
+  <UAVariable NodeId="ns=1;s=Pump1.Speed" BrowseName="1:Speed" ParentNodeId="ns=1;s=Pump1" DataType="Double" AccessLevel="3" MinimumSamplingInterval="100">
+    <DisplayName>Speed</DisplayName>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;s=Pump1</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value>
+      <uax:Double>12.5</uax:Double>
+    </Value>
+  </UAVariable>
+
+  <UAVariable NodeId="ns=1;s=Pump1.Limits" BrowseName="1:Limits" DataType="Int32" ValueRank="1" ArrayDimensions="3">
+    <DisplayName>Limits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;s=Pump1</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value>
+      <ListOfInt32 xmlns="http://opcfoundation.org/UA/2008/02/Types.xsd">
+        <Int32>-5</Int32>
+        <Int32>0</Int32>
+        <Int32>100</Int32>
+      </ListOfInt32>
+    </Value>
+  </UAVariable>
+
+  <UAVariable NodeId="ns=1;s=Pump1.Mode" BrowseName="1:Mode" DataType="ns=1;i=3000">
+    <DisplayName>Mode</DisplayName>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;s=Pump1</Reference>
+    </References>
+    <Value>
+      <Int32 xmlns="http://opcfoundation.org/UA/2008/02/Types.xsd">1</Int32>
+    </Value>
+  </UAVariable>
+
+  <UAVariable NodeId="ns=1;s=Pump1.Settings" BrowseName="1:Settings" DataType="PumpSettings">
+    <DisplayName>Settings</DisplayName>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;s=Pump1</Reference>
+    </References>
+    <Value>
+      <ExtensionObject xmlns="http://opcfoundation.org/UA/2008/02/Types.xsd">
+        <TypeId><Identifier>ns=1;i=3003</Identifier></TypeId>
+        <Body>
+          <PumpSettings>
+            <Name>main &lt;pump&gt;</Name>
+            <Speed>1500.5</Speed>
+            <Mode>Manual_2</Mode>
+            <Limits><Int32>1</Int32><Int32>2</Int32></Limits>
+            <Label><Locale>en</Locale><Text>Main</Text></Label>
+          </PumpSettings>
+        </Body>
+      </ExtensionObject>
+    </Value>
+  </UAVariable>
+
+  <UAVariable NodeId="ns=2;i=1" BrowseName="2:Misc" DataType="i=24" ValueRank="-2">
+    <DisplayName>Misc</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;s=Pump1</Reference>
+    </References>
+    <Value>
+      <QualifiedName xmlns="http://opcfoundation.org/UA/2008/02/Types.xsd">
+        <NamespaceIndex>2</NamespaceIndex>
+        <Name>Other</Name>
+      </QualifiedName>
+    </Value>
+  </UAVariable>
+
+  <UAVariable NodeId="ns=2;i=2" BrowseName="2:Ref" DataType="i=17">
+    <DisplayName>Ref</DisplayName>
+    <References>
+      <Reference ReferenceType="HasProperty" IsForward="false">ns=1;s=Pump1</Reference>
+    </References>
+    <Value>
+      <NodeId xmlns="http://opcfoundation.org/UA/2008/02/Types.xsd"><Identifier>ns=1;s=Pump1</Identifier></NodeId>
+    </Value>
+  </UAVariable>
+
+  <UAMethod NodeId="ns=1;i=7001" BrowseName="1:Start">
+    <DisplayName>Start</DisplayName>
+    <References>
+      <Reference ReferenceType="HasComponent" IsForward="false">ns=1;s=Pump1</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=7002</Reference>
+    </References>
+  </UAMethod>
+  <UAVariable NodeId="ns=1;i=7002" BrowseName="InputArguments" DataType="Argument" ValueRank="1" ArrayDimensions="1">
+    <DisplayName>InputArguments</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+    </References>
+    <Value>
+      <ListOfExtensionObject xmlns="http://opcfoundation.org/UA/2008/02/Types.xsd">
+        <ExtensionObject>
+          <TypeId><Identifier>i=297</Identifier></TypeId>
+          <Body>
+            <Argument>
+              <Name>Speed</Name>
+              <DataType><Identifier>i=11</Identifier></DataType>
+              <ValueRank>-1</ValueRank>
+              <ArrayDimensions />
+              <Description><Text>Target speed</Text></Description>
+            </Argument>
+          </Body>
+        </ExtensionObject>
+      </ListOfExtensionObject>
+    </Value>
+  </UAVariable>
+</UANodeSet>
