@@ -1,0 +1,117 @@
+//! Service dispatch (node-opcua `OPCUAServer._on_XxxRequest`).
+
+mod attribute;
+mod discovery;
+mod method;
+mod session;
+mod subscription;
+mod view;
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use opcua_rs_types::{RequestHeader, ServiceRequest, ServiceResponse, StatusCode};
+
+use crate::server::{Connection, ServerInner};
+
+pub(crate) fn fault(header: &RequestHeader, status: StatusCode) -> ServiceResponse {
+    ServiceResponse::fault(header, status)
+}
+
+/// Checks the number of operations of a request.
+pub(crate) fn check_count(len: usize, max: usize) -> Result<(), StatusCode> {
+    if len == 0 {
+        Err(StatusCode::BAD_NOTHING_TO_DO)
+    } else if max > 0 && len > max {
+        Err(StatusCode::BAD_TOO_MANY_OPERATIONS)
+    } else {
+        Ok(())
+    }
+}
+
+/// Handles one request and sends the response (Publish responses are sent later by the
+/// subscription engine).
+pub(crate) async fn handle(
+    inner: Arc<ServerInner>,
+    conn: Arc<Connection>,
+    request_id: u32,
+    request: ServiceRequest,
+) {
+    inner.metrics.requests.fetch_add(1, Ordering::Relaxed);
+    let name = request.type_name();
+    let response = dispatch(&inner, &conn, request_id, request).await;
+    if let Some(response) = response {
+        let status = response.service_result();
+        if status.is_bad() {
+            inner.metrics.rejected_requests.fetch_add(1, Ordering::Relaxed);
+            tracing::debug!(service = name, %status, "request rejected");
+        }
+        if conn.sender.send(request_id, response).await.is_err() {
+            tracing::debug!(service = name, "response not sent: channel closed");
+        }
+    }
+}
+
+async fn dispatch(
+    inner: &Arc<ServerInner>,
+    conn: &Arc<Connection>,
+    request_id: u32,
+    request: ServiceRequest,
+) -> Option<ServiceResponse> {
+    match request {
+        ServiceRequest::GetEndpoints(r) => return Some(discovery::get_endpoints(inner, &r)),
+        ServiceRequest::FindServers(r) => return Some(discovery::find_servers(inner, &r)),
+        ServiceRequest::CreateSession(r) => return Some(session::create_session(inner, conn, *r)),
+        ServiceRequest::ActivateSession(r) => return Some(session::activate_session(inner, conn, *r).await),
+        ServiceRequest::CloseSession(r) => return Some(session::close_session(inner, conn, &r).await),
+        _ => {}
+    }
+    let header = request.request_header().clone();
+    let session = match inner
+        .sessions
+        .find_for_request(&header.authentication_token, conn.info.channel_id)
+    {
+        Ok(s) => s,
+        Err(status) => {
+            if status == StatusCode::BAD_SECURE_CHANNEL_ID_INVALID {
+                inner
+                    .metrics
+                    .security_rejected_requests
+                    .fetch_add(1, Ordering::Relaxed);
+            }
+            return Some(fault(&header, status));
+        }
+    };
+    session.touch();
+    let response = match request {
+        ServiceRequest::Cancel(r) => session::cancel(&r),
+        ServiceRequest::Read(r) => attribute::read(inner, &session, &r),
+        ServiceRequest::Write(r) => attribute::write(inner, &session, &r),
+        ServiceRequest::Browse(r) => view::browse(inner, &session, &r),
+        ServiceRequest::BrowseNext(r) => view::browse_next(inner, &session, &r),
+        ServiceRequest::TranslateBrowsePathsToNodeIds(r) => view::translate(inner, &session, &r),
+        ServiceRequest::RegisterNodes(r) => view::register_nodes(inner, &r),
+        ServiceRequest::UnregisterNodes(r) => view::unregister_nodes(inner, &r),
+        ServiceRequest::Call(r) => method::call(inner, &session, *r).await,
+        ServiceRequest::CreateSubscription(r) => subscription::create_subscription(inner, &session, &r),
+        ServiceRequest::ModifySubscription(r) => subscription::modify_subscription(inner, &session, &r),
+        ServiceRequest::SetPublishingMode(r) => subscription::set_publishing_mode(&session, &r),
+        ServiceRequest::DeleteSubscriptions(r) => {
+            subscription::delete_subscriptions(inner, &session, &r).await
+        }
+        ServiceRequest::TransferSubscriptions(r) => {
+            subscription::transfer_subscriptions(inner, &session, &r).await
+        }
+        ServiceRequest::Publish(r) => {
+            return subscription::publish(inner, &session, conn, request_id, *r).await;
+        }
+        ServiceRequest::Republish(r) => subscription::republish(&session, &r),
+        ServiceRequest::CreateMonitoredItems(r) => subscription::create_monitored_items(inner, &session, &r),
+        ServiceRequest::ModifyMonitoredItems(r) => subscription::modify_monitored_items(inner, &session, &r),
+        ServiceRequest::DeleteMonitoredItems(r) => subscription::delete_monitored_items(inner, &session, &r),
+        ServiceRequest::SetMonitoringMode(r) => subscription::set_monitoring_mode(inner, &session, &r),
+        ServiceRequest::SetTriggering(r) => subscription::set_triggering(&session, &r),
+        other => fault(other.request_header(), StatusCode::BAD_SERVICE_UNSUPPORTED),
+    };
+    Some(response)
+}

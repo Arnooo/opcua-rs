@@ -1,0 +1,145 @@
+//! Sessions (node-opcua `ServerSession`) and the session manager.
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use opcua_rs_address_space::AccessContext;
+use opcua_rs_crypto::Certificate;
+use opcua_rs_secure_channel::{MessageSecurityMode, SecurityPolicy};
+use opcua_rs_types::{NodeId, ReferenceDescription, StatusCode};
+use parking_lot::{Mutex, RwLock};
+
+use crate::auth::SessionIdentity;
+use crate::subscription::SessionSubscriptions;
+
+/// Mutable part of a session.
+#[derive(Debug)]
+pub(crate) struct SessionState {
+    pub channel_id: u32,
+    pub policy: SecurityPolicy,
+    pub mode: MessageSecurityMode,
+    pub activated: bool,
+    pub identity: Option<SessionIdentity>,
+    /// Last nonce sent to the client (CreateSession / ActivateSession).
+    pub server_nonce: Vec<u8>,
+    pub access: AccessContext,
+}
+
+/// A browse continuation point.
+#[derive(Debug)]
+pub(crate) struct ContinuationPoint {
+    pub id: Vec<u8>,
+    pub remaining: VecDeque<ReferenceDescription>,
+    pub max: usize,
+}
+
+/// An OPC UA session.
+#[derive(Debug)]
+pub(crate) struct Session {
+    pub session_id: NodeId,
+    pub auth_token: NodeId,
+    pub name: String,
+    pub timeout: Duration,
+    pub client_certificate: Option<Certificate>,
+    last_activity: Mutex<Instant>,
+    pub state: Mutex<SessionState>,
+    pub continuation_points: Mutex<VecDeque<ContinuationPoint>>,
+    pub subscriptions: Arc<SessionSubscriptions>,
+}
+
+impl Session {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        session_id: NodeId,
+        auth_token: NodeId,
+        name: String,
+        timeout: Duration,
+        client_certificate: Option<Certificate>,
+        state: SessionState,
+    ) -> Self {
+        Self {
+            session_id,
+            auth_token,
+            name,
+            timeout,
+            client_certificate,
+            last_activity: Mutex::new(Instant::now()),
+            state: Mutex::new(state),
+            continuation_points: Mutex::new(VecDeque::new()),
+            subscriptions: SessionSubscriptions::new(),
+        }
+    }
+
+    pub fn touch(&self) {
+        *self.last_activity.lock() = Instant::now();
+    }
+
+    pub fn is_expired(&self, now: Instant) -> bool {
+        now.saturating_duration_since(*self.last_activity.lock()) > self.timeout
+    }
+
+    pub fn access(&self) -> AccessContext {
+        self.state.lock().access.clone()
+    }
+}
+
+/// All sessions, indexed by authentication token.
+#[derive(Debug, Default)]
+pub(crate) struct SessionManager {
+    sessions: RwLock<HashMap<NodeId, Arc<Session>>>,
+}
+
+impl SessionManager {
+    /// Inserts a session unless `max` sessions exist already.
+    pub fn insert(&self, session: Arc<Session>, max: usize) -> Result<(), StatusCode> {
+        let mut map = self.sessions.write();
+        if map.len() >= max {
+            return Err(StatusCode::BAD_TOO_MANY_SESSIONS);
+        }
+        map.insert(session.auth_token.clone(), session);
+        Ok(())
+    }
+
+    pub fn get(&self, token: &NodeId) -> Option<Arc<Session>> {
+        self.sessions.read().get(token).cloned()
+    }
+
+    pub fn remove(&self, token: &NodeId) -> Option<Arc<Session>> {
+        self.sessions.write().remove(token)
+    }
+
+    pub fn all(&self) -> Vec<Arc<Session>> {
+        self.sessions.read().values().cloned().collect()
+    }
+
+    /// The activated session of a request received on `channel_id`.
+    pub fn find_for_request(&self, token: &NodeId, channel_id: u32) -> Result<Arc<Session>, StatusCode> {
+        let session = self.get(token).ok_or(StatusCode::BAD_SESSION_ID_INVALID)?;
+        {
+            let st = session.state.lock();
+            if st.channel_id != channel_id {
+                return Err(StatusCode::BAD_SECURE_CHANNEL_ID_INVALID);
+            }
+            if !st.activated {
+                return Err(StatusCode::BAD_SESSION_NOT_ACTIVATED);
+            }
+        }
+        Ok(session)
+    }
+
+    /// Removes the expired sessions.
+    pub fn take_expired(&self, now: Instant) -> Vec<Arc<Session>> {
+        let mut map = self.sessions.write();
+        let expired: Vec<NodeId> = map
+            .iter()
+            .filter(|(_, s)| s.is_expired(now))
+            .map(|(k, _)| k.clone())
+            .collect();
+        expired.iter().filter_map(|k| map.remove(k)).collect()
+    }
+
+    pub fn drain(&self) -> Vec<Arc<Session>> {
+        self.sessions.write().drain().map(|(_, s)| s).collect()
+    }
+}

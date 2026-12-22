@@ -1,0 +1,879 @@
+//! Subscription and MonitoredItem service sets.
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use opcua_rs_address_space::{AccessContext, AddressSpace, IndexRange};
+use opcua_rs_types::{
+    AttributeId, CreateMonitoredItemsRequest, CreateMonitoredItemsResponse, CreateSubscriptionRequest,
+    CreateSubscriptionResponse, DataTypeId, DataValue, DateTime, DeleteMonitoredItemsRequest,
+    DeleteMonitoredItemsResponse, DeleteSubscriptionsRequest, DeleteSubscriptionsResponse, DiagnosticInfo,
+    ExtensionObject, ModifyMonitoredItemsRequest, ModifyMonitoredItemsResponse, ModifySubscriptionRequest,
+    ModifySubscriptionResponse, MonitoredItemCreateRequest, MonitoredItemCreateResult,
+    MonitoredItemModifyResult, MonitoringMode, MonitoringParameters, NodeClass, NodeId, NotificationMessage,
+    PublishRequest, QualifiedName, Range, ReferenceTypeId, RepublishRequest, RepublishResponse,
+    ResponseHeader, ServiceResponse, SetMonitoringModeRequest, SetMonitoringModeResponse,
+    SetPublishingModeRequest, SetPublishingModeResponse, SetTriggeringRequest, SetTriggeringResponse,
+    StatusChangeNotification, StatusCode, TimestampsToReturn, TransferResult, TransferSubscriptionsRequest,
+    TransferSubscriptionsResponse, Variant,
+};
+use tokio::sync::watch;
+
+use super::attribute::index_range;
+use super::{check_count, fault};
+use crate::server::{Connection, ServerInner};
+use crate::session::Session;
+use crate::subscription::item::{ItemFilter, ItemSource, MonitoredItem, parse_filter};
+use crate::subscription::{
+    PendingPublish, Subscription, SubscriptionParams, WatchRegistration, next_generation,
+};
+
+// ------------------------------------------------------------------ subscriptions
+
+/// CreateSubscription.
+pub(crate) fn create_subscription(
+    inner: &ServerInner,
+    session: &Session,
+    r: &CreateSubscriptionRequest,
+) -> ServiceResponse {
+    let h = &r.request_header;
+    let l = &inner.config.limits;
+    if session.subscriptions.count() >= l.max_subscriptions_per_session
+        || inner.metrics.subscriptions.load(Ordering::Relaxed) >= l.max_subscriptions
+    {
+        return fault(h, StatusCode::BAD_TOO_MANY_SUBSCRIPTIONS);
+    }
+    let params = SubscriptionParams::revise(
+        l,
+        r.requested_publishing_interval,
+        r.requested_lifetime_count,
+        r.requested_max_keep_alive_count,
+        r.max_notifications_per_publish,
+        r.publishing_enabled,
+        r.priority,
+    );
+    let id = inner.next_subscription_id.fetch_add(1, Ordering::Relaxed);
+    let sub = Subscription::start(id, params, session.access(), &session.subscriptions, &inner.env);
+    session.subscriptions.subscriptions.lock().insert(id, sub);
+    tracing::debug!(
+        subscription_id = id,
+        interval_ms = params.interval_ms(),
+        lifetime = params.lifetime_count,
+        keep_alive = params.max_keep_alive_count,
+        "subscription created"
+    );
+    CreateSubscriptionResponse {
+        response_header: ResponseHeader::new(h, StatusCode::GOOD),
+        subscription_id: id,
+        revised_publishing_interval: params.interval_ms(),
+        revised_lifetime_count: params.lifetime_count,
+        revised_max_keep_alive_count: params.max_keep_alive_count,
+    }
+    .into()
+}
+
+/// ModifySubscription.
+pub(crate) fn modify_subscription(
+    inner: &ServerInner,
+    session: &Session,
+    r: &ModifySubscriptionRequest,
+) -> ServiceResponse {
+    let h = &r.request_header;
+    let Some(sub) = session.subscriptions.get(r.subscription_id) else {
+        return fault(h, StatusCode::BAD_SUBSCRIPTION_ID_INVALID);
+    };
+    let params = {
+        let mut st = sub.state.lock();
+        let params = SubscriptionParams::revise(
+            &inner.config.limits,
+            r.requested_publishing_interval,
+            r.requested_lifetime_count,
+            r.requested_max_keep_alive_count,
+            r.max_notifications_per_publish,
+            st.params.publishing_enabled,
+            r.priority,
+        );
+        st.params = params;
+        st.params_version += 1;
+        params
+    };
+    sub.wake();
+    ModifySubscriptionResponse {
+        response_header: ResponseHeader::new(h, StatusCode::GOOD),
+        revised_publishing_interval: params.interval_ms(),
+        revised_lifetime_count: params.lifetime_count,
+        revised_max_keep_alive_count: params.max_keep_alive_count,
+    }
+    .into()
+}
+
+/// SetPublishingMode.
+pub(crate) fn set_publishing_mode(session: &Session, r: &SetPublishingModeRequest) -> ServiceResponse {
+    let h = &r.request_header;
+    let ids = r.subscription_ids.as_deref().unwrap_or(&[]);
+    if ids.is_empty() {
+        return fault(h, StatusCode::BAD_NOTHING_TO_DO);
+    }
+    let results = ids
+        .iter()
+        .map(|id| match session.subscriptions.get(*id) {
+            Some(sub) => {
+                sub.state.lock().params.publishing_enabled = r.publishing_enabled;
+                sub.wake();
+                StatusCode::GOOD
+            }
+            None => StatusCode::BAD_SUBSCRIPTION_ID_INVALID,
+        })
+        .collect();
+    SetPublishingModeResponse {
+        response_header: ResponseHeader::new(h, StatusCode::GOOD),
+        results: Some(results),
+        diagnostic_infos: None,
+    }
+    .into()
+}
+
+/// DeleteSubscriptions. Pending Publish requests are answered `BadNoSubscription` when the
+/// last subscription is deleted.
+pub(crate) async fn delete_subscriptions(
+    inner: &ServerInner,
+    session: &Session,
+    r: &DeleteSubscriptionsRequest,
+) -> ServiceResponse {
+    let h = &r.request_header;
+    let ids = r.subscription_ids.as_deref().unwrap_or(&[]);
+    if let Err(s) = check_count(ids.len(), 0) {
+        return fault(h, s);
+    }
+    let results: Vec<StatusCode> = ids
+        .iter()
+        .map(|id| {
+            if session.subscriptions.delete(*id, &inner.env) {
+                StatusCode::GOOD
+            } else {
+                StatusCode::BAD_SUBSCRIPTION_ID_INVALID
+            }
+        })
+        .collect();
+    if session.subscriptions.count() == 0 {
+        for p in session.subscriptions.queue.drain() {
+            p.fail(StatusCode::BAD_NO_SUBSCRIPTION).await;
+        }
+    }
+    DeleteSubscriptionsResponse {
+        response_header: ResponseHeader::new(h, StatusCode::GOOD),
+        results: Some(results),
+        diagnostic_infos: None,
+    }
+    .into()
+}
+
+/// TransferSubscriptions: moves subscriptions of another session of the same user to this
+/// session; the old session gets a `StatusChangeNotification(GoodSubscriptionTransferred)`.
+pub(crate) async fn transfer_subscriptions(
+    inner: &ServerInner,
+    session: &Session,
+    r: &TransferSubscriptionsRequest,
+) -> ServiceResponse {
+    let h = &r.request_header;
+    let ids = r.subscription_ids.as_deref().unwrap_or(&[]);
+    if let Err(s) = check_count(ids.len(), inner.config.limits.max_subscriptions_per_session) {
+        return fault(h, s);
+    }
+    let identity = session.state.lock().identity.clone();
+    let access = session.access();
+    let mut results = Vec::with_capacity(ids.len());
+    for id in ids {
+        let source = inner
+            .sessions
+            .all()
+            .into_iter()
+            .find(|s| s.subscriptions.get(*id).is_some());
+        let Some(source) = source else {
+            results.push(TransferResult {
+                status_code: StatusCode::BAD_SUBSCRIPTION_ID_INVALID,
+                available_sequence_numbers: None,
+            });
+            continue;
+        };
+        if source.state.lock().identity != identity {
+            results.push(TransferResult {
+                status_code: StatusCode::BAD_USER_ACCESS_DENIED,
+                available_sequence_numbers: None,
+            });
+            continue;
+        }
+        let moved = if std::ptr::eq(Arc::as_ptr(&source), session) {
+            session.subscriptions.get(*id)
+        } else {
+            let sub = source.subscriptions.subscriptions.lock().remove(id);
+            if let Some(sub) = &sub {
+                session
+                    .subscriptions
+                    .subscriptions
+                    .lock()
+                    .insert(*id, sub.clone());
+                sub.set_owner(&session.subscriptions);
+                let seq = sub
+                    .state
+                    .lock()
+                    .available_sequence_numbers()
+                    .last()
+                    .copied()
+                    .unwrap_or(0);
+                source.subscriptions.queue.push_ready(
+                    *id,
+                    NotificationMessage {
+                        sequence_number: seq.wrapping_add(1).max(1),
+                        publish_time: DateTime::now(),
+                        notification_data: Some(vec![ExtensionObject::from_value(
+                            StatusChangeNotification {
+                                status: StatusCode::GOOD_SUBSCRIPTION_TRANSFERRED,
+                                diagnostic_info: DiagnosticInfo::null(),
+                            },
+                        )]),
+                    },
+                );
+                source.subscriptions.flush_ready().await;
+            }
+            sub
+        };
+        let Some(sub) = moved else {
+            results.push(TransferResult {
+                status_code: StatusCode::BAD_SUBSCRIPTION_ID_INVALID,
+                available_sequence_numbers: None,
+            });
+            continue;
+        };
+        let available = {
+            let mut st = sub.state.lock();
+            st.access = access.clone();
+            if r.send_initial_values {
+                for item in st.items.values_mut() {
+                    item.resend_last();
+                }
+            }
+            st.available_sequence_numbers()
+        };
+        sub.wake();
+        results.push(TransferResult {
+            status_code: StatusCode::GOOD,
+            available_sequence_numbers: Some(available),
+        });
+    }
+    TransferSubscriptionsResponse {
+        response_header: ResponseHeader::new(h, StatusCode::GOOD),
+        results: Some(results),
+        diagnostic_infos: None,
+    }
+    .into()
+}
+
+/// Publish: acknowledgements, then queue the request (answered by a subscription), or
+/// answer at once (message of an expired subscription, no subscription).
+pub(crate) async fn publish(
+    inner: &ServerInner,
+    session: &Session,
+    conn: &Connection,
+    request_id: u32,
+    r: PublishRequest,
+) -> Option<ServiceResponse> {
+    let h = &r.request_header;
+    let subs = &session.subscriptions;
+    let results = r.subscription_acknowledgements.as_ref().map(|acks| {
+        acks.iter()
+            .map(|a| match subs.get(a.subscription_id) {
+                Some(s) => s.state.lock().acknowledge(a.sequence_number),
+                None => StatusCode::BAD_SUBSCRIPTION_ID_INVALID,
+            })
+            .collect::<Vec<_>>()
+    });
+    let deadline = (h.timeout_hint > 0)
+        .then(|| tokio::time::Instant::now() + std::time::Duration::from_millis(u64::from(h.timeout_hint)));
+    let pending = PendingPublish {
+        request_id,
+        request_handle: h.request_handle,
+        deadline,
+        results,
+        sender: conn.sender.clone(),
+    };
+    if let Some((id, message)) = subs.queue.pop_ready() {
+        pending.deliver(id, Vec::new(), false, message).await;
+        return None;
+    }
+    if subs.count() == 0 {
+        return Some(fault(h, StatusCode::BAD_NO_SUBSCRIPTION));
+    }
+    let evicted = subs
+        .queue
+        .push(pending, inner.config.limits.max_pending_publish_per_session);
+    for p in evicted {
+        p.fail(StatusCode::BAD_TOO_MANY_PUBLISH_REQUESTS).await;
+    }
+    None
+}
+
+/// Republish.
+pub(crate) fn republish(session: &Session, r: &RepublishRequest) -> ServiceResponse {
+    let h = &r.request_header;
+    let Some(sub) = session.subscriptions.get(r.subscription_id) else {
+        return fault(h, StatusCode::BAD_SUBSCRIPTION_ID_INVALID);
+    };
+    let message = sub.state.lock().republish(r.retransmit_sequence_number);
+    match message {
+        Some(notification_message) => RepublishResponse {
+            response_header: ResponseHeader::new(h, StatusCode::GOOD),
+            notification_message,
+        }
+        .into(),
+        None => fault(h, StatusCode::BAD_MESSAGE_NOT_AVAILABLE),
+    }
+}
+
+// ------------------------------------------------------------------ monitored items
+
+/// What the address space tells about a monitored node.
+struct NodeInfo {
+    is_numeric: bool,
+    eu_range: Option<Range>,
+    min_sampling: f64,
+    bound: bool,
+    is_variable: bool,
+}
+
+fn node_info(space: &AddressSpace, id: &NodeId, inner: &ServerInner) -> Option<NodeInfo> {
+    let node = space.find_node(id)?;
+    let var = node.as_variable();
+    let is_numeric = var.is_some_and(|v| space.is_subtype_of(&v.data_type, &DataTypeId::Number.into()));
+    // 0:EURange; also accepted in another namespace (properties added by a namespace builder)
+    let eu_range = space
+        .find_child(id, &QualifiedName::new(0, "EURange"))
+        .or_else(|| {
+            node.forward_targets(ReferenceTypeId::HasProperty.into())
+                .find(|t| {
+                    space
+                        .find_node(t)
+                        .is_some_and(|n| n.browse_name.name.as_str() == "EURange")
+                })
+        })
+        .and_then(|c| space.current_value(c))
+        .and_then(|dv| match dv.value {
+            Some(Variant::ExtensionObject(eo)) => eo.decode_inner::<Range>(&inner.decoding).ok(),
+            _ => None,
+        });
+    Some(NodeInfo {
+        is_numeric,
+        eu_range,
+        min_sampling: var.map_or(0.0, |v| v.minimum_sampling_interval),
+        bound: node.is_bound(),
+        is_variable: node.node_class() == NodeClass::Variable,
+    })
+}
+
+fn revise_sampling(inner: &ServerInner, requested: f64, publishing_ms: f64, node_min: f64) -> f64 {
+    let l = &inner.config.limits;
+    let min = (l.min_sampling_interval.as_secs_f64() * 1000.0).max(if node_min.is_finite() {
+        node_min
+    } else {
+        0.0
+    });
+    let max = (l.max_sampling_interval.as_secs_f64() * 1000.0).max(min);
+    let v = if requested.is_nan() || requested < 0.0 {
+        publishing_ms
+    } else {
+        requested
+    };
+    v.clamp(min, max)
+}
+
+fn revise_queue_size(inner: &ServerInner, requested: u32) -> usize {
+    let n = requested.clamp(1, inner.config.limits.max_queue_size.max(1));
+    usize::try_from(n).unwrap_or(1)
+}
+
+/// A validated create request.
+struct NewItem {
+    attribute: AttributeId,
+    range: Option<IndexRange>,
+    initial: DataValue,
+    filter: ItemFilter,
+    source: ItemSource,
+    watch: Option<watch::Receiver<DataValue>>,
+    sampling: f64,
+}
+
+fn prepare_item(
+    inner: &ServerInner,
+    space: &AddressSpace,
+    ctx: &AccessContext,
+    r: &MonitoredItemCreateRequest,
+    publishing_ms: f64,
+) -> Result<NewItem, StatusCode> {
+    let rv = &r.item_to_monitor;
+    let attribute =
+        AttributeId::try_from(rv.attribute_id).map_err(|_| StatusCode::BAD_ATTRIBUTE_ID_INVALID)?;
+    let info = node_info(space, &rv.node_id, inner).ok_or(StatusCode::BAD_NODE_ID_UNKNOWN)?;
+    if attribute == AttributeId::EventNotifier {
+        // events are not supported in 0.1
+        return Err(StatusCode::BAD_MONITORED_ITEM_FILTER_UNSUPPORTED);
+    }
+    let range_str = index_range(&rv.index_range);
+    let range = IndexRange::from_option(range_str)?;
+    let initial = space.read(
+        &rv.node_id,
+        attribute,
+        range_str,
+        &rv.data_encoding,
+        TimestampsToReturn::Both,
+        0.0,
+        ctx,
+    );
+    let status = initial.status();
+    if matches!(
+        status,
+        StatusCode::BAD_ATTRIBUTE_ID_INVALID
+            | StatusCode::BAD_INDEX_RANGE_INVALID
+            | StatusCode::BAD_DATA_ENCODING_INVALID
+            | StatusCode::BAD_DATA_ENCODING_UNSUPPORTED
+    ) {
+        return Err(status);
+    }
+    let filter = parse_filter(
+        &r.requested_parameters.filter,
+        attribute,
+        info.is_numeric,
+        info.eu_range,
+        &inner.decoding,
+    )?;
+    let watchable = attribute == AttributeId::Value && info.is_variable && !info.bound;
+    let readable = !matches!(
+        status,
+        StatusCode::BAD_NOT_READABLE | StatusCode::BAD_USER_ACCESS_DENIED
+    );
+    let (source, watch) = if watchable {
+        let rx = if readable {
+            space.watch_value(&rv.node_id)
+        } else {
+            None
+        };
+        (ItemSource::Watch, rx)
+    } else {
+        (ItemSource::Sampled, None)
+    };
+    Ok(NewItem {
+        attribute,
+        range,
+        initial,
+        filter,
+        source,
+        watch,
+        sampling: revise_sampling(
+            inner,
+            r.requested_parameters.sampling_interval,
+            publishing_ms,
+            info.min_sampling,
+        ),
+    })
+}
+
+fn failed(status_code: StatusCode) -> MonitoredItemCreateResult {
+    MonitoredItemCreateResult {
+        status_code,
+        ..Default::default()
+    }
+}
+
+/// CreateMonitoredItems.
+pub(crate) fn create_monitored_items(
+    inner: &ServerInner,
+    session: &Session,
+    r: &CreateMonitoredItemsRequest,
+) -> ServiceResponse {
+    let h = &r.request_header;
+    let Some(sub) = session.subscriptions.get(r.subscription_id) else {
+        return fault(h, StatusCode::BAD_SUBSCRIPTION_ID_INVALID);
+    };
+    let items = r.items_to_create.as_deref().unwrap_or(&[]);
+    let l = &inner.config.limits;
+    if let Err(s) = check_count(items.len(), l.max_monitored_items_per_call) {
+        return fault(h, s);
+    }
+    if r.timestamps_to_return == TimestampsToReturn::Invalid {
+        return fault(h, StatusCode::BAD_TIMESTAMPS_TO_RETURN_INVALID);
+    }
+    let (publishing_ms, ctx) = {
+        let st = sub.state.lock();
+        (st.params.interval_ms(), st.access.clone())
+    };
+    let prepared: Vec<Result<NewItem, StatusCode>> = {
+        let space = inner.address_space.read();
+        items
+            .iter()
+            .map(|i| prepare_item(inner, &space, &ctx, i, publishing_ms))
+            .collect()
+    };
+    let ok_count = prepared.iter().filter(|p| p.is_ok()).count();
+    let mut reserved = inner
+        .metrics
+        .reserve_monitored_items(ok_count, l.max_monitored_items);
+    let mut used = 0usize;
+    let results: Vec<MonitoredItemCreateResult> = {
+        let mut st = sub.state.lock();
+        let mut results = Vec::with_capacity(items.len());
+        for (req, p) in items.iter().zip(prepared) {
+            let new = match p {
+                Ok(n) => n,
+                Err(s) => {
+                    results.push(failed(s));
+                    continue;
+                }
+            };
+            if reserved == 0 || st.items.len() >= l.max_monitored_items_per_subscription {
+                results.push(failed(StatusCode::BAD_TOO_MANY_MONITORED_ITEMS));
+                continue;
+            }
+            reserved -= 1;
+            used += 1;
+            let params: &MonitoringParameters = &req.requested_parameters;
+            let id = st.next_item_id;
+            st.next_item_id = st.next_item_id.wrapping_add(1).max(1);
+            let generation = next_generation();
+            let queue_size = revise_queue_size(inner, params.queue_size);
+            let mut item = MonitoredItem {
+                id,
+                client_handle: params.client_handle,
+                node_id: req.item_to_monitor.node_id.clone(),
+                attribute: new.attribute,
+                index_range: req.item_to_monitor.index_range.clone(),
+                range: new.range,
+                data_encoding: req.item_to_monitor.data_encoding.clone(),
+                timestamps: r.timestamps_to_return,
+                mode: req.monitoring_mode,
+                sampling_interval: new.sampling,
+                source: new.source,
+                filter: new.filter,
+                queue: VecDeque::new(),
+                queue_size,
+                discard_oldest: params.discard_oldest,
+                last_value: None,
+                generation,
+                links: Vec::new(),
+            };
+            item.on_sample(new.initial);
+            if let Some(mut rx) = new.watch {
+                rx.borrow_and_update();
+                st.new_watchers.push(WatchRegistration {
+                    item_id: id,
+                    generation,
+                    receiver: rx,
+                });
+            }
+            if item.source == ItemSource::Sampled {
+                st.sampling_dirty = true;
+            }
+            results.push(MonitoredItemCreateResult {
+                status_code: StatusCode::GOOD,
+                monitored_item_id: id,
+                revised_sampling_interval: item.sampling_interval,
+                revised_queue_size: u32::try_from(queue_size).unwrap_or(u32::MAX),
+                filter_result: ExtensionObject::null(),
+            });
+            st.items.insert(id, item);
+        }
+        results
+    };
+    // release the unused reservations
+    inner.metrics.monitored_items_removed(reserved);
+    let _ = used;
+    sub.wake();
+    CreateMonitoredItemsResponse {
+        response_header: ResponseHeader::new(h, StatusCode::GOOD),
+        results: Some(results),
+        diagnostic_infos: None,
+    }
+    .into()
+}
+
+/// ModifyMonitoredItems.
+pub(crate) fn modify_monitored_items(
+    inner: &ServerInner,
+    session: &Session,
+    r: &ModifyMonitoredItemsRequest,
+) -> ServiceResponse {
+    let h = &r.request_header;
+    let Some(sub) = session.subscriptions.get(r.subscription_id) else {
+        return fault(h, StatusCode::BAD_SUBSCRIPTION_ID_INVALID);
+    };
+    let items = r.items_to_modify.as_deref().unwrap_or(&[]);
+    if let Err(s) = check_count(items.len(), inner.config.limits.max_monitored_items_per_call) {
+        return fault(h, s);
+    }
+    if r.timestamps_to_return == TimestampsToReturn::Invalid {
+        return fault(h, StatusCode::BAD_TIMESTAMPS_TO_RETURN_INVALID);
+    }
+    // node ids of the items, then node information, then apply
+    let (targets, publishing_ms): (Vec<Option<(NodeId, AttributeId)>>, f64) = {
+        let st = sub.state.lock();
+        (
+            items
+                .iter()
+                .map(|m| {
+                    st.items
+                        .get(&m.monitored_item_id)
+                        .map(|i| (i.node_id.clone(), i.attribute))
+                })
+                .collect(),
+            st.params.interval_ms(),
+        )
+    };
+    let infos: Vec<Option<(AttributeId, NodeInfo)>> = {
+        let space = inner.address_space.read();
+        targets
+            .into_iter()
+            .map(|t| t.and_then(|(id, a)| node_info(&space, &id, inner).map(|i| (a, i))))
+            .collect()
+    };
+    let results = {
+        let mut st = sub.state.lock();
+        items
+            .iter()
+            .zip(infos)
+            .map(|(m, info)| {
+                let bad = |status_code| MonitoredItemModifyResult {
+                    status_code,
+                    ..Default::default()
+                };
+                let Some((attribute, info)) = info else {
+                    return bad(StatusCode::BAD_MONITORED_ITEM_ID_INVALID);
+                };
+                let p = &m.requested_parameters;
+                let filter = match parse_filter(
+                    &p.filter,
+                    attribute,
+                    info.is_numeric,
+                    info.eu_range,
+                    &inner.decoding,
+                ) {
+                    Ok(f) => f,
+                    Err(s) => return bad(s),
+                };
+                let sampling = revise_sampling(inner, p.sampling_interval, publishing_ms, info.min_sampling);
+                let queue_size = revise_queue_size(inner, p.queue_size);
+                let Some(item) = st.items.get_mut(&m.monitored_item_id) else {
+                    return bad(StatusCode::BAD_MONITORED_ITEM_ID_INVALID);
+                };
+                item.client_handle = p.client_handle;
+                item.filter = filter;
+                item.timestamps = r.timestamps_to_return;
+                item.sampling_interval = sampling;
+                item.discard_oldest = p.discard_oldest;
+                item.resize_queue(queue_size);
+                let sampled = item.source == ItemSource::Sampled;
+                if sampled {
+                    st.sampling_dirty = true;
+                }
+                MonitoredItemModifyResult {
+                    status_code: StatusCode::GOOD,
+                    revised_sampling_interval: sampling,
+                    revised_queue_size: u32::try_from(queue_size).unwrap_or(u32::MAX),
+                    filter_result: ExtensionObject::null(),
+                }
+            })
+            .collect()
+    };
+    sub.wake();
+    ModifyMonitoredItemsResponse {
+        response_header: ResponseHeader::new(h, StatusCode::GOOD),
+        results: Some(results),
+        diagnostic_infos: None,
+    }
+    .into()
+}
+
+/// DeleteMonitoredItems.
+pub(crate) fn delete_monitored_items(
+    inner: &ServerInner,
+    session: &Session,
+    r: &DeleteMonitoredItemsRequest,
+) -> ServiceResponse {
+    let h = &r.request_header;
+    let Some(sub) = session.subscriptions.get(r.subscription_id) else {
+        return fault(h, StatusCode::BAD_SUBSCRIPTION_ID_INVALID);
+    };
+    let ids = r.monitored_item_ids.as_deref().unwrap_or(&[]);
+    if let Err(s) = check_count(ids.len(), inner.config.limits.max_monitored_items_per_call) {
+        return fault(h, s);
+    }
+    let mut removed = 0;
+    let results = {
+        let mut st = sub.state.lock();
+        let results: Vec<StatusCode> = ids
+            .iter()
+            .map(|id| match st.items.remove(id) {
+                Some(item) => {
+                    removed += 1;
+                    if item.source == ItemSource::Sampled {
+                        st.sampling_dirty = true;
+                    }
+                    StatusCode::GOOD
+                }
+                None => StatusCode::BAD_MONITORED_ITEM_ID_INVALID,
+            })
+            .collect();
+        for item in st.items.values_mut() {
+            item.links.retain(|l| !ids.contains(l));
+        }
+        results
+    };
+    inner.metrics.monitored_items_removed(removed);
+    sub.wake();
+    DeleteMonitoredItemsResponse {
+        response_header: ResponseHeader::new(h, StatusCode::GOOD),
+        results: Some(results),
+        diagnostic_infos: None,
+    }
+    .into()
+}
+
+/// SetMonitoringMode. Disabling clears the queue; re-enabling samples the current value.
+pub(crate) fn set_monitoring_mode(
+    inner: &ServerInner,
+    session: &Session,
+    r: &SetMonitoringModeRequest,
+) -> ServiceResponse {
+    let h = &r.request_header;
+    let Some(sub) = session.subscriptions.get(r.subscription_id) else {
+        return fault(h, StatusCode::BAD_SUBSCRIPTION_ID_INVALID);
+    };
+    let ids = r.monitored_item_ids.as_deref().unwrap_or(&[]);
+    if let Err(s) = check_count(ids.len(), inner.config.limits.max_monitored_items_per_call) {
+        return fault(h, s);
+    }
+    let mode = r.monitoring_mode;
+    let mut reenabled: Vec<(
+        u32,
+        u64,
+        NodeId,
+        AttributeId,
+        opcua_rs_types::UaString,
+        QualifiedName,
+    )> = Vec::new();
+    let (results, ctx) = {
+        let mut st = sub.state.lock();
+        let results: Vec<StatusCode> = ids
+            .iter()
+            .map(|id| match st.items.get_mut(id) {
+                Some(item) => {
+                    let was_disabled = item.mode == MonitoringMode::Disabled;
+                    item.mode = mode;
+                    if mode == MonitoringMode::Disabled {
+                        item.queue.clear();
+                        item.last_value = None;
+                    } else if was_disabled {
+                        reenabled.push((
+                            item.id,
+                            item.generation,
+                            item.node_id.clone(),
+                            item.attribute,
+                            item.index_range.clone(),
+                            item.data_encoding.clone(),
+                        ));
+                    }
+                    StatusCode::GOOD
+                }
+                None => StatusCode::BAD_MONITORED_ITEM_ID_INVALID,
+            })
+            .collect();
+        st.sampling_dirty = true;
+        (results, st.access.clone())
+    };
+    if !reenabled.is_empty() {
+        let values: Vec<(u32, u64, DataValue)> = {
+            let space = inner.address_space.read();
+            reenabled
+                .into_iter()
+                .map(|(id, generation, node, attr, range, enc)| {
+                    let dv = space.read(
+                        &node,
+                        attr,
+                        index_range(&range),
+                        &enc,
+                        TimestampsToReturn::Both,
+                        0.0,
+                        &ctx,
+                    );
+                    (id, generation, dv)
+                })
+                .collect()
+        };
+        let mut st = sub.state.lock();
+        for (id, generation, dv) in values {
+            if let Some(item) = st.items.get_mut(&id)
+                && item.generation == generation
+            {
+                item.on_sample(dv);
+            }
+        }
+    }
+    sub.wake();
+    SetMonitoringModeResponse {
+        response_header: ResponseHeader::new(h, StatusCode::GOOD),
+        results: Some(results),
+        diagnostic_infos: None,
+    }
+    .into()
+}
+
+/// SetTriggering.
+pub(crate) fn set_triggering(session: &Session, r: &SetTriggeringRequest) -> ServiceResponse {
+    let h = &r.request_header;
+    let Some(sub) = session.subscriptions.get(r.subscription_id) else {
+        return fault(h, StatusCode::BAD_SUBSCRIPTION_ID_INVALID);
+    };
+    let add = r.links_to_add.as_deref().unwrap_or(&[]);
+    let remove = r.links_to_remove.as_deref().unwrap_or(&[]);
+    if add.is_empty() && remove.is_empty() {
+        return fault(h, StatusCode::BAD_NOTHING_TO_DO);
+    }
+    let mut st = sub.state.lock();
+    if !st.items.contains_key(&r.triggering_item_id) {
+        return fault(h, StatusCode::BAD_MONITORED_ITEM_ID_INVALID);
+    }
+    let remove_results: Vec<StatusCode> = remove
+        .iter()
+        .map(|id| {
+            let links = st.items.get_mut(&r.triggering_item_id).map(|i| &mut i.links);
+            match links {
+                Some(links) if links.contains(id) => {
+                    links.retain(|l| l != id);
+                    StatusCode::GOOD
+                }
+                _ => StatusCode::BAD_MONITORED_ITEM_ID_INVALID,
+            }
+        })
+        .collect();
+    let add_results: Vec<StatusCode> = add
+        .iter()
+        .map(|id| {
+            if !st.items.contains_key(id) {
+                return StatusCode::BAD_MONITORED_ITEM_ID_INVALID;
+            }
+            if let Some(i) = st.items.get_mut(&r.triggering_item_id)
+                && !i.links.contains(id)
+            {
+                i.links.push(*id);
+            }
+            StatusCode::GOOD
+        })
+        .collect();
+    drop(st);
+    SetTriggeringResponse {
+        response_header: ResponseHeader::new(h, StatusCode::GOOD),
+        add_results: Some(add_results),
+        add_diagnostic_infos: None,
+        remove_results: Some(remove_results),
+        remove_diagnostic_infos: None,
+    }
+    .into()
+}
