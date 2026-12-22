@@ -30,30 +30,20 @@ impl Metrics {
     }
 
     pub fn subscription_deleted(&self) {
-        let _ = self
-            .subscriptions
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
-                Some(v.saturating_sub(1))
-            });
+        update(&self.subscriptions, |v| v.saturating_sub(1));
     }
 
     pub fn monitored_items_removed(&self, n: usize) {
-        let _ = self
-            .monitored_items
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
-                Some(v.saturating_sub(n))
-            });
+        update(&self.monitored_items, |v| v.saturating_sub(n));
     }
 
     /// Reserves `n` monitored items under the global limit; returns how many were reserved.
     pub fn reserve_monitored_items(&self, n: usize, max: usize) -> usize {
         let mut reserved = 0;
-        let _ = self
-            .monitored_items
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
-                reserved = n.min(max.saturating_sub(v));
-                Some(v + reserved)
-            });
+        update(&self.monitored_items, |v| {
+            reserved = n.min(max.saturating_sub(v));
+            v + reserved
+        });
         reserved
     }
 
@@ -117,4 +107,16 @@ pub struct ServerMetrics {
     pub security_rejected_requests: u64,
     /// Failed user authentications.
     pub failed_logins: u64,
+}
+
+/// Atomic read-modify-write with a compare-exchange loop (`AtomicUsize::fetch_update` is
+/// deprecated on recent toolchains while its replacement is newer than the MSRV).
+fn update(cell: &AtomicUsize, mut f: impl FnMut(usize) -> usize) {
+    let mut current = cell.load(Ordering::Relaxed);
+    loop {
+        match cell.compare_exchange_weak(current, f(current), Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return,
+            Err(actual) => current = actual,
+        }
+    }
 }

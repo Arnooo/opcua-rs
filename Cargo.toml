@@ -9,7 +9,6 @@ edition = "2024"
 rust-version = "1.88"
 license = "MIT"
 repository = "https://github.com/Arnooo/opcua-rs"
-homepage = "https://github.com/Arnooo/opcua-rs"
 authors = ["opcua-rs contributors"]
 keywords = ["opcua", "opc-ua", "iiot", "industrial", "automation"]
 categories = ["network-programming", "asynchronous"]
@@ -43,7 +42,6 @@ tracing = "0.1"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }
 tokio-util = { version = "0.7", features = ["codec"] }
 futures = "0.3"
-uuid = { version = "1", features = ["v4"] }
 aws-lc-rs = "1"
 x509-parser = "0.17"
 rcgen = { version = "0.13", default-features = false, features = ["aws_lc_rs", "crypto"] }
