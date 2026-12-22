@@ -21,7 +21,7 @@
 // Exit code 0 only if every scenario passed. Child processes are killed on exit.
 
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, readFileSync, appendFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -343,6 +343,14 @@ function printSummary() {
     for (const r of rows) console.log(line(r.direction, r.scenario, r.ok ? "PASS" : "FAIL", r.details));
     const failed = rows.filter((r) => !r.ok).length;
     console.log(`\n${rows.length - failed}/${rows.length} scenarios passed`);
+    // GitHub Actions job summary
+    if (process.env.GITHUB_STEP_SUMMARY) {
+        const esc = (t) => t.replace(/\|/g, "\\|");
+        const md = ["## Interop (node-opcua)", "", "| Direction | Scenario | Result | Details |", "|---|---|---|---|",
+            ...rows.map((r) => `| ${esc(r.direction)} | ${esc(r.scenario)} | ${r.ok ? "PASS" : "**FAIL**"} | ${esc(r.details)} |`),
+            "", `${rows.length - failed}/${rows.length} scenarios passed`, ""];
+        try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, md.join("\n")); } catch { /* best effort */ }
+    }
 }
 
 const t0 = Date.now();
