@@ -35,7 +35,10 @@ pub fn parse_node_ids(records: &[Vec<String>]) -> Result<Vec<NodeIdRow>, Error> 
         .map(|r| match r.as_slice() {
             [name, id, class, ..] => Ok(NodeIdRow {
                 name: name.trim().to_owned(),
-                id: id.trim().parse().map_err(|_| Error(format!("bad node id {id:?} for {name}")))?,
+                id: id
+                    .trim()
+                    .parse()
+                    .map_err(|_| Error(format!("bad node id {id:?} for {name}")))?,
                 class: class.trim().to_owned(),
             }),
             _ => Err(Error(format!("bad NodeIds.csv record {r:?}"))),
@@ -60,7 +63,10 @@ pub fn node_ids_file(rows: &[NodeIdRow], header: &str) -> Result<String, Error> 
             }
         }
         w!(out, "crate::ids::define_id_type!(");
-        w!(out, "    /// Well-known namespace 0 `{class}` node ids (from `NodeIds.csv`).");
+        w!(
+            out,
+            "    /// Well-known namespace 0 `{class}` node ids (from `NodeIds.csv`)."
+        );
         w!(out, "    {ty},");
         w!(out, "    {table},");
         w!(out, "    \"{class}\"");
@@ -86,7 +92,10 @@ pub fn node_ids_file(rows: &[NodeIdRow], header: &str) -> Result<String, Error> 
         w!(out, "];");
         w!(out);
     }
-    w!(out, "/// Resolve the name of a well-known namespace 0 node (`\"ObjectsFolder\"`).");
+    w!(
+        out,
+        "/// Resolve the name of a well-known namespace 0 node (`\"ObjectsFolder\"`)."
+    );
     w!(out, "pub fn resolve_name(name: &str) -> Option<NodeId> {{");
     w!(out, "    [");
     for (_, _, table) in CATEGORIES {
@@ -98,7 +107,10 @@ pub fn node_ids_file(rows: &[NodeIdRow], header: &str) -> Result<String, Error> 
     w!(out, "    .map(|e| NodeId::numeric(0, e.0))");
     w!(out, "}}");
     w!(out);
-    w!(out, "/// Name of a well-known namespace 0 node id (`85` → `\"ObjectsFolder\"`).");
+    w!(
+        out,
+        "/// Name of a well-known namespace 0 node id (`85` → `\"ObjectsFolder\"`)."
+    );
     w!(out, "pub fn name_of(id: u32) -> Option<&'static str> {{");
     w!(out, "    [");
     for (_, _, table) in CATEGORIES {
@@ -106,7 +118,10 @@ pub fn node_ids_file(rows: &[NodeIdRow], header: &str) -> Result<String, Error> 
     }
     w!(out, "    ]");
     w!(out, "    .iter()");
-    w!(out, "    .find_map(|t| t.binary_search_by_key(&id, |e| e.0).ok().and_then(|i| t.get(i)))");
+    w!(
+        out,
+        "    .find_map(|t| t.binary_search_by_key(&id, |e| e.0).ok().and_then(|i| t.get(i)))"
+    );
     w!(out, "    .map(|e| e.1)");
     w!(out, "}}");
     Ok(out)
@@ -123,9 +138,15 @@ pub fn status_codes_file(records: &[Vec<String>], header: &str) -> Result<String
             return Err(Error(format!("bad StatusCode.csv record {r:?}")));
         };
         let code = code.trim();
-        let hex = code.strip_prefix("0x").ok_or_else(|| Error(format!("bad status code {code}")))?;
+        let hex = code
+            .strip_prefix("0x")
+            .ok_or_else(|| Error(format!("bad status code {code}")))?;
         let value = u32::from_str_radix(hex, 16).map_err(|_| Error(format!("bad status code {code}")))?;
-        entries.push((value, name.trim().to_owned(), rest.first().cloned().unwrap_or_default()));
+        entries.push((
+            value,
+            name.trim().to_owned(),
+            rest.first().cloned().unwrap_or_default(),
+        ));
     }
     entries.sort_by_key(|e| e.0);
     for (a, b) in entries.iter().zip(entries.iter().skip(1)) {
@@ -145,14 +166,22 @@ pub fn status_codes_file(records: &[Vec<String>], header: &str) -> Result<String
             return Err(Error(format!("duplicate status code constant {c}")));
         }
         w!(out, "    /// `{name}`: {}", desc.trim());
-        w!(out, "    pub const {c}: StatusCode = StatusCode::from_u32(0x{v:08X});");
+        w!(
+            out,
+            "    pub const {c}: StatusCode = StatusCode::from_u32(0x{v:08X});"
+        );
     }
     w!(out, "}}");
     w!(out);
     w!(out, "/// (code, name, description), sorted by code.");
     w!(out, "pub(crate) static STATUS_CODES: &[(u32, &str, &str)] = &[");
     for (v, name, desc) in &entries {
-        w!(out, "    (0x{v:08X}, {}, {}),", rust_str(name), rust_str(desc.trim()));
+        w!(
+            out,
+            "    (0x{v:08X}, {}, {}),",
+            rust_str(name),
+            rust_str(desc.trim())
+        );
     }
     w!(out, "];");
     Ok(out)
@@ -164,7 +193,10 @@ pub fn attribute_ids_file(records: &[Vec<String>], header: &str) -> Result<Strin
         let [name, id, ..] = r.as_slice() else {
             return Err(Error(format!("bad AttributeIds.csv record {r:?}")));
         };
-        let id: u32 = id.trim().parse().map_err(|_| Error(format!("bad attribute id {id}")))?;
+        let id: u32 = id
+            .trim()
+            .parse()
+            .map_err(|_| Error(format!("bad attribute id {id}")))?;
         if entries.insert(id, type_ident(name.trim())).is_some() {
             return Err(Error(format!("duplicate attribute id {id}")));
         }
@@ -173,8 +205,14 @@ pub fn attribute_ids_file(records: &[Vec<String>], header: &str) -> Result<Strin
     out.push_str(header);
     w!(out, "use crate::encoding::EncodingError;");
     w!(out);
-    w!(out, "/// Node attribute ids (Part 6 Annex A, from `AttributeIds.csv`).");
-    w!(out, "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]");
+    w!(
+        out,
+        "/// Node attribute ids (Part 6 Annex A, from `AttributeIds.csv`)."
+    );
+    w!(
+        out,
+        "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]"
+    );
     w!(out, "#[repr(u32)]");
     w!(out, "pub enum AttributeId {{");
     for (id, name) in &entries {
@@ -205,19 +243,28 @@ pub fn attribute_ids_file(records: &[Vec<String>], header: &str) -> Result<Strin
     w!(out);
     w!(out, "    /// Look up by name.");
     w!(out, "    pub fn from_name(name: &str) -> Option<Self> {{");
-    w!(out, "        Self::ALL.iter().copied().find(|a| a.name() == name)");
+    w!(
+        out,
+        "        Self::ALL.iter().copied().find(|a| a.name() == name)"
+    );
     w!(out, "    }}");
     w!(out, "}}");
     w!(out);
     w!(out, "impl TryFrom<u32> for AttributeId {{");
     w!(out, "    type Error = EncodingError;");
-    w!(out, "    /// Fails for unknown ids (servers answer `BadAttributeIdInvalid`).");
+    w!(
+        out,
+        "    /// Fails for unknown ids (servers answer `BadAttributeIdInvalid`)."
+    );
     w!(out, "    fn try_from(v: u32) -> Result<Self, Self::Error> {{");
     w!(out, "        match v {{");
     for (id, name) in &entries {
         w!(out, "            {id} => Ok(Self::{name}),");
     }
-    w!(out, "            _ => Err(EncodingError::InvalidEnumValue {{ type_name: \"AttributeId\", value: v.into() }}),");
+    w!(
+        out,
+        "            _ => Err(EncodingError::InvalidEnumValue {{ type_name: \"AttributeId\", value: v.into() }}),"
+    );
     w!(out, "        }}");
     w!(out, "    }}");
     w!(out, "}}");
@@ -227,7 +274,10 @@ pub fn attribute_ids_file(records: &[Vec<String>], header: &str) -> Result<Strin
     w!(out, "}}");
     w!(out);
     w!(out, "impl std::fmt::Display for AttributeId {{");
-    w!(out, "    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{ f.write_str(self.name()) }}");
+    w!(
+        out,
+        "    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{ f.write_str(self.name()) }}"
+    );
     w!(out, "}}");
     Ok(out)
 }

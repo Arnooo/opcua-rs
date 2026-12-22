@@ -56,7 +56,9 @@ fn attr(e: &BytesStart<'_>, name: &str) -> Result<Option<String>, Error> {
     for a in e.attributes() {
         let a = a.map_err(|err| Error(format!("bad attribute: {err}")))?;
         if a.key.local_name().as_ref() == name.as_bytes() {
-            let v = a.unescape_value().map_err(|err| Error(format!("bad attribute value: {err}")))?;
+            let v = a
+                .unescape_value()
+                .map_err(|err| Error(format!("bad attribute value: {err}")))?;
             return Ok(Some(v.into_owned()));
         }
     }
@@ -69,13 +71,20 @@ fn req_attr(e: &BytesStart<'_>, name: &str) -> Result<String, Error> {
 
 fn parse_type_ref(s: &str) -> TypeRef {
     match s.split_once(':') {
-        Some((p, n)) => TypeRef { prefix: p.to_owned(), name: n.to_owned() },
-        None => TypeRef { prefix: String::new(), name: s.to_owned() },
+        Some((p, n)) => TypeRef {
+            prefix: p.to_owned(),
+            name: n.to_owned(),
+        },
+        None => TypeRef {
+            prefix: String::new(),
+            name: s.to_owned(),
+        },
     }
 }
 
 fn parse_num<T: std::str::FromStr>(s: Option<String>, what: &str) -> Result<Option<T>, Error> {
-    s.map(|v| v.parse::<T>().map_err(|_| Error(format!("invalid {what} {v:?}")))).transpose()
+    s.map(|v| v.parse::<T>().map_err(|_| Error(format!("invalid {what} {v:?}"))))
+        .transpose()
 }
 
 fn parse_field(e: &BytesStart<'_>) -> Result<Field, Error> {
@@ -103,7 +112,9 @@ pub fn parse(xml: &str) -> Result<Dictionary, Error> {
     let mut current = Current::None;
     let mut in_doc = false;
     loop {
-        let ev = reader.read_event().map_err(|e| Error(format!("XML error: {e}")))?;
+        let ev = reader
+            .read_event()
+            .map_err(|e| Error(format!("XML error: {e}")))?;
         match ev {
             Event::Start(e) => open(&e, &mut current, &mut in_doc)?,
             Event::Empty(e) => {

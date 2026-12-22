@@ -121,27 +121,42 @@ impl NodeId {
 
     /// Build from a namespace and any identifier (`u32`, `&str`, [`Guid`], [`ByteString`]...).
     pub fn new(namespace: u16, identifier: impl Into<Identifier>) -> Self {
-        Self { namespace, identifier: identifier.into() }
+        Self {
+            namespace,
+            identifier: identifier.into(),
+        }
     }
 
     /// A numeric NodeId.
     pub const fn numeric(namespace: u16, value: u32) -> Self {
-        Self { namespace, identifier: Identifier::Numeric(value) }
+        Self {
+            namespace,
+            identifier: Identifier::Numeric(value),
+        }
     }
 
     /// A string NodeId.
     pub fn string(namespace: u16, value: impl Into<String>) -> Self {
-        Self { namespace, identifier: Identifier::String(UaString::new(value)) }
+        Self {
+            namespace,
+            identifier: Identifier::String(UaString::new(value)),
+        }
     }
 
     /// A Guid NodeId.
     pub const fn guid(namespace: u16, value: Guid) -> Self {
-        Self { namespace, identifier: Identifier::Guid(value) }
+        Self {
+            namespace,
+            identifier: Identifier::Guid(value),
+        }
     }
 
     /// An opaque (ByteString) NodeId.
     pub fn opaque(namespace: u16, value: impl Into<Vec<u8>>) -> Self {
-        Self { namespace, identifier: Identifier::ByteString(ByteString::new(value)) }
+        Self {
+            namespace,
+            identifier: Identifier::ByteString(ByteString::new(value)),
+        }
     }
 
     /// `true` for a null NodeId: namespace 0 and a zero, empty or null identifier.
@@ -165,7 +180,11 @@ impl NodeId {
 
     /// The numeric identifier if this is a numeric NodeId in namespace 0.
     pub fn as_ns0_numeric(&self) -> Option<u32> {
-        if self.namespace == 0 { self.as_numeric() } else { None }
+        if self.namespace == 0 {
+            self.as_numeric()
+        } else {
+            None
+        }
     }
 
     /// Parse the textual form like [`FromStr`], and additionally accept the name of a
@@ -177,7 +196,10 @@ impl NodeId {
             return Ok(n);
         }
         if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) {
-            return s.parse::<u32>().map(|v| NodeId::numeric(0, v)).map_err(|_| ParseError::InvalidNumeric);
+            return s
+                .parse::<u32>()
+                .map(|v| NodeId::numeric(0, v))
+                .map_err(|_| ParseError::InvalidNumeric);
         }
         crate::generated::node_ids::resolve_name(s).ok_or(ParseError::UnknownName)
     }
@@ -250,17 +272,26 @@ impl NodeId {
             }
             ENC_STRING => {
                 let ns = dec.read_u16()?;
-                NodeId { namespace: ns, identifier: Identifier::String(UaString::decode(dec)?) }
+                NodeId {
+                    namespace: ns,
+                    identifier: Identifier::String(UaString::decode(dec)?),
+                }
             }
             ENC_GUID => {
                 let ns = dec.read_u16()?;
-                NodeId { namespace: ns, identifier: Identifier::Guid(Guid::decode(dec)?) }
+                NodeId {
+                    namespace: ns,
+                    identifier: Identifier::Guid(Guid::decode(dec)?),
+                }
             }
             ENC_BYTE_STRING => {
                 let ns = dec.read_u16()?;
                 // opaque identifiers are bounded by the string limit, not the byte string one
                 let limit = dec.options().max_string_length;
-                NodeId { namespace: ns, identifier: Identifier::ByteString(ByteString::decode_with_limit(dec, limit)?) }
+                NodeId {
+                    namespace: ns,
+                    identifier: Identifier::ByteString(ByteString::decode_with_limit(dec, limit)?),
+                }
             }
             _ => return Err(EncodingError::InvalidData("unknown NodeId encoding")),
         };
@@ -307,10 +338,15 @@ fn parse_identifier(namespace: u16, s: &str) -> Result<NodeId, ParseError> {
         "i=" => Identifier::Numeric(value.parse().map_err(|_| ParseError::InvalidNumeric)?),
         "s=" => Identifier::String(UaString::new(value)),
         "g=" => Identifier::Guid(value.parse()?),
-        "b=" => Identifier::ByteString(ByteString::new(base64::decode(value).ok_or(ParseError::InvalidBase64)?)),
+        "b=" => Identifier::ByteString(ByteString::new(
+            base64::decode(value).ok_or(ParseError::InvalidBase64)?,
+        )),
         _ => return Err(ParseError::InvalidSyntax),
     };
-    Ok(NodeId { namespace, identifier })
+    Ok(NodeId {
+        namespace,
+        identifier,
+    })
 }
 
 fn parse_u16_prefix(s: &str) -> Result<u16, ParseError> {
@@ -375,12 +411,19 @@ pub struct ExpandedNodeId {
 
 impl ExpandedNodeId {
     /// The null ExpandedNodeId.
-    pub const NULL: ExpandedNodeId =
-        ExpandedNodeId { node_id: NodeId::NULL, namespace_uri: UaString::null(), server_index: 0 };
+    pub const NULL: ExpandedNodeId = ExpandedNodeId {
+        node_id: NodeId::NULL,
+        namespace_uri: UaString::null(),
+        server_index: 0,
+    };
 
     /// A local ExpandedNodeId wrapping `node_id`.
     pub fn new(node_id: impl Into<NodeId>) -> Self {
-        Self { node_id: node_id.into(), namespace_uri: UaString::null(), server_index: 0 }
+        Self {
+            node_id: node_id.into(),
+            namespace_uri: UaString::null(),
+            server_index: 0,
+        }
     }
 
     /// `true` when the node id is null and neither URI nor server index is set.
@@ -434,9 +477,21 @@ impl BinaryEncode for ExpandedNodeId {
 impl BinaryDecode for ExpandedNodeId {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         let (node_id, flags) = NodeId::decode_with_flags(dec)?;
-        let namespace_uri = if flags & FLAG_NAMESPACE_URI != 0 { UaString::decode(dec)? } else { UaString::null() };
-        let server_index = if flags & FLAG_SERVER_INDEX != 0 { u32::decode(dec)? } else { 0 };
-        Ok(Self { node_id, namespace_uri, server_index })
+        let namespace_uri = if flags & FLAG_NAMESPACE_URI != 0 {
+            UaString::decode(dec)?
+        } else {
+            UaString::null()
+        };
+        let server_index = if flags & FLAG_SERVER_INDEX != 0 {
+            u32::decode(dec)?
+        } else {
+            0
+        };
+        Ok(Self {
+            node_id,
+            namespace_uri,
+            server_index,
+        })
     }
 }
 
@@ -448,7 +503,10 @@ impl fmt::Display for ExpandedNodeId {
         if let Some(uri) = self.namespace_uri.value() {
             write!(f, "nsu={uri};")?;
             // the namespace URI replaces the index
-            let local = NodeId { namespace: 0, identifier: self.node_id.identifier.clone() };
+            let local = NodeId {
+                namespace: 0,
+                identifier: self.node_id.identifier.clone(),
+            };
             return write!(f, "{local}");
         }
         write!(f, "{}", self.node_id)
@@ -479,6 +537,10 @@ impl FromStr for ExpandedNodeId {
             rest = id.get(1..).ok_or(ParseError::InvalidSyntax)?;
         }
         let node_id = rest.parse()?;
-        Ok(Self { node_id, namespace_uri, server_index })
+        Ok(Self {
+            node_id,
+            namespace_uri,
+            server_index,
+        })
     }
 }

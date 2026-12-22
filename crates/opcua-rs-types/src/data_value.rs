@@ -36,18 +36,29 @@ const HAS_SERVER_PICOSECONDS: u8 = 0x20;
 impl DataValue {
     /// A data value holding only `value`.
     pub fn new(value: impl Into<Variant>) -> Self {
-        Self { value: Some(value.into()), ..Self::default() }
+        Self {
+            value: Some(value.into()),
+            ..Self::default()
+        }
     }
 
     /// A data value holding `value` with source and server timestamps set to now.
     pub fn new_now(value: impl Into<Variant>) -> Self {
         let now = DateTime::now();
-        Self { value: Some(value.into()), source_timestamp: Some(now), server_timestamp: Some(now), ..Self::default() }
+        Self {
+            value: Some(value.into()),
+            source_timestamp: Some(now),
+            server_timestamp: Some(now),
+            ..Self::default()
+        }
     }
 
     /// A data value holding only a (bad) status, e.g. for a failed read.
     pub fn from_status(status: StatusCode) -> Self {
-        Self { status: Some(status), ..Self::default() }
+        Self {
+            status: Some(status),
+            ..Self::default()
+        }
     }
 
     /// Set the status.
@@ -102,13 +113,44 @@ impl DataValue {
             return Err(EncodingError::InvalidData("reserved DataValue mask bits"));
         }
         // encoding order: value, status, source ts, source ps, server ts, server ps
-        let value = if m & HAS_VALUE != 0 { Some(Variant::decode(dec)?) } else { None };
-        let status = if m & HAS_STATUS != 0 { Some(StatusCode::decode(dec)?) } else { None };
-        let source_timestamp = if m & HAS_SOURCE_TIMESTAMP != 0 { Some(DateTime::decode(dec)?) } else { None };
-        let source_picoseconds = if m & HAS_SOURCE_PICOSECONDS != 0 { Some(u16::decode(dec)?) } else { None };
-        let server_timestamp = if m & HAS_SERVER_TIMESTAMP != 0 { Some(DateTime::decode(dec)?) } else { None };
-        let server_picoseconds = if m & HAS_SERVER_PICOSECONDS != 0 { Some(u16::decode(dec)?) } else { None };
-        Ok(Self { value, status, source_timestamp, source_picoseconds, server_timestamp, server_picoseconds })
+        let value = if m & HAS_VALUE != 0 {
+            Some(Variant::decode(dec)?)
+        } else {
+            None
+        };
+        let status = if m & HAS_STATUS != 0 {
+            Some(StatusCode::decode(dec)?)
+        } else {
+            None
+        };
+        let source_timestamp = if m & HAS_SOURCE_TIMESTAMP != 0 {
+            Some(DateTime::decode(dec)?)
+        } else {
+            None
+        };
+        let source_picoseconds = if m & HAS_SOURCE_PICOSECONDS != 0 {
+            Some(u16::decode(dec)?)
+        } else {
+            None
+        };
+        let server_timestamp = if m & HAS_SERVER_TIMESTAMP != 0 {
+            Some(DateTime::decode(dec)?)
+        } else {
+            None
+        };
+        let server_picoseconds = if m & HAS_SERVER_PICOSECONDS != 0 {
+            Some(u16::decode(dec)?)
+        } else {
+            None
+        };
+        Ok(Self {
+            value,
+            status,
+            source_timestamp,
+            source_picoseconds,
+            server_timestamp,
+            server_picoseconds,
+        })
     }
 }
 

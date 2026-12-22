@@ -1,8 +1,8 @@
 //! Hand-written convenience constructors for common generated messages.
 
 use crate::{
-    AttributeId, DateTime, DiagnosticInfo, ExtensionObject, NodeId, QualifiedName, ReadValueId, RequestHeader,
-    ResponseHeader, ServiceFault, ServiceResponse, StatusCode, UaString,
+    AttributeId, DateTime, DiagnosticInfo, ExtensionObject, NodeId, QualifiedName, ReadValueId,
+    RequestHeader, ResponseHeader, ServiceFault, ServiceResponse, StatusCode, UaString,
 };
 
 impl RequestHeader {
@@ -43,7 +43,9 @@ impl ResponseHeader {
 impl ServiceFault {
     /// A service fault answering `request` with a (bad) status.
     pub fn new(request: &RequestHeader, service_result: StatusCode) -> Self {
-        Self { response_header: ResponseHeader::new(request, service_result) }
+        Self {
+            response_header: ResponseHeader::new(request, service_result),
+        }
     }
 }
 

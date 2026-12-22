@@ -1,10 +1,10 @@
 //! Identifier conversions.
 
 const KEYWORDS: &[&str] = &[
-    "as", "async", "await", "break", "const", "continue", "dyn", "else", "enum", "extern", "false", "fn", "for", "gen",
-    "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "static", "struct",
-    "trait", "true", "type", "unsafe", "use", "where", "while", "abstract", "become", "box", "do", "final", "macro",
-    "override", "priv", "typeof", "unsized", "virtual", "yield", "try",
+    "as", "async", "await", "break", "const", "continue", "dyn", "else", "enum", "extern", "false", "fn",
+    "for", "gen", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return",
+    "static", "struct", "trait", "true", "type", "unsafe", "use", "where", "while", "abstract", "become",
+    "box", "do", "final", "macro", "override", "priv", "typeof", "unsized", "virtual", "yield", "try",
 ];
 
 /// `NamespaceURI` → `namespace_uri`, `EURange` → `eu_range`, `PriorityValue_DSCP` →
@@ -60,7 +60,10 @@ pub fn field_ident(name: &str) -> String {
 
 /// Make a type / variant identifier valid (names from the schemas are already CamelCase).
 pub fn type_ident(name: &str) -> String {
-    let s: String = name.chars().filter(|c| c.is_alphanumeric() || *c == '_').collect();
+    let s: String = name
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == '_')
+        .collect();
     if s.starts_with(|c: char| c.is_ascii_digit()) {
         format!("V{s}")
     } else if s == "Self" {
@@ -73,12 +76,20 @@ pub fn type_ident(name: &str) -> String {
 /// Make a constant identifier valid.
 pub fn const_ident(name: &str) -> String {
     let s = upper_snake_case(name);
-    if s.starts_with(|c: char| c.is_ascii_digit()) { format!("V{s}") } else { s }
+    if s.starts_with(|c: char| c.is_ascii_digit()) {
+        format!("V{s}")
+    } else {
+        s
+    }
 }
 
 /// Escape a doc comment line.
 pub fn doc(text: &str) -> String {
-    text.replace('\r', "").lines().map(str::trim).collect::<Vec<_>>().join(" ")
+    text.replace('\r', "")
+        .lines()
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]

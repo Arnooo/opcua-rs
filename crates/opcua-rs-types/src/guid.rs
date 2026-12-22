@@ -28,7 +28,12 @@ pub struct Guid {
 
 impl Guid {
     /// The all-zero Guid.
-    pub const NULL: Guid = Guid { data1: 0, data2: 0, data3: 0, data4: [0; 8] };
+    pub const NULL: Guid = Guid {
+        data1: 0,
+        data2: 0,
+        data3: 0,
+        data4: [0; 8],
+    };
 
     /// `true` for the all-zero Guid.
     pub fn is_null(&self) -> bool {
@@ -79,7 +84,11 @@ impl Guid {
 impl fmt::Display for Guid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let d = &self.data4;
-        write!(f, "{:08X}-{:04X}-{:04X}-{:02X}{:02X}-", self.data1, self.data2, self.data3, d[0], d[1])?;
+        write!(
+            f,
+            "{:08X}-{:04X}-{:04X}-{:02X}{:02X}-",
+            self.data1, self.data2, self.data3, d[0], d[1]
+        )?;
         for b in &d[2..] {
             write!(f, "{b:02X}")?;
         }

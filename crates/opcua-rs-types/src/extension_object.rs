@@ -7,7 +7,8 @@ use std::fmt;
 use bytes::BufMut;
 
 use crate::encoding::{
-    BinaryDecode, BinaryEncode, Decoder, DecodingOptions, EncodingError, EncodingResult, write_bytes, write_length,
+    BinaryDecode, BinaryEncode, Decoder, DecodingOptions, EncodingError, EncodingResult, write_bytes,
+    write_length,
 };
 use crate::{ByteString, NodeId, XmlElement};
 
@@ -15,7 +16,9 @@ use crate::{ByteString, NodeId, XmlElement};
 ///
 /// Implemented by every generated structure that has a `DefaultBinary` encoding, and
 /// implementable for custom (companion specification / vendor) structures.
-pub trait UaStructure: BinaryEncode + BinaryDecode + Clone + PartialEq + fmt::Debug + Send + Sync + 'static {
+pub trait UaStructure:
+    BinaryEncode + BinaryDecode + Clone + PartialEq + fmt::Debug + Send + Sync + 'static
+{
     /// Name of the type (`"ReadRequest"`).
     const TYPE_NAME: &'static str;
 
@@ -130,7 +133,10 @@ const BODY_XML: u8 = 0x02;
 impl ExtensionObject {
     /// The null extension object (null type id, no body).
     pub const fn null() -> Self {
-        Self { type_id: NodeId::NULL, body: ExtensionObjectBody::None }
+        Self {
+            type_id: NodeId::NULL,
+            body: ExtensionObjectBody::None,
+        }
     }
 
     /// `true` for a null type id without body.
@@ -145,12 +151,18 @@ impl ExtensionObject {
 
     /// Wrap a structure with its `DefaultBinary` encoding id.
     pub fn from_value<T: UaStructure>(value: T) -> Self {
-        Self { type_id: T::binary_encoding_id(), body: ExtensionObjectBody::Decoded(Box::new(value)) }
+        Self {
+            type_id: T::binary_encoding_id(),
+            body: ExtensionObjectBody::Decoded(Box::new(value)),
+        }
     }
 
     /// An extension object with an undecoded binary body.
     pub fn from_binary(type_id: NodeId, body: impl Into<ByteString>) -> Self {
-        Self { type_id, body: ExtensionObjectBody::Binary(body.into()) }
+        Self {
+            type_id,
+            body: ExtensionObjectBody::Binary(body.into()),
+        }
     }
 
     /// A reference to the decoded body if it is a `T`.
@@ -167,9 +179,11 @@ impl ExtensionObject {
     /// Fails with `InvalidData` if the body is empty, XML or of another type.
     pub fn decode_inner<T: UaStructure>(&self, options: &DecodingOptions) -> EncodingResult<T> {
         match &self.body {
-            ExtensionObjectBody::Decoded(b) => {
-                b.as_any().downcast_ref::<T>().cloned().ok_or(EncodingError::InvalidData("extension object type mismatch"))
-            }
+            ExtensionObjectBody::Decoded(b) => b
+                .as_any()
+                .downcast_ref::<T>()
+                .cloned()
+                .ok_or(EncodingError::InvalidData("extension object type mismatch")),
             ExtensionObjectBody::Binary(bytes) => {
                 if self.type_id != T::binary_encoding_id() {
                     return Err(EncodingError::InvalidData("extension object type mismatch"));
@@ -191,7 +205,10 @@ impl ExtensionObject {
                 // unreachable: checked with `is` above
                 Err(_) => Err(Self::null()),
             },
-            body => Err(Self { type_id: self.type_id, body }),
+            body => Err(Self {
+                type_id: self.type_id,
+                body,
+            }),
         }
     }
 }
@@ -247,7 +264,11 @@ impl BinaryDecode for ExtensionObject {
                     }
                 }
                 BODY_XML => ExtensionObjectBody::Xml(XmlElement::decode(dec)?),
-                _ => return Err(EncodingError::InvalidData("invalid extension object encoding byte")),
+                _ => {
+                    return Err(EncodingError::InvalidData(
+                        "invalid extension object encoding byte",
+                    ));
+                }
             };
             Ok(Self { type_id, body })
         })

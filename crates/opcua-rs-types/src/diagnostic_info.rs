@@ -86,16 +86,31 @@ impl DiagnosticInfo {
             return Err(EncodingError::InvalidData("reserved DiagnosticInfo mask bit"));
         }
         let opt_i32 = |dec: &mut Decoder<'_>, bit: u8| -> EncodingResult<Option<i32>> {
-            if mask & bit != 0 { i32::decode(dec).map(Some) } else { Ok(None) }
+            if mask & bit != 0 {
+                i32::decode(dec).map(Some)
+            } else {
+                Ok(None)
+            }
         };
         let symbolic_id = opt_i32(dec, SYMBOLIC_ID)?;
         let namespace_uri = opt_i32(dec, NAMESPACE_URI)?;
         let locale = opt_i32(dec, LOCALE)?;
         let localized_text = opt_i32(dec, LOCALIZED_TEXT)?;
-        let additional_info = if mask & ADDITIONAL_INFO != 0 { Some(UaString::decode(dec)?) } else { None };
-        let inner_status_code = if mask & INNER_STATUS_CODE != 0 { Some(StatusCode::decode(dec)?) } else { None };
-        let inner_diagnostic_info =
-            if mask & INNER_DIAGNOSTIC_INFO != 0 { Some(Box::new(DiagnosticInfo::decode(dec)?)) } else { None };
+        let additional_info = if mask & ADDITIONAL_INFO != 0 {
+            Some(UaString::decode(dec)?)
+        } else {
+            None
+        };
+        let inner_status_code = if mask & INNER_STATUS_CODE != 0 {
+            Some(StatusCode::decode(dec)?)
+        } else {
+            None
+        };
+        let inner_diagnostic_info = if mask & INNER_DIAGNOSTIC_INFO != 0 {
+            Some(Box::new(DiagnosticInfo::decode(dec)?))
+        } else {
+            None
+        };
         Ok(Self {
             symbolic_id,
             namespace_uri,
@@ -111,10 +126,15 @@ impl DiagnosticInfo {
 impl BinaryEncode for DiagnosticInfo {
     fn byte_len(&self) -> usize {
         let mut n = 1;
-        n += 4 * [self.symbolic_id, self.namespace_uri, self.locale, self.localized_text]
-            .iter()
-            .filter(|v| v.is_some())
-            .count();
+        n += 4 * [
+            self.symbolic_id,
+            self.namespace_uri,
+            self.locale,
+            self.localized_text,
+        ]
+        .iter()
+        .filter(|v| v.is_some())
+        .count();
         n += self.additional_info.as_ref().map_or(0, BinaryEncode::byte_len);
         n += self.inner_status_code.map_or(0, |_| 4);
         n += self.inner_diagnostic_info.as_ref().map_or(0, |d| d.byte_len());
@@ -124,7 +144,15 @@ impl BinaryEncode for DiagnosticInfo {
     fn encode<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {
         write_bytes(buf, &[self.mask()])?;
         // note: the encoding order differs from the mask bit order (locale before text)
-        for v in [self.symbolic_id, self.namespace_uri, self.locale, self.localized_text].into_iter().flatten() {
+        for v in [
+            self.symbolic_id,
+            self.namespace_uri,
+            self.locale,
+            self.localized_text,
+        ]
+        .into_iter()
+        .flatten()
+        {
             v.encode(buf)?;
         }
         if let Some(s) = &self.additional_info {

@@ -17,14 +17,24 @@ struct Service {
     encoding_id: u32,
 }
 
-fn services(names: &[String], suffix: &str, ids: &BTreeMap<String, StructIds>) -> Result<Vec<Service>, Error> {
+fn services(
+    names: &[String],
+    suffix: &str,
+    ids: &BTreeMap<String, StructIds>,
+) -> Result<Vec<Service>, Error> {
     names
         .iter()
         .map(|n| {
-            let encoding_id =
-                ids.get(n).ok_or_else(|| Error(format!("no DefaultBinary encoding id for {n}")))?.binary_encoding;
+            let encoding_id = ids
+                .get(n)
+                .ok_or_else(|| Error(format!("no DefaultBinary encoding id for {n}")))?
+                .binary_encoding;
             let variant = n.strip_suffix(suffix).filter(|v| !v.is_empty()).unwrap_or(n);
-            Ok(Service { variant: type_ident(variant), ty: type_ident(n), encoding_id })
+            Ok(Service {
+                variant: type_ident(variant),
+                ty: type_ident(n),
+                encoding_id,
+            })
         })
         .collect()
 }
@@ -58,7 +68,10 @@ fn emit_enum(
     w!(out, "        }}");
     w!(out, "    }}");
     w!(out);
-    w!(out, "    /// Numeric id (namespace 0) of the `DefaultBinary` encoding of the message.");
+    w!(
+        out,
+        "    /// Numeric id (namespace 0) of the `DefaultBinary` encoding of the message."
+    );
     w!(out, "    pub fn encoding_id_value(&self) -> u32 {{");
     w!(out, "        match self {{");
     for s in items {
@@ -67,7 +80,10 @@ fn emit_enum(
     w!(out, "        }}");
     w!(out, "    }}");
     w!(out);
-    w!(out, "    /// NodeId of the `DefaultBinary` encoding of the message (the type id prefix).");
+    w!(
+        out,
+        "    /// NodeId of the `DefaultBinary` encoding of the message (the type id prefix)."
+    );
     w!(out, "    pub fn encoding_id(&self) -> NodeId {{");
     w!(out, "        NodeId::numeric(0, self.encoding_id_value())");
     w!(out, "    }}");
@@ -82,10 +98,17 @@ fn emit_enum(
     w!(out, "    }}");
     w!(out);
     w!(out, "    /// The {header_ty} of the message (mutable).");
-    w!(out, "    pub fn {header_field}_mut(&mut self) -> &mut {header_ty} {{");
+    w!(
+        out,
+        "    pub fn {header_field}_mut(&mut self) -> &mut {header_ty} {{"
+    );
     w!(out, "        match self {{");
     for s in items {
-        w!(out, "            Self::{}(m) => &mut m.{header_field},", s.variant);
+        w!(
+            out,
+            "            Self::{}(m) => &mut m.{header_field},",
+            s.variant
+        );
     }
     w!(out, "        }}");
     w!(out, "    }}");
@@ -103,7 +126,10 @@ fn emit_enum(
     w!(out, "        }}");
     w!(out, "    }}");
     w!(out);
-    w!(out, "    fn encode_body<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {{");
+    w!(
+        out,
+        "    fn encode_body<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {{"
+    );
     w!(out, "        match self {{");
     for s in items {
         w!(out, "            Self::{}(m) => m.encode(buf),", s.variant);
@@ -113,43 +139,85 @@ fn emit_enum(
     w!(out);
     w!(out, "    /// Encoded size including the type id prefix.");
     w!(out, "    pub fn byte_len_with_type_id(&self) -> usize {{");
-    w!(out, "        self.encoding_id().byte_len() + self.body_byte_len()");
+    w!(
+        out,
+        "        self.encoding_id().byte_len() + self.body_byte_len()"
+    );
     w!(out, "    }}");
     w!(out);
-    w!(out, "    /// Write the binary encoding NodeId of the message, then its body.");
-    w!(out, "    pub fn encode_with_type_id<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {{");
+    w!(
+        out,
+        "    /// Write the binary encoding NodeId of the message, then its body."
+    );
+    w!(
+        out,
+        "    pub fn encode_with_type_id<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {{"
+    );
     w!(out, "        self.encoding_id().encode(buf)?;");
     w!(out, "        self.encode_body(buf)");
     w!(out, "    }}");
     w!(out);
-    w!(out, "    /// Read a binary encoding NodeId and the body of the message it designates.");
+    w!(
+        out,
+        "    /// Read a binary encoding NodeId and the body of the message it designates."
+    );
     w!(out, "    ///");
-    w!(out, "    /// Fails with [`EncodingError::UnsupportedService`] (`BadServiceUnsupported`) when");
-    w!(out, "    /// the type id is not one of the messages of this enum.");
-    w!(out, "    pub fn decode_with_type_id(dec: &mut Decoder<'_>) -> EncodingResult<Self> {{");
+    w!(
+        out,
+        "    /// Fails with [`EncodingError::UnsupportedService`] (`BadServiceUnsupported`) when"
+    );
+    w!(
+        out,
+        "    /// the type id is not one of the messages of this enum."
+    );
+    w!(
+        out,
+        "    pub fn decode_with_type_id(dec: &mut Decoder<'_>) -> EncodingResult<Self> {{"
+    );
     w!(out, "        let type_id = NodeId::decode(dec)?;");
     w!(out, "        Ok(match type_id.as_ns0_numeric() {{");
     for s in items {
-        w!(out, "            Some({}) => Self::{}(Box::new({}::decode(dec)?)),", s.encoding_id, s.variant, s.ty);
+        w!(
+            out,
+            "            Some({}) => Self::{}(Box::new({}::decode(dec)?)),",
+            s.encoding_id,
+            s.variant,
+            s.ty
+        );
     }
-    w!(out, "            _ => return Err(EncodingError::UnsupportedService(Box::new(type_id))),");
+    w!(
+        out,
+        "            _ => return Err(EncodingError::UnsupportedService(Box::new(type_id))),"
+    );
     w!(out, "        }})");
     w!(out, "    }}");
     w!(out, "}}");
     w!(out);
-    w!(out, "/// Encodes with the type id prefix (same as [`{name}::encode_with_type_id`]).");
+    w!(
+        out,
+        "/// Encodes with the type id prefix (same as [`{name}::encode_with_type_id`])."
+    );
     w!(out, "impl BinaryEncode for {name} {{");
     w!(out, "    fn byte_len(&self) -> usize {{");
     w!(out, "        self.byte_len_with_type_id()");
     w!(out, "    }}");
-    w!(out, "    fn encode<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {{");
+    w!(
+        out,
+        "    fn encode<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {{"
+    );
     w!(out, "        self.encode_with_type_id(buf)");
     w!(out, "    }}");
     w!(out, "}}");
     w!(out);
-    w!(out, "/// Decodes the type id prefix and the body (same as [`{name}::decode_with_type_id`]).");
+    w!(
+        out,
+        "/// Decodes the type id prefix and the body (same as [`{name}::decode_with_type_id`])."
+    );
     w!(out, "impl BinaryDecode for {name} {{");
-    w!(out, "    fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {{");
+    w!(
+        out,
+        "    fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {{"
+    );
     w!(out, "        Self::decode_with_type_id(dec)");
     w!(out, "    }}");
     w!(out, "}}");
@@ -177,7 +245,10 @@ pub fn services_file(
     w!(out, "use bytes::BufMut;");
     w!(out);
     w!(out, "use crate::NodeId;");
-    w!(out, "use crate::encoding::{{BinaryDecode, BinaryEncode, Decoder, EncodingError, EncodingResult}};");
+    w!(
+        out,
+        "use crate::encoding::{{BinaryDecode, BinaryEncode, Decoder, EncodingError, EncodingResult}};"
+    );
     w!(out, "use crate::generated::types::*;");
     w!(out);
     emit_enum(

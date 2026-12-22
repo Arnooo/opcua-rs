@@ -99,7 +99,11 @@ impl GenField {
             FieldTy::Array(t) if self.optional_bit.is_some() => format!("Vec<{t}>"),
             FieldTy::Array(t) => format!("Option<Vec<{t}>>"),
         };
-        if self.optional_bit.is_some() { format!("Option<{base}>") } else { base }
+        if self.optional_bit.is_some() {
+            format!("Option<{base}>")
+        } else {
+            base
+        }
     }
 }
 
@@ -145,24 +149,36 @@ impl<'a> Model<'a> {
 
     /// Structures to generate, in schema order.
     pub fn structs(&self) -> impl Iterator<Item = &'a StructType> + '_ {
-        self.dict.structs.iter().filter(|s| self.structs.contains_key(&s.name))
+        self.dict
+            .structs
+            .iter()
+            .filter(|s| self.structs.contains_key(&s.name))
     }
 
     /// Enumerations to generate, in schema order.
     pub fn enums(&self) -> impl Iterator<Item = &'a EnumType> + '_ {
-        self.dict.enums.iter().filter(|e| self.enums.contains_key(&e.name))
+        self.dict
+            .enums
+            .iter()
+            .filter(|e| self.enums.contains_key(&e.name))
     }
 
     fn rust_type(&self, t: &TypeRef) -> Result<String, Error> {
-        if t.prefix == "opc" || t.prefix == "ua" {
-            if let Some(b) = builtin_rust_type(t) {
-                return Ok(b.to_owned());
-            }
+        let builtin = if t.prefix == "opc" || t.prefix == "ua" {
+            builtin_rust_type(t)
+        } else {
+            None
+        };
+        if let Some(b) = builtin {
+            return Ok(b.to_owned());
         }
         if self.structs.contains_key(&t.name) || self.enums.contains_key(&t.name) {
             return Ok(type_ident(&t.name));
         }
-        Err(Error(format!("unsupported type reference {}:{}", t.prefix, t.name)))
+        Err(Error(format!(
+            "unsupported type reference {}:{}",
+            t.prefix, t.name
+        )))
     }
 
     /// `true` if `target` is reachable from struct `from` through struct fields (only scalar
@@ -171,11 +187,17 @@ impl<'a> Model<'a> {
         if !seen.insert(from.to_owned()) {
             return false;
         }
-        let Some(s) = self.structs.get(from) else { return false };
-        s.fields.iter().filter(|f| !scalar_only || f.length_field.is_none()).any(|f| {
-            self.structs.contains_key(&f.type_ref.name)
-                && (f.type_ref.name == target || self.reaches(&f.type_ref.name, target, scalar_only, seen))
-        })
+        let Some(s) = self.structs.get(from) else {
+            return false;
+        };
+        s.fields
+            .iter()
+            .filter(|f| !scalar_only || f.length_field.is_none())
+            .any(|f| {
+                self.structs.contains_key(&f.type_ref.name)
+                    && (f.type_ref.name == target
+                        || self.reaches(&f.type_ref.name, target, scalar_only, seen))
+            })
     }
 
     /// (boxed, nested) for field `f` of struct `owner`.
@@ -185,12 +207,17 @@ impl<'a> Model<'a> {
             return (false, false);
         }
         let nested = t == owner || self.reaches(t, owner, false, &mut BTreeSet::new());
-        let boxed = f.length_field.is_none() && (t == owner || self.reaches(t, owner, true, &mut BTreeSet::new()));
+        let boxed =
+            f.length_field.is_none() && (t == owner || self.reaches(t, owner, true, &mut BTreeSet::new()));
         (boxed, nested)
     }
 
     fn shape(&self, s: &StructType) -> Result<Shape, Error> {
-        let length_fields: BTreeSet<&str> = s.fields.iter().filter_map(|f| f.length_field.as_deref()).collect();
+        let length_fields: BTreeSet<&str> = s
+            .fields
+            .iter()
+            .filter_map(|f| f.length_field.as_deref())
+            .collect();
         let is_union = s.base.as_ref().is_some_and(|b| b.name == "Union")
             || s.fields.iter().any(|f| f.switch_value.is_some());
         if is_union {
@@ -203,9 +230,19 @@ impl<'a> Model<'a> {
                     .switch_value
                     .ok_or_else(|| Error(format!("union {} field {} has no SwitchValue", s.name, f.name)))?;
                 let t = self.rust_type(&f.type_ref)?;
-                let ty = if f.length_field.is_some() { FieldTy::Array(t) } else { FieldTy::Scalar(t) };
+                let ty = if f.length_field.is_some() {
+                    FieldTy::Array(t)
+                } else {
+                    FieldTy::Scalar(t)
+                };
                 let (boxed, nested) = self.recursion(&s.name, f);
-                arms.push(UnionArm { variant: type_ident(&f.name), ty, value, boxed, nested });
+                arms.push(UnionArm {
+                    variant: type_ident(&f.name),
+                    ty,
+                    value,
+                    boxed,
+                    nested,
+                });
             }
             return Ok(Shape::Union(arms));
         }
@@ -232,16 +269,29 @@ impl<'a> Model<'a> {
                 ),
             };
             let t = self.rust_type(&f.type_ref)?;
-            let ty = if f.length_field.is_some() { FieldTy::Array(t) } else { FieldTy::Scalar(t) };
+            let ty = if f.length_field.is_some() {
+                FieldTy::Array(t)
+            } else {
+                FieldTy::Scalar(t)
+            };
             let (boxed, nested) = self.recursion(&s.name, f);
             if boxed && optional_bit.is_none() {
-                return Err(Error(format!("{}.{}: mandatory recursive field cannot be encoded", s.name, f.name)));
+                return Err(Error(format!(
+                    "{}.{}: mandatory recursive field cannot be encoded",
+                    s.name, f.name
+                )));
             }
             let ident = field_ident(&f.name);
             if !idents.insert(ident.clone()) {
                 return Err(Error(format!("{}: duplicate field identifier {ident}", s.name)));
             }
-            fields.push(GenField { ident, ty, optional_bit, boxed, nested });
+            fields.push(GenField {
+                ident,
+                ty,
+                optional_bit,
+                boxed,
+                nested,
+            });
         }
         if bit_pos == 0 {
             Ok(Shape::Plain(fields))
@@ -249,7 +299,10 @@ impl<'a> Model<'a> {
             if !matches!(bit_pos, 8 | 16 | 32) {
                 return Err(Error(format!("{}: encoding mask of {bit_pos} bits", s.name)));
             }
-            Ok(Shape::Optional { mask_bits: bit_pos, fields })
+            Ok(Shape::Optional {
+                mask_bits: bit_pos,
+                fields,
+            })
         }
     }
 }
@@ -271,8 +324,15 @@ fn emit_enum(out: &mut String, e: &EnumType) -> Result<(), Error> {
             64 => "u64",
             b => return Err(Error(format!("option set {} with {b} bits", e.name))),
         };
-        doc_lines(out, e.doc.as_deref(), &format!("Option set `{}` (bit mask).", e.name));
-        w!(out, "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]");
+        doc_lines(
+            out,
+            e.doc.as_deref(),
+            &format!("Option set `{}` (bit mask).", e.name),
+        );
+        w!(
+            out,
+            "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]"
+        );
         w!(out, "pub struct {name}(pub {int});");
         w!(out);
         w!(out, "impl {name} {{");
@@ -288,38 +348,65 @@ fn emit_enum(out: &mut String, e: &EnumType) -> Result<(), Error> {
         w!(out, "    /// The raw bits.");
         w!(out, "    pub const fn bits(self) -> {int} {{ self.0 }}");
         w!(out, "    /// Build from raw bits.");
-        w!(out, "    pub const fn from_bits(bits: {int}) -> Self {{ Self(bits) }}");
+        w!(
+            out,
+            "    pub const fn from_bits(bits: {int}) -> Self {{ Self(bits) }}"
+        );
         w!(out, "    /// `true` if all bits of `other` are set.");
-        w!(out, "    pub const fn contains(self, other: Self) -> bool {{ self.0 & other.0 == other.0 }}");
+        w!(
+            out,
+            "    pub const fn contains(self, other: Self) -> bool {{ self.0 & other.0 == other.0 }}"
+        );
         w!(out, "    /// `true` if no bit is set.");
         w!(out, "    pub const fn is_empty(self) -> bool {{ self.0 == 0 }}");
         w!(out, "    /// Set the bits of `other`.");
-        w!(out, "    pub fn insert(&mut self, other: Self) {{ self.0 |= other.0; }}");
+        w!(
+            out,
+            "    pub fn insert(&mut self, other: Self) {{ self.0 |= other.0; }}"
+        );
         w!(out, "    /// Clear the bits of `other`.");
-        w!(out, "    pub fn remove(&mut self, other: Self) {{ self.0 &= !other.0; }}");
+        w!(
+            out,
+            "    pub fn remove(&mut self, other: Self) {{ self.0 &= !other.0; }}"
+        );
         w!(out, "}}");
         w!(out);
         w!(out, "impl std::ops::BitOr for {name} {{");
         w!(out, "    type Output = Self;");
-        w!(out, "    fn bitor(self, rhs: Self) -> Self {{ Self(self.0 | rhs.0) }}");
+        w!(
+            out,
+            "    fn bitor(self, rhs: Self) -> Self {{ Self(self.0 | rhs.0) }}"
+        );
         w!(out, "}}");
         w!(out);
         w!(out, "impl std::ops::BitOrAssign for {name} {{");
-        w!(out, "    fn bitor_assign(&mut self, rhs: Self) {{ self.0 |= rhs.0; }}");
+        w!(
+            out,
+            "    fn bitor_assign(&mut self, rhs: Self) {{ self.0 |= rhs.0; }}"
+        );
         w!(out, "}}");
         w!(out);
         w!(out, "impl std::ops::BitAnd for {name} {{");
         w!(out, "    type Output = Self;");
-        w!(out, "    fn bitand(self, rhs: Self) -> Self {{ Self(self.0 & rhs.0) }}");
+        w!(
+            out,
+            "    fn bitand(self, rhs: Self) -> Self {{ Self(self.0 & rhs.0) }}"
+        );
         w!(out, "}}");
         w!(out);
         w!(out, "impl BinaryEncode for {name} {{");
         w!(out, "    fn byte_len(&self) -> usize {{ self.0.byte_len() }}");
-        w!(out, "    fn encode<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {{ self.0.encode(buf) }}");
+        w!(
+            out,
+            "    fn encode<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {{ self.0.encode(buf) }}"
+        );
         w!(out, "}}");
         w!(out);
         w!(out, "impl BinaryDecode for {name} {{");
-        w!(out, "    fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {{ Ok(Self({int}::decode(dec)?)) }}");
+        w!(
+            out,
+            "    fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {{ Ok(Self({int}::decode(dec)?)) }}"
+        );
         w!(out, "}}");
         w!(out);
         return Ok(());
@@ -334,14 +421,23 @@ fn emit_enum(out: &mut String, e: &EnumType) -> Result<(), Error> {
     let mut values = BTreeSet::new();
     for (v, value) in &e.values {
         if !values.insert(*value) {
-            return Err(Error(format!("enumeration {}: duplicate value {value} ({v})", e.name)));
+            return Err(Error(format!(
+                "enumeration {}: duplicate value {value} ({v})",
+                e.name
+            )));
         }
         if i32::try_from(*value).is_err() {
-            return Err(Error(format!("enumeration {}: value {value} out of range", e.name)));
+            return Err(Error(format!(
+                "enumeration {}: value {value} out of range",
+                e.name
+            )));
         }
     }
     doc_lines(out, e.doc.as_deref(), &format!("Enumeration `{}`.", e.name));
-    w!(out, "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]");
+    w!(
+        out,
+        "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]"
+    );
     w!(out, "#[repr(i32)]");
     w!(out, "pub enum {name} {{");
     for (i, (v, value)) in e.values.iter().enumerate() {
@@ -373,7 +469,11 @@ fn emit_enum(out: &mut String, e: &EnumType) -> Result<(), Error> {
     for (v, value) in &e.values {
         w!(out, "            {value} => Ok(Self::{}),", type_ident(v));
     }
-    w!(out, "            _ => Err(EncodingError::InvalidEnumValue {{ type_name: \"{}\", value: v.into() }}),", e.name);
+    w!(
+        out,
+        "            _ => Err(EncodingError::InvalidEnumValue {{ type_name: \"{}\", value: v.into() }}),",
+        e.name
+    );
     w!(out, "        }}");
     w!(out, "    }}");
     w!(out, "}}");
@@ -384,21 +484,36 @@ fn emit_enum(out: &mut String, e: &EnumType) -> Result<(), Error> {
     w!(out);
     w!(out, "impl BinaryEncode for {name} {{");
     w!(out, "    fn byte_len(&self) -> usize {{ 4 }}");
-    w!(out, "    fn encode<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {{ (*self as i32).encode(buf) }}");
+    w!(
+        out,
+        "    fn encode<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {{ (*self as i32).encode(buf) }}"
+    );
     w!(out, "}}");
     w!(out);
     w!(out, "impl BinaryDecode for {name} {{");
-    w!(out, "    fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {{ Self::try_from(i32::decode(dec)?) }}");
+    w!(
+        out,
+        "    fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {{ Self::try_from(i32::decode(dec)?) }}"
+    );
     w!(out, "}}");
     w!(out);
     Ok(())
 }
 
 fn decode_expr(nested: bool) -> &'static str {
-    if nested { "dec.with_nested(BinaryDecode::decode)?" } else { "dec.decode()?" }
+    if nested {
+        "dec.with_nested(BinaryDecode::decode)?"
+    } else {
+        "dec.decode()?"
+    }
 }
 
-fn emit_struct(out: &mut String, model: &Model<'_>, s: &StructType, ids: Option<StructIds>) -> Result<(), Error> {
+fn emit_struct(
+    out: &mut String,
+    model: &Model<'_>,
+    s: &StructType,
+    ids: Option<StructIds>,
+) -> Result<(), Error> {
     let name = type_ident(&s.name);
     let shape = model.shape(s)?;
     doc_lines(out, s.doc.as_deref(), &format!("Structure `{}`.", s.name));
@@ -429,24 +544,44 @@ fn emit_struct(out: &mut String, model: &Model<'_>, s: &StructType, ids: Option<
             }
             w!(out, "        }}");
             w!(out, "    }}");
-            w!(out, "    fn encode<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {{");
+            w!(
+                out,
+                "    fn encode<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {{"
+            );
             w!(out, "        match self {{");
             w!(out, "            Self::Null => 0u32.encode(buf),");
             for a in arms {
-                w!(out, "            Self::{}(v) => {{ {}u32.encode(buf)?; v.encode(buf) }}", a.variant, a.value);
+                w!(
+                    out,
+                    "            Self::{}(v) => {{ {}u32.encode(buf)?; v.encode(buf) }}",
+                    a.variant,
+                    a.value
+                );
             }
             w!(out, "        }}");
             w!(out, "    }}");
             w!(out, "}}");
             w!(out);
             w!(out, "impl BinaryDecode for {name} {{");
-            w!(out, "    fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {{");
+            w!(
+                out,
+                "    fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {{"
+            );
             w!(out, "        Ok(match u32::decode(dec)? {{");
             w!(out, "            0 => Self::Null,");
             for a in arms {
-                w!(out, "            {} => Self::{}({}),", a.value, a.variant, decode_expr(a.nested));
+                w!(
+                    out,
+                    "            {} => Self::{}({}),",
+                    a.value,
+                    a.variant,
+                    decode_expr(a.nested)
+                );
             }
-            w!(out, "            _ => return Err(EncodingError::InvalidData(\"unknown union switch value\")),");
+            w!(
+                out,
+                "            _ => return Err(EncodingError::InvalidData(\"unknown union switch value\")),"
+            );
             w!(out, "        }})");
             w!(out, "    }}");
             w!(out, "}}");
@@ -475,11 +610,14 @@ fn emit_struct(out: &mut String, model: &Model<'_>, s: &StructType, ids: Option<
             } else {
                 let mut terms: Vec<String> = Vec::new();
                 if let Some(m) = mask {
-                    terms.push(format!("{}", match m {
-                        "u8" => 1,
-                        "u16" => 2,
-                        _ => 4,
-                    }));
+                    terms.push(format!(
+                        "{}",
+                        match m {
+                            "u8" => 1,
+                            "u16" => 2,
+                            _ => 4,
+                        }
+                    ));
                 }
                 for f in fields {
                     if f.optional_bit.is_some() {
@@ -491,20 +629,35 @@ fn emit_struct(out: &mut String, model: &Model<'_>, s: &StructType, ids: Option<
                 w!(out, "        {}", terms.join(" + "));
             }
             w!(out, "    }}");
-            let buf = if fields.is_empty() && mask.is_none() { "_buf" } else { "buf" };
-            w!(out, "    fn encode<B: BufMut + ?Sized>(&self, {buf}: &mut B) -> EncodingResult<()> {{");
+            let buf = if fields.is_empty() && mask.is_none() {
+                "_buf"
+            } else {
+                "buf"
+            };
+            w!(
+                out,
+                "    fn encode<B: BufMut + ?Sized>(&self, {buf}: &mut B) -> EncodingResult<()> {{"
+            );
             if let Some(m) = mask {
                 w!(out, "        let mut mask: {m} = 0;");
                 for f in fields {
                     if let Some(bit) = f.optional_bit {
-                        w!(out, "        if self.{}.is_some() {{ mask |= 1 << {bit}; }}", f.ident);
+                        w!(
+                            out,
+                            "        if self.{}.is_some() {{ mask |= 1 << {bit}; }}",
+                            f.ident
+                        );
                     }
                 }
                 w!(out, "        mask.encode(buf)?;");
             }
             for f in fields {
                 if f.optional_bit.is_some() {
-                    w!(out, "        if let Some(v) = &self.{} {{ v.encode(buf)?; }}", f.ident);
+                    w!(
+                        out,
+                        "        if let Some(v) = &self.{} {{ v.encode(buf)?; }}",
+                        f.ident
+                    );
                 } else {
                     w!(out, "        self.{}.encode(buf)?;", f.ident);
                 }
@@ -514,8 +667,15 @@ fn emit_struct(out: &mut String, model: &Model<'_>, s: &StructType, ids: Option<
             w!(out, "}}");
             w!(out);
             w!(out, "impl BinaryDecode for {name} {{");
-            let dec = if fields.is_empty() && mask.is_none() { "_dec" } else { "dec" };
-            w!(out, "    fn decode({dec}: &mut Decoder<'_>) -> EncodingResult<Self> {{");
+            let dec = if fields.is_empty() && mask.is_none() {
+                "_dec"
+            } else {
+                "dec"
+            };
+            w!(
+                out,
+                "    fn decode({dec}: &mut Decoder<'_>) -> EncodingResult<Self> {{"
+            );
             if let Some(m) = mask {
                 w!(out, "        let mask = {m}::decode(dec)?;");
                 for f in fields {
@@ -548,8 +708,16 @@ fn emit_struct(out: &mut String, model: &Model<'_>, s: &StructType, ids: Option<
     if let Some(ids) = ids {
         w!(out, "impl UaStructure for {name} {{");
         w!(out, "    const TYPE_NAME: &'static str = \"{}\";", s.name);
-        w!(out, "    fn data_type_id() -> NodeId {{ NodeId::numeric(0, {}) }}", ids.data_type);
-        w!(out, "    fn binary_encoding_id() -> NodeId {{ NodeId::numeric(0, {}) }}", ids.binary_encoding);
+        w!(
+            out,
+            "    fn data_type_id() -> NodeId {{ NodeId::numeric(0, {}) }}",
+            ids.data_type
+        );
+        w!(
+            out,
+            "    fn binary_encoding_id() -> NodeId {{ NodeId::numeric(0, {}) }}",
+            ids.binary_encoding
+        );
         w!(out, "}}");
         w!(out);
     }
@@ -566,7 +734,10 @@ pub fn types_file(
     let mut out = String::new();
     out.push_str(header);
     w!(out, "#![allow(unused_imports)]");
-    w!(out, "// a few schema names contain underscores (`PriorityValue_DSCP`)");
+    w!(
+        out,
+        "// a few schema names contain underscores (`PriorityValue_DSCP`)"
+    );
     w!(out, "#![allow(non_camel_case_types)]");
     if fixture {
         w!(out, "#![allow(dead_code)]");
@@ -574,10 +745,19 @@ pub fn types_file(
     w!(out);
     w!(out, "use bytes::BufMut;");
     w!(out);
-    w!(out, "use crate::encoding::{{BinaryDecode, BinaryEncode, Decoder, EncodingError, EncodingResult}};");
+    w!(
+        out,
+        "use crate::encoding::{{BinaryDecode, BinaryEncode, Decoder, EncodingError, EncodingResult}};"
+    );
     w!(out, "use crate::{{");
-    w!(out, "    ByteString, DataValue, DateTime, DiagnosticInfo, ExpandedNodeId, ExtensionObject, Guid, LocalizedText,");
-    w!(out, "    NodeId, QualifiedName, StatusCode, UaString, UaStructure, Variant, XmlElement,");
+    w!(
+        out,
+        "    ByteString, DataValue, DateTime, DiagnosticInfo, ExpandedNodeId, ExtensionObject, Guid, LocalizedText,"
+    );
+    w!(
+        out,
+        "    NodeId, QualifiedName, StatusCode, UaString, UaStructure, Variant, XmlElement,"
+    );
     w!(out, "}};");
     w!(out);
     for e in model.enums() {
@@ -593,7 +773,10 @@ pub fn types_file(
 pub fn registry_file(model: &Model<'_>, ids: &BTreeMap<String, StructIds>, header: &str) -> String {
     let mut entries: Vec<(u32, String, &str)> = model
         .structs()
-        .filter_map(|s| ids.get(&s.name).map(|i| (i.binary_encoding, type_ident(&s.name), s.name.as_str())))
+        .filter_map(|s| {
+            ids.get(&s.name)
+                .map(|i| (i.binary_encoding, type_ident(&s.name), s.name.as_str()))
+        })
         .collect();
     entries.sort();
     let mut out = String::new();
@@ -602,12 +785,24 @@ pub fn registry_file(model: &Model<'_>, ids: &BTreeMap<String, StructIds>, heade
     w!(out, "use crate::extension_object::{{DynEncodable, UaStructure}};");
     w!(out, "use crate::generated::types::*;");
     w!(out);
-    w!(out, "fn boxed<T: UaStructure>(dec: &mut Decoder<'_>) -> EncodingResult<Box<dyn DynEncodable>> {{");
-    w!(out, "    T::decode(dec).map(|v| Box::new(v) as Box<dyn DynEncodable>)");
+    w!(
+        out,
+        "fn boxed<T: UaStructure>(dec: &mut Decoder<'_>) -> EncodingResult<Box<dyn DynEncodable>> {{"
+    );
+    w!(
+        out,
+        "    T::decode(dec).map(|v| Box::new(v) as Box<dyn DynEncodable>)"
+    );
     w!(out, "}}");
     w!(out);
-    w!(out, "/// Decode the body of an extension object whose type id is the namespace 0 binary encoding");
-    w!(out, "/// id `id`. Returns `None` if the id is not a known `DefaultBinary` encoding.");
+    w!(
+        out,
+        "/// Decode the body of an extension object whose type id is the namespace 0 binary encoding"
+    );
+    w!(
+        out,
+        "/// id `id`. Returns `None` if the id is not a known `DefaultBinary` encoding."
+    );
     w!(out, "pub(crate) fn decode_by_encoding_id(");
     w!(out, "    id: u32,");
     w!(out, "    dec: &mut Decoder<'_>,");
@@ -620,8 +815,14 @@ pub fn registry_file(model: &Model<'_>, ids: &BTreeMap<String, StructIds>, heade
     w!(out, "    }})");
     w!(out, "}}");
     w!(out);
-    w!(out, "/// Name of the structure whose namespace 0 `DefaultBinary` encoding id is `id`.");
-    w!(out, "pub fn type_name_by_encoding_id(id: u32) -> Option<&'static str> {{");
+    w!(
+        out,
+        "/// Name of the structure whose namespace 0 `DefaultBinary` encoding id is `id`."
+    );
+    w!(
+        out,
+        "pub fn type_name_by_encoding_id(id: u32) -> Option<&'static str> {{"
+    );
     w!(out, "    Some(match id {{");
     for (id, _, n) in &entries {
         w!(out, "        {id} => \"{n}\",");

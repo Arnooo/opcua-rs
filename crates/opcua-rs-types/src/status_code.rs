@@ -74,7 +74,10 @@ impl StatusCode {
 
     fn entry(&self) -> Option<&'static (u32, &'static str, &'static str)> {
         let code = self.0 & Self::CODE_MASK;
-        STATUS_CODES.binary_search_by_key(&code, |e| e.0).ok().and_then(|i| STATUS_CODES.get(i))
+        STATUS_CODES
+            .binary_search_by_key(&code, |e| e.0)
+            .ok()
+            .and_then(|i| STATUS_CODES.get(i))
     }
 
     /// The symbolic name (`"BadNodeIdUnknown"`), ignoring info bits.

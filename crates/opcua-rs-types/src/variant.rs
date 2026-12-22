@@ -5,11 +5,12 @@ use std::fmt;
 use bytes::BufMut;
 
 use crate::encoding::{
-    BinaryDecode, BinaryEncode, Decoder, EncodingError, EncodingResult, prealloc_len, write_bytes, write_length,
+    BinaryDecode, BinaryEncode, Decoder, EncodingError, EncodingResult, prealloc_len, write_bytes,
+    write_length,
 };
 use crate::{
-    ByteString, DataValue, DateTime, DiagnosticInfo, ExpandedNodeId, ExtensionObject, Guid, LocalizedText, NodeId,
-    QualifiedName, StatusCode, UaString, XmlElement,
+    ByteString, DataValue, DateTime, DiagnosticInfo, ExpandedNodeId, ExtensionObject, Guid, LocalizedText,
+    NodeId, QualifiedName, StatusCode, UaString, XmlElement,
 };
 
 /// Built-in type ids, as found in the low 6 bits of a Variant encoding byte (node-opcua
@@ -125,7 +126,10 @@ impl VariantTypeId {
 impl TryFrom<u8> for VariantTypeId {
     type Error = EncodingError;
     fn try_from(v: u8) -> Result<Self, Self::Error> {
-        Self::from_u8(v).ok_or(EncodingError::InvalidEnumValue { type_name: "VariantTypeId", value: v.into() })
+        Self::from_u8(v).ok_or(EncodingError::InvalidEnumValue {
+            type_name: "VariantTypeId",
+            value: v.into(),
+        })
     }
 }
 
@@ -434,14 +438,20 @@ pub struct VariantArray {
 impl VariantArray {
     /// A one-dimensional array.
     pub fn new(values: ArrayValues) -> Self {
-        Self { values, dimensions: None }
+        Self {
+            values,
+            dimensions: None,
+        }
     }
 
     /// A multi-dimensional array (row-major `values`); fails with
     /// [`EncodingError::InvalidData`] if the product of `dimensions` does not equal the
     /// number of elements.
     pub fn with_dimensions(values: ArrayValues, dimensions: Vec<u32>) -> EncodingResult<Self> {
-        let a = Self { values, dimensions: Some(dimensions) };
+        let a = Self {
+            values,
+            dimensions: Some(dimensions),
+        };
         a.validate()?;
         Ok(a)
     }
@@ -449,9 +459,13 @@ impl VariantArray {
     /// Check that the dimensions (if any) match the number of elements.
     pub fn validate(&self) -> EncodingResult<()> {
         if let Some(dims) = &self.dimensions {
-            let product = dims.iter().try_fold(1usize, |acc, &d| acc.checked_mul(usize::try_from(d).ok()?));
+            let product = dims
+                .iter()
+                .try_fold(1usize, |acc, &d| acc.checked_mul(usize::try_from(d).ok()?));
             if product != Some(self.values.len()) {
-                return Err(EncodingError::InvalidData("array dimensions do not match the number of elements"));
+                return Err(EncodingError::InvalidData(
+                    "array dimensions do not match the number of elements",
+                ));
             }
         }
         Ok(())
@@ -525,7 +539,9 @@ impl Variant {
 
     /// Build a multi-dimensional array variant (row-major `values`).
     pub fn matrix(values: ArrayValues, dimensions: Vec<u32>) -> EncodingResult<Self> {
-        Ok(Self::Array(Box::new(VariantArray::with_dimensions(values, dimensions)?)))
+        Ok(Self::Array(Box::new(VariantArray::with_dimensions(
+            values, dimensions,
+        )?)))
     }
 
     /// Wrap a structure into an `ExtensionObject` variant.
@@ -636,7 +652,8 @@ impl Variant {
 
     fn decode_body(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         let mask = dec.read_u8()?;
-        let type_id = VariantTypeId::from_u8(mask & 0x3F).ok_or(EncodingError::InvalidData("unknown Variant type"))?;
+        let type_id =
+            VariantTypeId::from_u8(mask & 0x3F).ok_or(EncodingError::InvalidData("unknown Variant type"))?;
         if mask & ARRAY_VALUES_FLAG == 0 {
             if mask & ARRAY_DIMENSIONS_FLAG != 0 {
                 return Err(EncodingError::InvalidData("Variant dimensions without array"));
@@ -676,7 +693,8 @@ impl BinaryEncode for Variant {
         let id = self.type_id().as_u8();
         match self {
             Self::Array(a) => {
-                a.validate().map_err(|_| EncodingError::Encoding("array dimensions do not match"))?;
+                a.validate()
+                    .map_err(|_| EncodingError::Encoding("array dimensions do not match"))?;
                 let mut mask = id | ARRAY_VALUES_FLAG;
                 if a.dimensions.is_some() {
                     mask |= ARRAY_DIMENSIONS_FLAG;
@@ -687,7 +705,8 @@ impl BinaryEncode for Variant {
                 if let Some(dims) = &a.dimensions {
                     write_length(buf, Some(dims.len()))?;
                     for d in dims {
-                        let d = i32::try_from(*d).map_err(|_| EncodingError::Encoding("dimension exceeds i32::MAX"))?;
+                        let d = i32::try_from(*d)
+                            .map_err(|_| EncodingError::Encoding("dimension exceeds i32::MAX"))?;
                         d.encode(buf)?;
                     }
                 }

@@ -55,6 +55,7 @@ impl Default for Paths {
     fn default() -> Self {
         let here = Path::new(env!("CARGO_MANIFEST_DIR"));
         let root = here.join("../..");
+        let root = root.canonicalize().unwrap_or(root);
         Self {
             schemas: root.join("schemas"),
             fixture: here.join("testdata/fixture.bsd"),
@@ -90,11 +91,18 @@ pub fn rustfmt(code: &str, config_dir: &Path) -> Result<String, Error> {
         .map_err(|e| Error(format!("cannot run rustfmt: {e}")))?;
     {
         let mut stdin = child.stdin.take().ok_or_else(|| Error("rustfmt stdin".into()))?;
-        stdin.write_all(code.as_bytes()).map_err(|e| Error(format!("rustfmt stdin: {e}")))?;
+        stdin
+            .write_all(code.as_bytes())
+            .map_err(|e| Error(format!("rustfmt stdin: {e}")))?;
     }
-    let output = child.wait_with_output().map_err(|e| Error(format!("rustfmt: {e}")))?;
+    let output = child
+        .wait_with_output()
+        .map_err(|e| Error(format!("rustfmt: {e}")))?;
     if !output.status.success() {
-        return Err(Error(format!("rustfmt failed: {}", String::from_utf8_lossy(&output.stderr))));
+        return Err(Error(format!(
+            "rustfmt failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        )));
     }
     String::from_utf8(output.stdout).map_err(|_| Error("rustfmt produced invalid UTF-8".into()))
 }
@@ -118,7 +126,15 @@ fn struct_ids(rows: &[gen_ids::NodeIdRow]) -> BTreeMap<String, StructIds> {
     data_types
         .iter()
         .filter_map(|(n, &dt)| {
-            encodings.get(n).map(|&enc| ((*n).to_owned(), StructIds { data_type: dt, binary_encoding: enc }))
+            encodings.get(n).map(|&enc| {
+                (
+                    (*n).to_owned(),
+                    StructIds {
+                        data_type: dt,
+                        binary_encoding: enc,
+                    },
+                )
+            })
         })
         .collect()
 }
@@ -137,10 +153,17 @@ pub fn generate(paths: &Paths) -> Result<Vec<(String, String)>, Error> {
 
     let mut files = vec![
         ("mod.rs".to_owned(), mod_file()),
-        ("types.rs".to_owned(), gen_types::types_file(&model, &ids, false, &header("schemas/Opc.Ua.Types.bsd"))?),
+        (
+            "types.rs".to_owned(),
+            gen_types::types_file(&model, &ids, false, &header("schemas/Opc.Ua.Types.bsd"))?,
+        ),
         (
             "registry.rs".to_owned(),
-            gen_types::registry_file(&model, &ids, &header("schemas/Opc.Ua.Types.bsd and schemas/NodeIds.csv")),
+            gen_types::registry_file(
+                &model,
+                &ids,
+                &header("schemas/Opc.Ua.Types.bsd and schemas/NodeIds.csv"),
+            ),
         ),
         (
             "services.rs".to_owned(),
@@ -151,9 +174,18 @@ pub fn generate(paths: &Paths) -> Result<Vec<(String, String)>, Error> {
                 &header("schemas/Opc.Ua.Types.bsd and schemas/NodeIds.csv"),
             )?,
         ),
-        ("node_ids.rs".to_owned(), gen_ids::node_ids_file(&node_ids, &header("schemas/NodeIds.csv"))?),
-        ("status_codes.rs".to_owned(), gen_ids::status_codes_file(&status, &header("schemas/StatusCode.csv"))?),
-        ("attribute_ids.rs".to_owned(), gen_ids::attribute_ids_file(&attributes, &header("schemas/AttributeIds.csv"))?),
+        (
+            "node_ids.rs".to_owned(),
+            gen_ids::node_ids_file(&node_ids, &header("schemas/NodeIds.csv"))?,
+        ),
+        (
+            "status_codes.rs".to_owned(),
+            gen_ids::status_codes_file(&status, &header("schemas/StatusCode.csv"))?,
+        ),
+        (
+            "attribute_ids.rs".to_owned(),
+            gen_ids::attribute_ids_file(&attributes, &header("schemas/AttributeIds.csv"))?,
+        ),
         (
             "fixture.rs".to_owned(),
             gen_types::types_file(
@@ -205,7 +237,8 @@ pub fn write(paths: &Paths) -> Result<(), Error> {
     for (name, content) in files {
         let path = paths.out_dir.join(&name);
         if std::fs::read_to_string(&path).ok().as_deref() != Some(content.as_str()) {
-            std::fs::write(&path, content).map_err(|e| Error(format!("cannot write {}: {e}", path.display())))?;
+            std::fs::write(&path, content)
+                .map_err(|e| Error(format!("cannot write {}: {e}", path.display())))?;
         }
     }
     Ok(())

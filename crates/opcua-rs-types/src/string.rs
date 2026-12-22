@@ -4,7 +4,9 @@ use std::fmt;
 
 use bytes::BufMut;
 
-use crate::encoding::{BinaryDecode, BinaryEncode, Decoder, EncodingError, EncodingResult, write_bytes, write_length};
+use crate::encoding::{
+    BinaryDecode, BinaryEncode, Decoder, EncodingError, EncodingResult, write_bytes, write_length,
+};
 
 /// An OPC UA `String`: UTF-8 text that may be null.
 ///
@@ -54,7 +56,11 @@ impl UaString {
         self.0.as_ref().map_or(0, String::len)
     }
 
-    pub(crate) fn decode_with_limit(dec: &mut Decoder<'_>, what: &'static str, limit: usize) -> EncodingResult<Self> {
+    pub(crate) fn decode_with_limit(
+        dec: &mut Decoder<'_>,
+        what: &'static str,
+        limit: usize,
+    ) -> EncodingResult<Self> {
         match dec.read_length(what, limit)? {
             None => Ok(Self(None)),
             Some(n) => {

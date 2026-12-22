@@ -189,13 +189,23 @@ impl<'a> Decoder<'a> {
     ///
     /// This does not check `max_message_size`; [`decode_from_slice`] does.
     pub fn new(data: &'a [u8], options: &'a DecodingOptions) -> Self {
-        Self { data, pos: 0, options, depth: 0 }
+        Self {
+            data,
+            pos: 0,
+            options,
+            depth: 0,
+        }
     }
 
     /// Create a decoder over another slice (e.g. an extension object body) that inherits
     /// the options and the current nesting depth of `self`.
     pub fn sub_decoder(&self, data: &'a [u8]) -> Decoder<'a> {
-        Decoder { data, pos: 0, options: self.options, depth: self.depth }
+        Decoder {
+            data,
+            pos: 0,
+            options: self.options,
+            depth: self.depth,
+        }
     }
 
     /// The decoding limits.
@@ -235,7 +245,10 @@ impl<'a> Decoder<'a> {
             return Err(EncodingError::EndOfStream { needed: n, remaining });
         }
         let end = self.pos + n;
-        let out = self.data.get(self.pos..end).ok_or(EncodingError::EndOfStream { needed: n, remaining })?;
+        let out = self
+            .data
+            .get(self.pos..end)
+            .ok_or(EncodingError::EndOfStream { needed: n, remaining })?;
         self.pos = end;
         Ok(out)
     }
@@ -248,7 +261,10 @@ impl<'a> Decoder<'a> {
     /// Consume exactly `N` bytes into an array.
     pub fn read_array<const N: usize>(&mut self) -> EncodingResult<[u8; N]> {
         let s = self.read_bytes(N)?;
-        s.try_into().map_err(|_| EncodingError::EndOfStream { needed: N, remaining: s.len() })
+        s.try_into().map_err(|_| EncodingError::EndOfStream {
+            needed: N,
+            remaining: s.len(),
+        })
     }
 
     /// Read one byte.
@@ -282,7 +298,10 @@ impl<'a> Decoder<'a> {
         if raw == -1 {
             return Ok(None);
         }
-        let length = usize::try_from(raw).map_err(|_| EncodingError::InvalidLength { what, length: raw.into() })?;
+        let length = usize::try_from(raw).map_err(|_| EncodingError::InvalidLength {
+            what,
+            length: raw.into(),
+        })?;
         if length > limit {
             return Err(EncodingError::LimitExceeded { what, length, limit });
         }
@@ -324,7 +343,11 @@ impl<'a> Decoder<'a> {
 /// Fail with [`EncodingError::BufferFull`] unless `buf` can take `n` more bytes.
 #[inline]
 pub fn ensure_capacity<B: BufMut + ?Sized>(buf: &B, n: usize) -> EncodingResult<()> {
-    if buf.remaining_mut() < n { Err(EncodingError::BufferFull) } else { Ok(()) }
+    if buf.remaining_mut() < n {
+        Err(EncodingError::BufferFull)
+    } else {
+        Ok(())
+    }
 }
 
 /// Write raw bytes (no length prefix).

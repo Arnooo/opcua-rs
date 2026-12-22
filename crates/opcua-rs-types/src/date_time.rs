@@ -62,7 +62,10 @@ impl DateTime {
 
     /// Build from milliseconds since the Unix epoch.
     pub fn from_unix_millis(ms: i64) -> Self {
-        Self::from_ticks(ms.saturating_mul(Self::TICKS_PER_MILLISECOND).saturating_add(Self::UNIX_EPOCH_TICKS))
+        Self::from_ticks(
+            ms.saturating_mul(Self::TICKS_PER_MILLISECOND)
+                .saturating_add(Self::UNIX_EPOCH_TICKS),
+        )
     }
 
     /// Milliseconds since the Unix epoch (negative before 1970).
@@ -79,7 +82,11 @@ impl DateTime {
         let abs = rel.unsigned_abs();
         let ticks_per_s = Self::TICKS_PER_SECOND.unsigned_abs();
         let d = Duration::new(abs / ticks_per_s, u32::try_from((abs % ticks_per_s) * 100).ok()?);
-        if rel >= 0 { UNIX_EPOCH.checked_add(d) } else { UNIX_EPOCH.checked_sub(d) }
+        if rel >= 0 {
+            UNIX_EPOCH.checked_add(d)
+        } else {
+            UNIX_EPOCH.checked_sub(d)
+        }
     }
 
     /// Split into (year, month, day, hour, minute, second, ticks within the second).
@@ -100,7 +107,15 @@ impl DateTime {
         let m = if mp < 10 { mp + 3 } else { mp - 9 };
         let y = yoe + era * 400 + i64::from(m <= 2);
         let to_u32 = |v: i64| u32::try_from(v).unwrap_or(0);
-        (y, to_u32(m), to_u32(d), to_u32(sod / 3600), to_u32((sod % 3600) / 60), to_u32(sod % 60), frac)
+        (
+            y,
+            to_u32(m),
+            to_u32(d),
+            to_u32(sod / 3600),
+            to_u32((sod % 3600) / 60),
+            to_u32(sod % 60),
+            frac,
+        )
     }
 }
 
@@ -116,7 +131,8 @@ impl From<SystemTime> for DateTime {
 
 fn duration_ticks(d: Duration) -> i64 {
     let secs = i64::try_from(d.as_secs()).unwrap_or(i64::MAX);
-    secs.saturating_mul(DateTime::TICKS_PER_SECOND).saturating_add(i64::from(d.subsec_nanos() / 100))
+    secs.saturating_mul(DateTime::TICKS_PER_SECOND)
+        .saturating_add(i64::from(d.subsec_nanos() / 100))
 }
 
 impl fmt::Display for DateTime {

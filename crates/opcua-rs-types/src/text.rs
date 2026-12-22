@@ -25,12 +25,18 @@ pub struct QualifiedName {
 impl QualifiedName {
     /// Build a qualified name.
     pub fn new(namespace_index: u16, name: impl Into<UaString>) -> Self {
-        Self { namespace_index, name: name.into() }
+        Self {
+            namespace_index,
+            name: name.into(),
+        }
     }
 
     /// The null qualified name (namespace 0, null name).
     pub const fn null() -> Self {
-        Self { namespace_index: 0, name: UaString::null() }
+        Self {
+            namespace_index: 0,
+            name: UaString::null(),
+        }
     }
 
     /// `true` when the name is null or empty.
@@ -51,13 +57,13 @@ impl FromStr for QualifiedName {
     type Err = ParseError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        if let Some((ns, name)) = s.split_once(':') {
-            if !ns.is_empty() && ns.bytes().all(|b| b.is_ascii_digit()) {
+        match s.split_once(':') {
+            Some((ns, name)) if !ns.is_empty() && ns.bytes().all(|b| b.is_ascii_digit()) => {
                 let ns = ns.parse().map_err(|_| ParseError::InvalidNamespace)?;
-                return Ok(Self::new(ns, name));
+                Ok(Self::new(ns, name))
             }
+            _ => Ok(Self::new(0, s)),
         }
-        Ok(Self::new(0, s))
     }
 }
 
@@ -83,7 +89,10 @@ impl BinaryEncode for QualifiedName {
 
 impl BinaryDecode for QualifiedName {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
-        Ok(Self { namespace_index: u16::decode(dec)?, name: UaString::decode(dec)? })
+        Ok(Self {
+            namespace_index: u16::decode(dec)?,
+            name: UaString::decode(dec)?,
+        })
     }
 }
 
@@ -101,17 +110,26 @@ pub struct LocalizedText {
 impl LocalizedText {
     /// Build with a locale and a text.
     pub fn new(locale: impl Into<UaString>, text: impl Into<UaString>) -> Self {
-        Self { locale: locale.into(), text: text.into() }
+        Self {
+            locale: locale.into(),
+            text: text.into(),
+        }
     }
 
     /// A text without locale.
     pub fn text(text: impl Into<UaString>) -> Self {
-        Self { locale: UaString::null(), text: text.into() }
+        Self {
+            locale: UaString::null(),
+            text: text.into(),
+        }
     }
 
     /// The null localized text.
     pub const fn null() -> Self {
-        Self { locale: UaString::null(), text: UaString::null() }
+        Self {
+            locale: UaString::null(),
+            text: UaString::null(),
+        }
     }
 }
 
@@ -172,8 +190,16 @@ impl BinaryDecode for LocalizedText {
         if mask & !(LT_LOCALE | LT_TEXT) != 0 {
             return Err(EncodingError::InvalidData("reserved LocalizedText mask bits"));
         }
-        let locale = if mask & LT_LOCALE != 0 { UaString::decode(dec)? } else { UaString::null() };
-        let text = if mask & LT_TEXT != 0 { UaString::decode(dec)? } else { UaString::null() };
+        let locale = if mask & LT_LOCALE != 0 {
+            UaString::decode(dec)?
+        } else {
+            UaString::null()
+        };
+        let text = if mask & LT_TEXT != 0 {
+            UaString::decode(dec)?
+        } else {
+            UaString::null()
+        };
         Ok(Self { locale, text })
     }
 }
