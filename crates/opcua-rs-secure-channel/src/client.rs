@@ -810,6 +810,9 @@ mod tests {
     fn renewal_delay_has_a_floor() {
         assert_eq!(renewal_delay(Duration::ZERO), MIN_RENEWAL_DELAY);
         assert_eq!(renewal_delay(Duration::from_millis(10)), MIN_RENEWAL_DELAY);
-        assert_eq!(renewal_delay(Duration::from_secs(10)), Duration::from_millis(7500));
+        assert_eq!(
+            renewal_delay(Duration::from_secs(10)),
+            Duration::from_millis(7500)
+        );
     }
 }

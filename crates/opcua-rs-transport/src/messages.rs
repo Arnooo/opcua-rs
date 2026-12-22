@@ -345,7 +345,11 @@ mod tests {
         .encode();
         let decoded = ErrorMessage::decode(&msg[8..]).unwrap();
         assert_eq!(decoded.error, StatusCode::BAD_TIMEOUT);
-        assert!(!decoded.reason.chars().any(char::is_control), "{:?}", decoded.reason);
+        assert!(
+            !decoded.reason.chars().any(char::is_control),
+            "{:?}",
+            decoded.reason
+        );
         assert!(decoded.reason.starts_with("bad\u{fffd}\u{fffd}2026"));
     }
 
