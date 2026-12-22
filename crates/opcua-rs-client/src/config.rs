@@ -104,6 +104,17 @@ impl Default for ReconnectPolicy {
     }
 }
 
+/// A duration in milliseconds received from the server (revised intervals and timeouts) as a
+/// [`Duration`]: NaN, infinite or negative values give zero, large values are capped at `max`
+/// (`Duration::from_secs_f64` would panic on them).
+pub(crate) fn server_millis(ms: f64, max: Duration) -> Duration {
+    if ms.is_finite() && ms > 0.0 {
+        Duration::try_from_secs_f64(ms / 1000.0).map_or(max, |d| d.min(max))
+    } else {
+        Duration::ZERO
+    }
+}
+
 impl ReconnectPolicy {
     /// A policy that never reconnects.
     pub fn disabled() -> Self {
@@ -420,6 +431,19 @@ mod tests {
         assert!(!p.allows(8));
         assert!(ReconnectPolicy::default().allows(u32::MAX));
         assert!(!ReconnectPolicy::disabled().allows(0));
+    }
+
+    /// Regression (security review): NaN / infinite / huge revised values from a malicious
+    /// server used to reach `Duration::from_secs_f64` and panic.
+    #[test]
+    fn hostile_server_durations_do_not_panic() {
+        let max = Duration::from_secs(10);
+        for ms in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0, 0.0, -0.0] {
+            assert_eq!(server_millis(ms, max), Duration::ZERO, "{ms}");
+        }
+        assert_eq!(server_millis(f64::MAX, max), max);
+        assert_eq!(server_millis(1e300, max), max);
+        assert_eq!(server_millis(1500.0, max), Duration::from_millis(1500));
     }
 
     #[test]

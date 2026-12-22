@@ -20,6 +20,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::client::{ClientInner, ConnectedChannel, SessionData, check_response};
+use crate::config::server_millis;
 use crate::error::{ClientError, ClientResult};
 use crate::path::make_browse_path;
 use crate::subscription::{PublishEngineStats, Subscription, SubscriptionOptions, SubscriptionState};
@@ -176,7 +177,10 @@ impl Session {
 
     /// Revised session timeout.
     pub fn session_timeout(&self) -> Duration {
-        Duration::from_secs_f64((self.inner().data.lock().revised_timeout_ms / 1000.0).clamp(0.0, 1.0e9))
+        server_millis(
+            self.inner().data.lock().revised_timeout_ms,
+            Duration::from_secs(1_000_000_000),
+        )
     }
 
     /// The endpoint of the current connection.
@@ -678,7 +682,7 @@ impl SessionInner {
     fn keep_alive_interval(&self) -> Duration {
         self.client.config.keep_alive_interval.unwrap_or_else(|| {
             let timeout = self.data.lock().revised_timeout_ms;
-            Duration::from_secs_f64((timeout / 3000.0).clamp(0.5, 10.0))
+            server_millis(timeout / 3.0, Duration::from_secs(10)).max(Duration::from_millis(500))
         })
     }
 

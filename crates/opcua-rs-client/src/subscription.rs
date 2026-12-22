@@ -38,6 +38,7 @@ use opcua_rs_types::{
 use parking_lot::Mutex;
 use tokio::time::Instant;
 
+use crate::config::server_millis;
 use crate::error::{ClientError, ClientResult};
 use crate::sequence::{Received, SequenceTracker};
 use crate::session::{Session, SessionEvent, SessionInner};
@@ -345,15 +346,17 @@ impl SubscriptionState {
     /// Keep-alive period of the server (publishing interval × max keep-alive count).
     fn keep_alive_period(&self) -> Duration {
         let r = self.revised();
-        Duration::from_secs_f64(
-            (r.publishing_interval * f64::from(r.max_keep_alive_count) / 1000.0).clamp(0.0, 1.0e6),
+        server_millis(
+            r.publishing_interval * f64::from(r.max_keep_alive_count),
+            Duration::from_secs(1_000_000),
         )
     }
 
     fn lifetime(&self) -> Duration {
         let r = self.revised();
-        Duration::from_secs_f64(
-            (r.publishing_interval * f64::from(r.lifetime_count) / 1000.0).clamp(0.0, 1.0e6),
+        server_millis(
+            r.publishing_interval * f64::from(r.lifetime_count),
+            Duration::from_secs(1_000_000),
         )
     }
 
@@ -571,7 +574,10 @@ impl Subscription {
 
     /// Revised publishing interval.
     pub fn revised_publishing_interval(&self) -> Duration {
-        Duration::from_secs_f64((self.state.revised().publishing_interval / 1000.0).clamp(0.0, 1.0e6))
+        server_millis(
+            self.state.revised().publishing_interval,
+            Duration::from_secs(1_000_000),
+        )
     }
 
     /// Revised lifetime count.
