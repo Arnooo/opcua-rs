@@ -258,6 +258,27 @@ fn key_sizes_for_own_certificate() {
     assert!(validity <= 11 * DAY);
 }
 
+/// Regression (security review): every unknown certificate presented by a peer used to be
+/// written to `rejected/`, without bound.
+#[test]
+fn rejected_folder_is_bounded() {
+    let tmp = tempfile::tempdir().unwrap();
+    let m = CertificateManager::new(
+        tmp.path(),
+        PkiOptions {
+            max_rejected_certificates: 2,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ctx = VerifyContext::default();
+    for _ in 0..4 {
+        let (cert, _) = make_leaf(None, &LeafSpec::default());
+        assert_eq!(status(m.verify(&cert, &ctx)), "BadCertificateUntrusted");
+    }
+    assert_eq!(files_in(&tmp.path().join("rejected")).len(), 2);
+}
+
 #[test]
 fn unknown_rejected_then_trusted_then_rejected() {
     let tmp = tempfile::tempdir().unwrap();

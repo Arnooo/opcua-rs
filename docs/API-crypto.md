@@ -128,7 +128,9 @@ CAs with `keyCertSign`) → revocation (CRL of every CA, signature-checked).
 | no CRL for a CA | `BadCertificateRevocationUnknown` (`...IssuerRevocationUnknown`) |
 
 `PkiOptions`: `auto_accept_unknown` (default `false`, development only),
-`ignore_missing_crl` (default `false`), `max_chain_length` (default 8). The manager is
+`ignore_missing_crl` (default `false`), `max_chain_length` (default 8),
+`max_rejected_certificates` (default 1 000: beyond it unknown certificates are refused without
+being written to `rejected/`). The manager is
 `Send + Sync`; the trust store is cached in memory behind a `RwLock`.
 
 ## User identity tokens and passwords

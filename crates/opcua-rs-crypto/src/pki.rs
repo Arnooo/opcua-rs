@@ -47,6 +47,10 @@ pub struct PkiOptions {
     pub ignore_missing_crl: bool,
     /// Maximum length of a certificate chain, leaf included (default 8).
     pub max_chain_length: usize,
+    /// Maximum number of files kept in `rejected/` (default 1 000). Unknown certificates
+    /// arrive from unauthenticated peers: past this number they are refused without being
+    /// written, so a peer presenting endless new certificates cannot fill the disk.
+    pub max_rejected_certificates: usize,
 }
 
 impl Default for PkiOptions {
@@ -55,6 +59,7 @@ impl Default for PkiOptions {
             auto_accept_unknown: false,
             ignore_missing_crl: false,
             max_chain_length: 8,
+            max_rejected_certificates: 1_000,
         }
     }
 }
@@ -597,8 +602,15 @@ impl CertificateManager {
     }
 
     fn store_rejected(&self, cert: &Certificate) {
-        let path = self.rejected_dir().join(format!("{}.der", cert.thumbprint_hex()));
+        let dir = self.rejected_dir();
+        let path = dir.join(format!("{}.der", cert.thumbprint_hex()));
         if path.exists() {
+            return;
+        }
+        let max = self.options.max_rejected_certificates;
+        let stored = fs::read_dir(&dir).map_or(0, |entries| entries.take(max).count());
+        if stored >= max {
+            tracing::debug!(max, "rejected folder full: certificate not stored");
             return;
         }
         if let Err(e) = write_file(&path, cert.as_der(), false) {
