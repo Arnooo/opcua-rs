@@ -15,4 +15,32 @@ categories.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["server", "client"]
+# The OPC UA server (`opcua_rs::server`) and its address space (`opcua_rs::address_space`).
+server = ["dep:opcua-rs-server", "dep:opcua-rs-address-space"]
+# The OPC UA client (`opcua_rs::client`).
+client = ["dep:opcua-rs-client"]
+
 [dependencies]
+opcua-rs-types = { workspace = true }
+opcua-rs-crypto = { workspace = true }
+opcua-rs-transport = { workspace = true }
+opcua-rs-secure-channel = { workspace = true }
+opcua-rs-address-space = { workspace = true, optional = true }
+opcua-rs-server = { workspace = true, optional = true }
+opcua-rs-client = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["signal"] }
+
+[package.metadata.docs.rs]
+all-features = true
+
+[[example]]
+name = "server"
+required-features = ["server"]
+
+[[example]]
+name = "client"
+required-features = ["client"]
