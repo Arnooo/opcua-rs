@@ -276,3 +276,74 @@ fn garbage_never_panics() {
         let _ = decode::<ExpandedNodeId>(&bytes);
     }
 }
+
+/// A Variant array of `outer` Variant arrays of `inner` DataValues of one byte each
+/// (`0x00` = empty DataValue): 1 byte on the wire, ~80 bytes in memory per DataValue.
+fn data_value_bomb(outer: usize, inner: usize) -> Vec<u8> {
+    let mut v = vec![0x80 | 24];
+    v.extend_from_slice(&i32::try_from(outer).unwrap().to_le_bytes());
+    for _ in 0..outer {
+        v.push(0x80 | 23);
+        v.extend_from_slice(&i32::try_from(inner).unwrap().to_le_bytes());
+        v.resize(v.len() + inner, 0);
+    }
+    v
+}
+
+#[test]
+fn decoded_memory_is_bounded() {
+    // 15 MB on the wire would be ~1.2 GB of DataValues without the decoded memory limit
+    let bomb = data_value_bomb(150, 100_000);
+    assert!(bomb.len() < DecodingOptions::DEFAULT_MAX_MESSAGE_SIZE);
+    let err = decode::<Variant>(&bomb).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            EncodingError::LimitExceeded {
+                what: "decoded memory",
+                ..
+            }
+        ),
+        "{err:?}"
+    );
+    assert!(limits(&err));
+
+    // the limit is configurable and also covers the bodies of extension objects
+    let opts = DecodingOptions {
+        max_decoded_memory: 64 * 1024,
+        ..Default::default()
+    };
+    let small = data_value_bomb(2, 1_000);
+    assert!(decode_from_slice::<Variant>(&small, &DecodingOptions::default()).is_ok());
+    assert!(limits(&decode_from_slice::<Variant>(&small, &opts).unwrap_err()));
+    let wrapped = encode_to_vec(&ExtensionObject::from_message(&WriteRequest {
+        nodes_to_write: Some(vec![WriteValue {
+            value: DataValue::new(decode::<Variant>(&small).unwrap()),
+            ..Default::default()
+        }]),
+        ..Default::default()
+    }))
+    .unwrap();
+    assert!(decode_from_slice::<ExtensionObject>(&wrapped, &DecodingOptions::default()).is_ok());
+    assert!(limits(
+        &decode_from_slice::<ExtensionObject>(&wrapped, &opts).unwrap_err()
+    ));
+}
+
+#[test]
+fn realistic_messages_fit_the_default_decoded_memory() {
+    // 10 000 timestamped doubles: the largest Read the server accepts by default
+    let response = ServiceResponse::from(ReadResponse {
+        results: Some(
+            (0..10_000)
+                .map(|i| DataValue::new(f64::from(i)).with_source_timestamp(DateTime::now()))
+                .collect(),
+        ),
+        ..Default::default()
+    });
+    let bytes = encode_to_vec(&response).unwrap();
+    assert_eq!(decode::<ServiceResponse>(&bytes).unwrap(), response);
+    // a 1-D array of 100 000 doubles
+    let v = Variant::from(vec![0.5f64; 100_000]);
+    assert_eq!(decode::<Variant>(&encode_to_vec(&v).unwrap()).unwrap(), v);
+}

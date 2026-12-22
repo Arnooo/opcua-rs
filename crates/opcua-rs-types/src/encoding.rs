@@ -32,6 +32,12 @@ pub struct DecodingOptions {
     /// Maximum nesting depth of `Variant`, `DataValue`, `ExtensionObject` and
     /// `DiagnosticInfo` values.
     pub max_recursion_depth: u32,
+    /// Maximum memory, in bytes, that the decoded values of one message may occupy
+    /// (estimated: `size_of` of every array element plus a fixed cost per nested
+    /// `Variant` / `DataValue` / `ExtensionObject` / `DiagnosticInfo`; string and byte string
+    /// contents are bounded by the input size). It bounds the in-memory amplification of
+    /// compact encodings: a `DataValue` takes 1 byte on the wire and about 80 in memory.
+    pub max_decoded_memory: usize,
 }
 
 impl DecodingOptions {
@@ -45,6 +51,10 @@ impl DecodingOptions {
     pub const DEFAULT_MAX_MESSAGE_SIZE: usize = 16 * 1024 * 1024;
     /// Default maximum nesting depth (64).
     pub const DEFAULT_MAX_RECURSION_DEPTH: u32 = 64;
+    /// Default maximum decoded memory per message (128 MiB, 8 × the default message size).
+    pub const DEFAULT_MAX_DECODED_MEMORY: usize = 128 * 1024 * 1024;
+    /// Memory charged for every nested value (boxed payloads of `Variant`, `DataValue`...).
+    pub const NESTED_VALUE_COST: usize = 64;
 }
 
 impl Default for DecodingOptions {
@@ -55,6 +65,7 @@ impl Default for DecodingOptions {
             max_array_length: Self::DEFAULT_MAX_ARRAY_LENGTH,
             max_message_size: Self::DEFAULT_MAX_MESSAGE_SIZE,
             max_recursion_depth: Self::DEFAULT_MAX_RECURSION_DEPTH,
+            max_decoded_memory: Self::DEFAULT_MAX_DECODED_MEMORY,
         }
     }
 }
@@ -182,6 +193,7 @@ pub struct Decoder<'a> {
     pos: usize,
     options: &'a DecodingOptions,
     depth: u32,
+    charged: usize,
 }
 
 impl<'a> Decoder<'a> {
@@ -194,17 +206,20 @@ impl<'a> Decoder<'a> {
             pos: 0,
             options,
             depth: 0,
+            charged: 0,
         }
     }
 
     /// Create a decoder over another slice (e.g. an extension object body) that inherits
-    /// the options and the current nesting depth of `self`.
+    /// the options, the current nesting depth and the memory already charged by `self`
+    /// (copy its [`charged`](Self::charged) value back with [`charge`](Self::charge) once done).
     pub fn sub_decoder(&self, data: &'a [u8]) -> Decoder<'a> {
         Decoder {
             data,
             pos: 0,
             options: self.options,
             depth: self.depth,
+            charged: self.charged,
         }
     }
 
@@ -321,6 +336,32 @@ impl<'a> Decoder<'a> {
         Ok(len)
     }
 
+    /// Memory charged so far (see [`DecodingOptions::max_decoded_memory`]).
+    pub fn charged(&self) -> usize {
+        self.charged
+    }
+
+    /// Account for `bytes` of decoded memory, failing with [`EncodingError::LimitExceeded`]
+    /// above `max_decoded_memory`. Array decoders call it before decoding the elements.
+    pub fn charge(&mut self, bytes: usize) -> EncodingResult<()> {
+        self.charged = self.charged.saturating_add(bytes);
+        let limit = self.options.max_decoded_memory;
+        if self.charged > limit {
+            return Err(EncodingError::LimitExceeded {
+                what: "decoded memory",
+                length: self.charged,
+                limit,
+            });
+        }
+        Ok(())
+    }
+
+    /// Charge the memory of `n` array elements of type `T`.
+    #[inline]
+    pub fn charge_array<T>(&mut self, n: usize) -> EncodingResult<()> {
+        self.charge(n.saturating_mul(std::mem::size_of::<T>()))
+    }
+
     /// Run `f` one nesting level deeper, failing with [`EncodingError::DepthExceeded`] when
     /// `max_recursion_depth` would be exceeded.
     pub fn with_nested<T>(&mut self, f: impl FnOnce(&mut Self) -> EncodingResult<T>) -> EncodingResult<T> {
@@ -328,6 +369,7 @@ impl<'a> Decoder<'a> {
         if self.depth >= max {
             return Err(EncodingError::DepthExceeded(max));
         }
+        self.charge(DecodingOptions::NESTED_VALUE_COST)?;
         self.depth += 1;
         let r = f(self);
         self.depth -= 1;
@@ -479,6 +521,7 @@ pub fn decode_array<T: BinaryDecode>(dec: &mut Decoder<'_>) -> EncodingResult<Op
     match dec.read_array_length()? {
         None => Ok(None),
         Some(n) => {
+            dec.charge_array::<T>(n)?;
             let mut v = Vec::with_capacity(prealloc_len::<T>(n));
             for _ in 0..n {
                 v.push(T::decode(dec)?);

@@ -223,6 +223,8 @@ pub(crate) fn decode_snapshot(bytes: &[u8]) -> Result<AddressSpace, AddressSpace
         )))?;
     let opts = DecodingOptions {
         max_message_size: usize::MAX,
+        // trusted, possibly large local data (the embedded standard namespace)
+        max_decoded_memory: usize::MAX,
         ..Default::default()
     };
     let mut dec = Decoder::new(body, &opts);
