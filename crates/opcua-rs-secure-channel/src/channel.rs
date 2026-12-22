@@ -4,8 +4,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use bytes::{BufMut, Bytes, BytesMut};
-use opcua_rs_crypto::{Certificate, MessageSecurityMode, PrivateKey, SecurityPolicy, SymmetricKeys};
+use bytes::{BufMut, BytesMut};
+use opcua_rs_crypto::zeroize::Zeroizing;
+use opcua_rs_crypto::{
+    Certificate, EphemeralKey, MessageSecurityMode, PrivateKey, SecurityPolicy, SymmetricKeys, random_bytes,
+};
 use opcua_rs_transport::{
     AssemblerLimits, ChunkType, ErrorMessage, MessageType, NegotiatedLimits, TransportLimits,
 };
@@ -39,8 +42,11 @@ pub(crate) enum WriterCommand {
         request_id: u32,
         body: BytesMut,
     },
-    /// An OpenSecureChannel message (asymmetric, single chunk).
-    Open { request_id: u32, body: Bytes },
+    /// An OpenSecureChannel message (asymmetric, single chunk); the body holds a nonce.
+    Open {
+        request_id: u32,
+        body: Zeroizing<Vec<u8>>,
+    },
     /// Switch the sending token.
     InstallToken { token_id: u32, keys: SymmetricKeys },
     /// Send `ERR` and stop.
@@ -152,18 +158,95 @@ pub(crate) fn encode_response(response: &ServiceResponse) -> ChannelResult<Bytes
     Ok(buf)
 }
 
-/// Encodes a request without headroom (OpenSecureChannel).
-pub(crate) fn encode_request_plain(request: &ServiceRequest) -> ChannelResult<Bytes> {
-    let mut buf = BytesMut::with_capacity(request.byte_len_with_type_id());
-    request.encode_with_type_id(&mut buf)?;
-    Ok(buf.freeze())
+/// Encodes a request without headroom (OpenSecureChannel) into a zeroizing buffer (it holds
+/// the client nonce).
+pub(crate) fn encode_request_plain(request: &ServiceRequest) -> ChannelResult<Zeroizing<Vec<u8>>> {
+    let mut buf = Zeroizing::new(Vec::with_capacity(request.byte_len_with_type_id()));
+    request.encode_with_type_id(&mut *buf)?;
+    Ok(buf)
 }
 
-/// Encodes a response without headroom (OpenSecureChannel).
-pub(crate) fn encode_response_plain(response: &ServiceResponse) -> ChannelResult<Bytes> {
-    let mut buf = BytesMut::with_capacity(response.byte_len_with_type_id());
-    response.encode_with_type_id(&mut buf)?;
-    Ok(buf.freeze())
+/// Encodes a response without headroom (OpenSecureChannel) into a zeroizing buffer (it holds
+/// the server nonce).
+pub(crate) fn encode_response_plain(response: &ServiceResponse) -> ChannelResult<Zeroizing<Vec<u8>>> {
+    let mut buf = Zeroizing::new(Vec::with_capacity(response.byte_len_with_type_id()));
+    response.encode_with_type_id(&mut *buf)?;
+    Ok(buf)
+}
+
+/// Takes the bytes of a decoded nonce into a zeroizing buffer.
+pub(crate) fn take_nonce(nonce: opcua_rs_types::ByteString) -> Zeroizing<Vec<u8>> {
+    Zeroizing::new(nonce.into_inner().unwrap_or_default())
+}
+
+/// The nonce of an OpenSecureChannel request, made by the client: random bytes (RSA
+/// policies) or the public key of a new ephemeral ECDH key (ECC policies).
+pub(crate) struct ClientNonce {
+    pub nonce: Zeroizing<Vec<u8>>,
+    ephemeral: Option<EphemeralKey>,
+}
+
+impl ClientNonce {
+    pub(crate) fn new(policy: SecurityPolicy) -> ChannelResult<Self> {
+        match policy.ecc_curve() {
+            Some(curve) => {
+                let key = EphemeralKey::generate(curve)?;
+                Ok(Self {
+                    nonce: Zeroizing::new(key.public_key().to_vec()),
+                    ephemeral: Some(key),
+                })
+            }
+            None => Ok(Self {
+                nonce: Zeroizing::new(random_bytes(policy.nonce_length())),
+                ephemeral: None,
+            }),
+        }
+    }
+
+    /// `(sending keys, receiving keys)` of the client once the server nonce is known.
+    pub(crate) fn keys(
+        &self,
+        policy: SecurityPolicy,
+        mode: MessageSecurityMode,
+        server_nonce: &[u8],
+    ) -> ChannelResult<(SymmetricKeys, SymmetricKeys)> {
+        match &self.ephemeral {
+            Some(key) => {
+                let secret = key.shared_secret(server_nonce)?;
+                Ok(policy.derive_ecc_keys(mode, &secret, &self.nonce, server_nonce)?)
+            }
+            None => Ok((
+                policy.derive_keys(server_nonce, &self.nonce),
+                policy.derive_keys(&self.nonce, server_nonce),
+            )),
+        }
+    }
+}
+
+/// Keys of the server for an OpenSecureChannel request with `client_nonce`:
+/// `(server nonce, receiving keys, sending keys)`. ECC policies: the server nonce is the
+/// public key of a new ephemeral key and the keys come from ECDH (`BadNonceInvalid` when the
+/// client nonce is not a point of the curve).
+pub(crate) fn server_keys(
+    policy: SecurityPolicy,
+    mode: MessageSecurityMode,
+    client_nonce: &[u8],
+) -> ChannelResult<(Zeroizing<Vec<u8>>, SymmetricKeys, SymmetricKeys)> {
+    match policy.ecc_curve() {
+        Some(curve) => {
+            let key = EphemeralKey::generate(curve)?;
+            let secret = key.shared_secret(client_nonce)?;
+            let server_nonce = Zeroizing::new(key.public_key().to_vec());
+            let (client, server) = policy.derive_ecc_keys(mode, &secret, client_nonce, &server_nonce)?;
+            Ok((server_nonce, client, server))
+        }
+        None => {
+            let server_nonce = Zeroizing::new(random_bytes(policy.nonce_length()));
+            let recv = policy.derive_keys(&server_nonce, client_nonce);
+            let send = policy.derive_keys(client_nonce, &server_nonce);
+            Ok((server_nonce, recv, send))
+        }
+    }
 }
 
 /// Receiving keys of a security token.

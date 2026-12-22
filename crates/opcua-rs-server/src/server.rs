@@ -436,6 +436,10 @@ impl Server {
             max_token_lifetime: inner.config.max_token_lifetime,
             max_pending_requests: l.max_pending_requests_per_channel.max(1),
             hello_timeout: inner.config.hello_timeout,
+            // TODO(server): call `ResponseSender::mark_session_bound()` on ActivateSession and
+            // enable the A-01 idle-channel timeout (the secure-channel default is 30 s)
+            session_bind_timeout: None,
+            ..Default::default()
         });
         let tracker = TaskTracker::new();
         let acceptor = tokio::spawn(accept_loop(

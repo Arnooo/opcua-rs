@@ -1,5 +1,6 @@
 //! Sequence numbers (OPC 10000-6 §6.7.2.4).
 
+use opcua_rs_crypto::SecurityPolicy;
 use opcua_rs_types::StatusCode;
 
 use crate::ChannelError;
@@ -9,11 +10,16 @@ pub const MAX_SEQUENCE_NUMBER: u32 = u32::MAX - 1024;
 /// After a wrap-around the next sequence number must be below this value.
 pub const WRAP_LIMIT: u32 = 1024;
 
-/// Generates the sequence numbers of the messages sent on a channel: starts at 1, increments
-/// by one and wraps around to 1 after [`MAX_SEQUENCE_NUMBER`] (same as node-opcua).
+/// Generates the sequence numbers of the messages sent on a channel.
+///
+/// "Legacy" rule (RSA policies and `None`): starts at 1, increments by one and wraps around to
+/// 1 after [`MAX_SEQUENCE_NUMBER`] (same as node-opcua). Rule of the ECC policies
+/// (OPC 10000-6 §6.7.2.4, `LegacySequenceNumbers = FALSE`): starts at 0 and wraps from
+/// `UInt32::MAX` to 0. See [`for_policy`](Self::for_policy).
 #[derive(Debug, Clone)]
 pub struct SequenceNumberGenerator {
     next: u32,
+    legacy: bool,
 }
 
 impl Default for SequenceNumberGenerator {
@@ -23,38 +29,82 @@ impl Default for SequenceNumberGenerator {
 }
 
 impl SequenceNumberGenerator {
-    /// Starts at 1.
+    /// Legacy rule, starts at 1.
     pub fn new() -> Self {
-        Self { next: 1 }
+        Self {
+            next: 1,
+            legacy: true,
+        }
     }
 
-    /// Starts at `first` (tests).
+    /// Legacy rule, starts at `first` (tests).
     pub fn starting_at(first: u32) -> Self {
-        Self { next: first }
+        Self {
+            next: first,
+            legacy: true,
+        }
+    }
+
+    /// The rule of `policy`: legacy (starts at 1) or, for the ECC policies, starts at 0 and
+    /// wraps from `UInt32::MAX` to 0.
+    pub fn for_policy(policy: SecurityPolicy) -> Self {
+        if policy.legacy_sequence_numbers() {
+            Self::new()
+        } else {
+            Self {
+                next: 0,
+                legacy: false,
+            }
+        }
+    }
+
+    /// Non-legacy rule starting at `first` (tests).
+    pub fn non_legacy_starting_at(first: u32) -> Self {
+        Self {
+            next: first,
+            legacy: false,
+        }
     }
 
     /// Returns the next sequence number.
     #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> u32 {
         let v = self.next;
-        self.next = if v >= MAX_SEQUENCE_NUMBER { 1 } else { v + 1 };
+        self.next = if self.legacy {
+            if v >= MAX_SEQUENCE_NUMBER { 1 } else { v + 1 }
+        } else {
+            v.wrapping_add(1)
+        };
         v
     }
 }
 
 /// Checks the sequence numbers received on a channel: each number must be the previous one
 /// plus one, except that after a number ≥ [`MAX_SEQUENCE_NUMBER`] the sender may wrap around
-/// to any value below [`WRAP_LIMIT`]. The first number is accepted as is. Replays, gaps and
-/// reordering fail with `BadSequenceNumberInvalid`.
+/// to any value below [`WRAP_LIMIT`] (legacy rule), or only from `UInt32::MAX` to 0 (rule of
+/// the ECC policies, see [`for_policy`](Self::for_policy)). The first number is accepted as
+/// is. Replays, gaps and reordering fail with `BadSequenceNumberInvalid`.
 #[derive(Debug, Clone, Default)]
 pub struct SequenceValidator {
     last: Option<u32>,
+    strict_wrap: bool,
 }
 
 impl SequenceValidator {
-    /// No number received yet.
+    /// Legacy rule, no number received yet.
     pub fn new() -> Self {
-        Self { last: None }
+        Self {
+            last: None,
+            strict_wrap: false,
+        }
+    }
+
+    /// The rule of `policy` (see [`SequenceNumberGenerator::for_policy`]).
+    pub fn for_policy(policy: SecurityPolicy) -> Self {
+        Self {
+            last: None,
+            strict_wrap: !policy.legacy_sequence_numbers(),
+        }
     }
 
     /// Last accepted number.
@@ -66,7 +116,11 @@ impl SequenceValidator {
     pub fn check(&mut self, n: u32) -> Result<(), ChannelError> {
         if let Some(last) = self.last {
             let next_ok = last.checked_add(1) == Some(n);
-            let wrap_ok = last >= MAX_SEQUENCE_NUMBER && n < WRAP_LIMIT;
+            let wrap_ok = if self.strict_wrap {
+                last == u32::MAX && n == 0
+            } else {
+                last >= MAX_SEQUENCE_NUMBER && n < WRAP_LIMIT
+            };
             if !next_ok && !wrap_ok {
                 return Err(ChannelError::status(
                     StatusCode::BAD_SEQUENCE_NUMBER_INVALID,
@@ -115,6 +169,28 @@ mod tests {
         let mut v = SequenceValidator::new();
         v.check(MAX_SEQUENCE_NUMBER + 5).unwrap();
         assert!(v.check(1024).is_err());
+    }
+
+    #[test]
+    fn non_legacy_rule_of_ecc_policies() {
+        let mut g = SequenceNumberGenerator::for_policy(SecurityPolicy::EccNistP256);
+        assert_eq!((g.next(), g.next()), (0, 1));
+        let mut g = SequenceNumberGenerator::non_legacy_starting_at(u32::MAX - 1);
+        assert_eq!((g.next(), g.next(), g.next()), (u32::MAX - 1, u32::MAX, 0));
+        assert_eq!(
+            SequenceNumberGenerator::for_policy(SecurityPolicy::Basic256Sha256).next(),
+            1
+        );
+        let mut v = SequenceValidator::for_policy(SecurityPolicy::EccNistP384);
+        v.check(0).unwrap();
+        v.check(1).unwrap();
+        let mut v = SequenceValidator::for_policy(SecurityPolicy::EccNistP256);
+        v.check(u32::MAX).unwrap();
+        v.check(0).unwrap();
+        // the legacy early wrap is refused
+        let mut v = SequenceValidator::for_policy(SecurityPolicy::EccNistP256);
+        v.check(MAX_SEQUENCE_NUMBER + 5).unwrap();
+        assert!(v.check(1).is_err());
     }
 
     #[test]
