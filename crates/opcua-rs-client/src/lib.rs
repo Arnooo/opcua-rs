@@ -1,6 +1,80 @@
-//! Async OPC UA client: sessions, services, subscriptions, reconnection (port of node-opcua client).
+//! Async OPC UA client: sessions, services, subscriptions, reconnection (port of
+//! node-opcua-client and node-opcua-pseudo-session).
 //!
 //! Part of [opcua-rs](https://github.com/Arnooo/opcua-rs), a Rust port of node-opcua.
-//! Status: under construction.
+//! See `docs/API-client.md` for the node-opcua → opcua-rs equivalences.
+//!
+//! * [`Client`] / [`ClientBuilder`]: configuration, PKI, discovery
+//!   ([`Client::get_endpoints`]) and session creation ([`Client::connect`]).
+//! * [`Session`]: Read, Write, Browse (+ BrowseNext), TranslateBrowsePathsToNodeIds, Call,
+//!   raw requests, state events and automatic reconnection.
+//! * [`Subscription`]: monitored items delivering [`DataChange`]s through bounded streams.
+//! * [`path`]: relative path parser (`/Objects/Server.ServerStatus.State`).
+//!
+//! ```no_run
+//! use std::time::Duration;
+//! use futures::StreamExt;
+//! use opcua_rs_client::*;
+//!
+//! # async fn demo() -> Result<(), ClientError> {
+//! let client = Client::builder()
+//!     .application_name("MyClient")
+//!     .application_uri("urn:localhost:MyClient")
+//!     .pki_dir("./pki-client")
+//!     .security(SecurityPolicy::Basic256Sha256, MessageSecurityMode::SignAndEncrypt)
+//!     .identity(IdentityToken::user_name("user1", "password1"))
+//!     .build()?;
+//! let session = client.connect("opc.tcp://localhost:4840/UA/Server").await?;
+//!
+//! let state = session.translate_browse_path("/Objects/Server.ServerStatus.State").await?;
+//! println!("state = {:?}", session.read_value(&state).await?.value);
+//!
+//! let sub = session.create_subscription(SubscriptionOptions {
+//!     publishing_interval: Duration::from_millis(100),
+//!     ..Default::default()
+//! }).await?;
+//! let mut items = sub
+//!     .monitor(vec![MonitoredItemRequest::value(NodeId::string(1, "Counter"))
+//!         .sampling_interval(Duration::from_millis(100))])
+//!     .await?;
+//! while let Some(change) = items.next().await {
+//!     println!("{} = {:?}", change.item, change.value.value);
+//! #   break;
+//! }
+//! sub.delete().await?;
+//! session.close().await?;
+//! # Ok(()) }
+//! ```
 
 #![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+mod client;
+mod config;
+pub mod endpoint;
+mod error;
+pub mod identity;
+pub mod path;
+pub mod sequence;
+mod session;
+mod stream;
+mod subscription;
+
+pub use client::Client;
+pub use config::{ClientBuilder, ClientConfig, IdentityToken, ReconnectPolicy, SecurityChoice};
+pub use error::{ClientError, ClientResult};
+pub use session::{Session, SessionEvent};
+pub use stream::{DataChange, DataChangeStream, MonitoredItemHandle};
+pub use subscription::{
+    MonitoredItem, MonitoredItemRequest, MonitoredItems, PublishEngineStats, Subscription,
+    SubscriptionOptions, SubscriptionStats,
+};
+
+/// Re-exports used in the public API.
+pub use opcua_rs_crypto::{Certificate, CertificateManager, PrivateKey};
+pub use opcua_rs_secure_channel::{ChannelError, MessageSecurityMode, SecurityPolicy};
+pub use opcua_rs_types::{
+    AttributeId, BrowseDescription, BrowseDirection, CallMethodResult, DataValue, NodeId, ObjectId,
+    ReadValueId, ReferenceDescription, StatusCode, VariableId, Variant, WriteValue,
+};
+pub use zeroize::Zeroizing;
