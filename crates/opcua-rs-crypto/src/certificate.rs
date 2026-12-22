@@ -8,8 +8,8 @@ use aws_lc_rs::signature::{self, UnparsedPublicKey, VerificationAlgorithm};
 use x509_parser::prelude::{FromDer, GeneralName, X509Certificate};
 use x509_parser::public_key::PublicKey as X509PublicKey;
 
-use crate::CryptoError;
 use crate::encoding::{MAX_INPUT_LEN, pem_decode_all, pem_encode};
+use crate::{CryptoError, EccCurve, KeyType};
 
 /// Maximum size of a DER certificate accepted by [`Certificate::from_der`] (64 KiB).
 pub const MAX_CERTIFICATE_SIZE: usize = 64 * 1024;
@@ -18,6 +18,11 @@ const OID_SHA256_RSA: &str = "1.2.840.113549.1.1.11";
 const OID_SHA384_RSA: &str = "1.2.840.113549.1.1.12";
 const OID_SHA512_RSA: &str = "1.2.840.113549.1.1.13";
 const OID_SHA1_RSA: &str = "1.2.840.113549.1.1.5";
+const OID_ECDSA_SHA256: &str = "1.2.840.10045.4.3.2";
+const OID_ECDSA_SHA384: &str = "1.2.840.10045.4.3.3";
+const OID_ECDSA_SHA512: &str = "1.2.840.10045.4.3.4";
+const OID_ECDSA_SHA1: &str = "1.2.840.10045.4.1";
+const OID_EC_PUBLIC_KEY: &str = "1.2.840.10045.2.1";
 
 /// Key usage bits of a certificate (RFC 5280 §4.2.1.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -34,6 +39,8 @@ pub struct KeyUsage {
     pub key_cert_sign: bool,
     /// cRLSign
     pub crl_sign: bool,
+    /// keyAgreement (ECC application certificates)
+    pub key_agreement: bool,
 }
 
 /// Extended key usage purposes relevant for OPC UA.
@@ -65,6 +72,8 @@ pub struct Certificate {
     not_after: SystemTime,
     key_bits: usize,
     is_rsa: bool,
+    ecc_curve: Option<EccCurve>,
+    ec_point: Vec<u8>,
     spki: Vec<u8>,
     serial: Vec<u8>,
     is_ca: bool,
@@ -111,15 +120,35 @@ fn invalid(msg: impl Into<String>) -> CryptoError {
     CryptoError::CertificateInvalid(msg.into())
 }
 
-/// Maps a certificate / CRL signature algorithm OID to an aws-lc verification algorithm.
-pub(crate) fn signature_algorithm_for_oid(
+/// Maps a certificate / CRL signature algorithm OID and the key of the issuer to an aws-lc
+/// verification algorithm (RSA PKCS#1 v1.5 or ECDSA with SHA-256/384/512; SHA-1 is refused).
+pub(crate) fn signature_algorithm_for(
     oid: &str,
+    issuer: &Certificate,
 ) -> Result<&'static dyn VerificationAlgorithm, CryptoError> {
+    check_signature_algorithm(oid)?;
+    match (oid, issuer.is_rsa, issuer.ecc_curve) {
+        (OID_SHA256_RSA, true, _) => Ok(&signature::RSA_PKCS1_2048_8192_SHA256),
+        (OID_SHA384_RSA, true, _) => Ok(&signature::RSA_PKCS1_2048_8192_SHA384),
+        (OID_SHA512_RSA, true, _) => Ok(&signature::RSA_PKCS1_2048_8192_SHA512),
+        (OID_ECDSA_SHA256, false, Some(EccCurve::NistP256)) => Ok(&signature::ECDSA_P256_SHA256_ASN1),
+        (OID_ECDSA_SHA384, false, Some(EccCurve::NistP256)) => Ok(&signature::ECDSA_P256_SHA384_ASN1),
+        (OID_ECDSA_SHA512, false, Some(EccCurve::NistP256)) => Ok(&signature::ECDSA_P256_SHA512_ASN1),
+        (OID_ECDSA_SHA256, false, Some(EccCurve::NistP384)) => Ok(&signature::ECDSA_P384_SHA256_ASN1),
+        (OID_ECDSA_SHA384, false, Some(EccCurve::NistP384)) => Ok(&signature::ECDSA_P384_SHA384_ASN1),
+        (OID_ECDSA_SHA512, false, Some(EccCurve::NistP384)) => Ok(&signature::ECDSA_P384_SHA512_ASN1),
+        _ => Err(CryptoError::CertificatePolicyCheckFailed(
+            "signature algorithm does not match the issuer key",
+        )),
+    }
+}
+
+/// Checks that a certificate / CRL signature algorithm OID is one this crate accepts.
+pub(crate) fn check_signature_algorithm(oid: &str) -> Result<(), CryptoError> {
     match oid {
-        OID_SHA256_RSA => Ok(&signature::RSA_PKCS1_2048_8192_SHA256),
-        OID_SHA384_RSA => Ok(&signature::RSA_PKCS1_2048_8192_SHA384),
-        OID_SHA512_RSA => Ok(&signature::RSA_PKCS1_2048_8192_SHA512),
-        OID_SHA1_RSA => Err(CryptoError::CertificatePolicyCheckFailed(
+        OID_SHA256_RSA | OID_SHA384_RSA | OID_SHA512_RSA | OID_ECDSA_SHA256 | OID_ECDSA_SHA384
+        | OID_ECDSA_SHA512 => Ok(()),
+        OID_SHA1_RSA | OID_ECDSA_SHA1 => Err(CryptoError::CertificatePolicyCheckFailed(
             "SHA-1 signed certificates are not accepted",
         )),
         _ => Err(CryptoError::CertificatePolicyCheckFailed(
@@ -174,6 +203,7 @@ impl Certificate {
                 data_encipherment: ku.value.data_encipherment(),
                 key_cert_sign: ku.value.key_cert_sign(),
                 crl_sign: ku.value.crl_sign(),
+                key_agreement: ku.value.key_agreement(),
             });
         let extended_key_usage = x509
             .extended_key_usage()
@@ -188,9 +218,24 @@ impl Certificate {
             .map_err(|_| invalid("malformed basicConstraints"))?
             .is_some_and(|bc| bc.value.ca);
         let spki = x509.public_key();
-        let (key_bits, is_rsa) = match spki.parsed() {
-            Ok(X509PublicKey::RSA(rsa)) => (rsa.key_size(), true),
-            Ok(other) => (other.key_size(), false),
+        let (key_bits, is_rsa, ecc_curve, ec_point) = match spki.parsed() {
+            Ok(X509PublicKey::RSA(rsa)) => (rsa.key_size(), true, None, Vec::new()),
+            Ok(X509PublicKey::EC(point)) => {
+                let curve = (spki.algorithm.algorithm.to_id_string() == OID_EC_PUBLIC_KEY)
+                    .then_some(spki.algorithm.parameters.as_ref())
+                    .flatten()
+                    .and_then(|p| p.as_oid().ok())
+                    .and_then(|oid| EccCurve::from_oid(&oid.to_id_string()));
+                let data = point.data();
+                // only uncompressed points of a supported curve are usable
+                match curve {
+                    Some(c) if data.len() == 1 + c.public_key_size() && data.first() == Some(&0x04) => {
+                        (c.bits(), false, Some(c), data.to_vec())
+                    }
+                    _ => (point.key_size(), false, None, Vec::new()),
+                }
+            }
+            Ok(other) => (other.key_size(), false, None, Vec::new()),
             Err(_) => return Err(invalid("malformed public key")),
         };
         let common_name = x509
@@ -218,6 +263,8 @@ impl Certificate {
             not_after: asn1_to_system_time(x509.validity().not_after.timestamp()),
             key_bits,
             is_rsa,
+            ecc_curve,
+            ec_point,
             spki: spki.raw.to_vec(),
             serial: x509.raw_serial().to_vec(),
             is_ca,
@@ -343,7 +390,7 @@ impl Certificate {
         now >= self.not_before && now <= self.not_after
     }
 
-    /// Public key size in bits.
+    /// Public key size in bits (the curve size for EC keys).
     pub fn key_bits(&self) -> usize {
         self.key_bits
     }
@@ -351,6 +398,26 @@ impl Certificate {
     /// True for RSA public keys.
     pub fn is_rsa(&self) -> bool {
         self.is_rsa
+    }
+
+    /// Curve of an EC public key on a supported curve (P-256, P-384), `None` otherwise.
+    pub fn ecc_curve(&self) -> Option<EccCurve> {
+        self.ecc_curve
+    }
+
+    /// Key type: `Some(Rsa)`, `Some(Ecc(curve))`, or `None` for an unsupported key.
+    pub fn key_type(&self) -> Option<KeyType> {
+        if self.is_rsa {
+            Some(KeyType::Rsa)
+        } else {
+            self.ecc_curve.map(KeyType::Ecc)
+        }
+    }
+
+    /// Uncompressed SEC1 point (`04 | X | Y`) of an EC key on a supported curve (empty
+    /// otherwise).
+    pub fn ec_point(&self) -> &[u8] {
+        &self.ec_point
     }
 
     /// True when subject == issuer and the certificate signature verifies with its own key.
@@ -398,7 +465,7 @@ impl Certificate {
 
     /// Verifies that this certificate was signed by `issuer` (signature check only).
     pub fn is_signed_by(&self, issuer: &Certificate) -> Result<(), CryptoError> {
-        let alg = signature_algorithm_for_oid(&self.signature_algorithm)?;
+        let alg = signature_algorithm_for(&self.signature_algorithm, issuer)?;
         UnparsedPublicKey::new(alg, issuer.public_key_der())
             .verify(&self.tbs, &self.signature)
             .map_err(|_| invalid("certificate signature does not verify"))

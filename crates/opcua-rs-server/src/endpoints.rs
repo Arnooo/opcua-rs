@@ -21,6 +21,8 @@ fn policy_strength(p: SecurityPolicy) -> u8 {
         SecurityPolicy::Basic256Sha256 => 3,
         SecurityPolicy::Aes128Sha256RsaOaep => 2,
         SecurityPolicy::Aes256Sha256RsaPss => 4,
+        // below the RSA policies: user tokens of ECC policies need the ECDHKey header exchange
+        SecurityPolicy::EccNistP256 | SecurityPolicy::EccNistP384 => 1,
     }
 }
 

@@ -10,15 +10,17 @@ use aws_lc_rs::rsa::{
     OAEP_SHA1_MGF1SHA1, OAEP_SHA256_MGF1SHA256, OaepAlgorithm, OaepPrivateDecryptingKey,
     OaepPublicEncryptingKey, PublicEncryptingKey,
 };
-use aws_lc_rs::signature::{self, RsaEncoding, RsaParameters, UnparsedPublicKey};
+use aws_lc_rs::signature::{
+    self, ECDSA_P256_SHA256_FIXED, ECDSA_P384_SHA384_FIXED, EcdsaVerificationAlgorithm, RsaEncoding,
+    RsaParameters, UnparsedPublicKey,
+};
 use zeroize::Zeroizing;
 
-use crate::{Certificate, CryptoError, PrivateKey};
+use crate::ecc::{CLIENT_LABEL, SERVER_LABEL, derive_key_data, key_derivation_salt};
+use crate::{Certificate, CryptoError, EccCurve, KeyType, PrivateKey};
 
 /// AES block size, also the size of the derived initialization vector.
 const AES_BLOCK: usize = 16;
-/// HMAC-SHA256 output size.
-const HMAC_SHA256_LEN: usize = 32;
 
 /// Message security mode of a secure channel (OPC 10000-4 §7.20).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -87,6 +89,13 @@ impl RsaPadding {
 /// | `Basic256Sha256` | RSA-PKCS1-v1_5-SHA256 | RSA-OAEP-SHA1 | HMAC-SHA256 | AES-256-CBC | 2048–4096 |
 /// | `Aes128Sha256RsaOaep` | RSA-PKCS1-v1_5-SHA256 | RSA-OAEP-SHA1 | HMAC-SHA256 | AES-128-CBC | 2048–4096 |
 /// | `Aes256Sha256RsaPss` | RSA-PSS-SHA256 | RSA-OAEP-SHA256 | HMAC-SHA256 | AES-256-CBC | 2048–4096 |
+/// | `EccNistP256` | ECDSA-SHA256 | – (ECDH P-256) | HMAC-SHA256 | AES-128-CBC | P-256 |
+/// | `EccNistP384` | ECDSA-SHA384 | – (ECDH P-384) | HMAC-SHA384 | AES-256-CBC | P-384 |
+///
+/// The ECC policies (OPC 10000-6 §6.8) never encrypt with a public key: OpenSecureChannel
+/// messages are only signed, and the channel keys come from an ECDH agreement between the
+/// ephemeral keys carried in the nonces, derived with HKDF (see
+/// [`derive_ecc_keys`](Self::derive_ecc_keys)).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SecurityPolicy {
     /// `http://opcfoundation.org/UA/SecurityPolicy#None`
@@ -97,15 +106,21 @@ pub enum SecurityPolicy {
     Aes128Sha256RsaOaep,
     /// `http://opcfoundation.org/UA/SecurityPolicy#Aes256_Sha256_RsaPss`
     Aes256Sha256RsaPss,
+    /// `http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256`
+    EccNistP256,
+    /// `http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP384`
+    EccNistP384,
 }
 
 impl SecurityPolicy {
     /// All supported policies.
-    pub const ALL: [SecurityPolicy; 4] = [
+    pub const ALL: [SecurityPolicy; 6] = [
         Self::None,
         Self::Basic256Sha256,
         Self::Aes128Sha256RsaOaep,
         Self::Aes256Sha256RsaPss,
+        Self::EccNistP256,
+        Self::EccNistP384,
     ];
 
     /// Security policy URI.
@@ -115,6 +130,8 @@ impl SecurityPolicy {
             Self::Basic256Sha256 => "http://opcfoundation.org/UA/SecurityPolicy#Basic256Sha256",
             Self::Aes128Sha256RsaOaep => "http://opcfoundation.org/UA/SecurityPolicy#Aes128_Sha256_RsaOaep",
             Self::Aes256Sha256RsaPss => "http://opcfoundation.org/UA/SecurityPolicy#Aes256_Sha256_RsaPss",
+            Self::EccNistP256 => "http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256",
+            Self::EccNistP384 => "http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP384",
         }
     }
 
@@ -125,6 +142,8 @@ impl SecurityPolicy {
             Self::Basic256Sha256 => "Basic256Sha256",
             Self::Aes128Sha256RsaOaep => "Aes128_Sha256_RsaOaep",
             Self::Aes256Sha256RsaPss => "Aes256_Sha256_RsaPss",
+            Self::EccNistP256 => "ECC_nistP256",
+            Self::EccNistP384 => "ECC_nistP384",
         }
     }
 
@@ -138,27 +157,86 @@ impl SecurityPolicy {
         matches!(self, Self::None)
     }
 
-    /// Length of the secure channel nonces (0 for `None`, 32 otherwise).
+    /// Curve of an ECC policy, `None` for the RSA policies and `None`.
+    pub fn ecc_curve(&self) -> Option<EccCurve> {
+        match self {
+            Self::EccNistP256 => Some(EccCurve::NistP256),
+            Self::EccNistP384 => Some(EccCurve::NistP384),
+            _ => None,
+        }
+    }
+
+    /// True for the ECC policies.
+    pub fn is_ecc(&self) -> bool {
+        self.ecc_curve().is_some()
+    }
+
+    /// Type of the application instance certificate (and key) this policy needs, `None` for
+    /// policy `None`.
+    pub fn key_type(&self) -> Option<KeyType> {
+        match self {
+            Self::None => None,
+            Self::Basic256Sha256 | Self::Aes128Sha256RsaOaep | Self::Aes256Sha256RsaPss => Some(KeyType::Rsa),
+            Self::EccNistP256 | Self::EccNistP384 => self.ecc_curve().map(KeyType::Ecc),
+        }
+    }
+
+    /// True when OpenSecureChannel messages are encrypted with the receiver public key (the
+    /// RSA policies). ECC policies only sign them: their channel keys come from ECDH.
+    pub fn has_asymmetric_encryption(&self) -> bool {
+        matches!(
+            self,
+            Self::Basic256Sha256 | Self::Aes128Sha256RsaOaep | Self::Aes256Sha256RsaPss
+        )
+    }
+
+    /// True when the channel nonces are ephemeral ECDH public keys (the ECC policies).
+    pub fn uses_key_agreement(&self) -> bool {
+        self.is_ecc()
+    }
+
+    /// True for the "legacy" sequence numbers of OPC 10000-6 §6.7.2.4 (start below 1024, wrap
+    /// after `UInt32::MAX − 1024`): every policy except the ECC ones, whose sequence numbers
+    /// start at 0 and wrap from `UInt32::MAX` to 0.
+    pub fn legacy_sequence_numbers(&self) -> bool {
+        !self.is_ecc()
+    }
+
+    /// Length of the secure channel nonces: 0 for `None`, 32 for the RSA policies, the size of
+    /// an ephemeral public key (64 for P-256, 96 for P-384) for the ECC policies.
     pub fn nonce_length(&self) -> usize {
-        if self.is_none() { 0 } else { 32 }
+        match self.ecc_curve() {
+            Some(c) => c.public_key_size(),
+            None if self.is_none() => 0,
+            None => 32,
+        }
     }
 
-    /// Size of the symmetric signature (HMAC-SHA256: 32; `None`: 0).
+    fn hmac_algorithm(&self) -> Option<hmac::Algorithm> {
+        match self {
+            Self::None => None,
+            Self::EccNistP384 => Some(hmac::HMAC_SHA384),
+            _ => Some(hmac::HMAC_SHA256),
+        }
+    }
+
+    /// Size of the symmetric signature (HMAC-SHA256: 32, HMAC-SHA384: 48; `None`: 0).
     pub fn symmetric_signature_size(&self) -> usize {
-        if self.is_none() { 0 } else { HMAC_SHA256_LEN }
+        self.hmac_algorithm()
+            .map_or(0, |a| a.digest_algorithm().output_len())
     }
 
-    /// Length of the derived signing key (DerivedSignatureKeyLength).
+    /// Length of the derived signing key (DerivedSignatureKeyLength: 32, 48 for ECC_nistP384).
     pub fn symmetric_signing_key_length(&self) -> usize {
-        if self.is_none() { 0 } else { 32 }
+        self.symmetric_signature_size()
     }
 
     /// Length of the derived encryption key (16 for AES-128, 32 for AES-256).
     pub fn symmetric_encryption_key_length(&self) -> usize {
         match self {
             Self::None => 0,
-            Self::Aes128Sha256RsaOaep => 16,
-            Self::Basic256Sha256 | Self::Aes256Sha256RsaPss => 32,
+            Self::Aes128Sha256RsaOaep | Self::EccNistP256 => 16,
+            Self::Basic256Sha256 | Self::Aes256Sha256RsaPss | Self::EccNistP384 => 32,
         }
     }
 
@@ -167,10 +245,10 @@ impl SecurityPolicy {
         if self.is_none() { 1 } else { AES_BLOCK }
     }
 
-    /// RSA encryption padding, `None` for policy `None`.
+    /// RSA encryption padding, `None` for policy `None` and the ECC policies.
     pub fn asymmetric_padding(&self) -> Option<RsaPadding> {
         match self {
-            Self::None => None,
+            Self::None | Self::EccNistP256 | Self::EccNistP384 => None,
             Self::Basic256Sha256 | Self::Aes128Sha256RsaOaep => Some(RsaPadding::OaepSha1),
             Self::Aes256Sha256RsaPss => Some(RsaPadding::OaepSha256),
         }
@@ -190,13 +268,17 @@ impl SecurityPolicy {
     /// Output layout: `signing key | encrypting key | IV` with lengths 32/32/16
     /// (Basic256Sha256, Aes256_Sha256_RsaPss) or 32/16/16 (Aes128_Sha256_RsaOaep).
     /// For policy `None` the keys are empty.
+    ///
+    /// The ECC policies derive their keys with [`derive_ecc_keys`](Self::derive_ecc_keys);
+    /// for them this function only gives keys of the right lengths (P_SHA256 / P_SHA384 of
+    /// the inputs), for tests and benchmarks.
     pub fn derive_keys(&self, secret: &[u8], seed: &[u8]) -> SymmetricKeys {
-        if self.is_none() {
+        let Some(alg) = self.hmac_algorithm() else {
             return SymmetricKeys::none();
-        }
+        };
         let sig_len = self.symmetric_signing_key_length();
         let enc_len = self.symmetric_encryption_key_length();
-        let material = p_hash(hmac::HMAC_SHA256, secret, seed, sig_len + enc_len + AES_BLOCK);
+        let material = p_hash(alg, secret, seed, sig_len + enc_len + AES_BLOCK);
         let signing = material.get(..sig_len).unwrap_or_default();
         let encrypting = material.get(sig_len..sig_len + enc_len).unwrap_or_default();
         let iv = material.get(sig_len + enc_len..).unwrap_or_default();
@@ -204,7 +286,61 @@ impl SecurityPolicy {
         SymmetricKeys::new(*self, signing, encrypting, iv).unwrap_or_else(|_| SymmetricKeys::none())
     }
 
-    /// HMAC-SHA256 of `data` with the signing key (empty for `None`).
+    /// Derives the keys of both directions of an ECC channel (OPC 10000-6 §6.8.1) from the
+    /// ECDH `shared_secret` of the two ephemeral keys (the nonces). Returns
+    /// `(client keys, server keys)`: the client secures what it sends with the client keys.
+    ///
+    /// ```text
+    /// L          = length of the key data (UInt16, little-endian)
+    /// ClientSalt = L | "opcua-client" | ClientNonce | ServerNonce
+    /// ServerSalt = L | "opcua-server" | ServerNonce | ClientNonce
+    /// keys       = HKDF-SHA256/384(salt = Salt, ikm = shared secret, info = Salt, L)
+    ///            = signing key | encrypting key | IV
+    /// ```
+    ///
+    /// With mode `Sign` only the signing keys are derived (`L` = signing key length), as
+    /// node-opcua does; with `SignAndEncrypt` `L` = signing + encrypting key + 16.
+    /// Errors for non-ECC policies and mode `None`.
+    pub fn derive_ecc_keys(
+        &self,
+        mode: MessageSecurityMode,
+        shared_secret: &[u8],
+        client_nonce: &[u8],
+        server_nonce: &[u8],
+    ) -> Result<(SymmetricKeys, SymmetricKeys), CryptoError> {
+        let curve = self
+            .ecc_curve()
+            .ok_or_else(|| self.unsupported("ECC key derivation"))?;
+        let sig_len = self.symmetric_signing_key_length();
+        let (enc_len, iv_len) = match mode {
+            MessageSecurityMode::None => {
+                return Err(CryptoError::InvalidArgument(
+                    "ECC keys need mode Sign or SignAndEncrypt",
+                ));
+            }
+            MessageSecurityMode::Sign => (0, 0),
+            MessageSecurityMode::SignAndEncrypt => (self.symmetric_encryption_key_length(), AES_BLOCK),
+        };
+        let len = sig_len + enc_len + iv_len;
+        let derive = |label: &[u8], first: &[u8], second: &[u8]| -> Result<SymmetricKeys, CryptoError> {
+            let salt = key_derivation_salt(label, len, first, second)?;
+            let data = derive_key_data(curve, shared_secret, &salt, len)?;
+            let (signing, rest) = data
+                .split_at_checked(sig_len)
+                .ok_or(CryptoError::InvalidArgument("key data too short"))?;
+            let (encrypting, iv) = rest
+                .split_at_checked(enc_len)
+                .ok_or(CryptoError::InvalidArgument("key data too short"))?;
+            SymmetricKeys::new(*self, signing, encrypting, iv)
+        };
+        Ok((
+            derive(CLIENT_LABEL, client_nonce, server_nonce)?,
+            derive(SERVER_LABEL, server_nonce, client_nonce)?,
+        ))
+    }
+
+    /// HMAC (SHA-256, SHA-384 for ECC_nistP384) of `data` with the signing key (empty for
+    /// `None`).
     pub fn symmetric_sign(&self, keys: &SymmetricKeys, data: &[u8]) -> Vec<u8> {
         match (&keys.hmac, self.is_none() || keys.policy != *self) {
             (Some(key), false) => hmac::sign(key, data).as_ref().to_vec(),
@@ -212,7 +348,7 @@ impl SecurityPolicy {
         }
     }
 
-    /// Verifies an HMAC-SHA256 signature in constant time.
+    /// Verifies an HMAC signature in constant time.
     ///
     /// For policy `None` only an empty signature is accepted.
     pub fn symmetric_verify(
@@ -229,7 +365,7 @@ impl SecurityPolicy {
             };
         }
         let key = keys.checked_hmac(*self)?;
-        if signature.len() != HMAC_SHA256_LEN {
+        if signature.len() != self.symmetric_signature_size() {
             return Err(CryptoError::SecurityChecksFailed("invalid signature length"));
         }
         hmac::verify(key, data, signature)
@@ -280,21 +416,61 @@ impl SecurityPolicy {
                 "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"
             }
             Self::Aes256Sha256RsaPss => "http://opcfoundation.org/UA/security/rsa-pss-sha2-256",
+            Self::EccNistP256 => "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256",
+            Self::EccNistP384 => "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384",
         }
     }
 
-    /// URI of the asymmetric encryption algorithm (empty for `None`).
+    /// URI of the asymmetric encryption algorithm (empty for `None` and the ECC policies).
     pub fn asymmetric_encryption_algorithm_uri(&self) -> &'static str {
         match self {
-            Self::None => "",
+            Self::None | Self::EccNistP256 | Self::EccNistP384 => "",
             Self::Basic256Sha256 | Self::Aes128Sha256RsaOaep => "http://www.w3.org/2001/04/xmlenc#rsa-oaep",
             Self::Aes256Sha256RsaPss => "http://opcfoundation.org/UA/security/rsa-oaep-sha2-256",
         }
     }
 
-    /// Allowed RSA key sizes `(min, max)` in bits; `(0, 0)` for `None`.
+    /// Allowed key sizes `(min, max)` in bits: 2048–4096 for the RSA policies, the curve size
+    /// for the ECC policies, `(0, 0)` for `None`.
     pub fn min_max_key_bits(&self) -> (usize, usize) {
-        if self.is_none() { (0, 0) } else { (2048, 4096) }
+        match self.ecc_curve() {
+            Some(c) => (c.bits(), c.bits()),
+            None if self.is_none() => (0, 0),
+            None => (2048, 4096),
+        }
+    }
+
+    /// Checks that a certificate can be used with this policy: an RSA key of an allowed size
+    /// for the RSA policies, a key on the policy curve for the ECC policies
+    /// (`BadCertificatePolicyCheckFailed`). Always `Ok` for `None`.
+    pub fn check_certificate(&self, cert: &Certificate) -> Result<(), CryptoError> {
+        match self.key_type() {
+            None => Ok(()),
+            Some(KeyType::Rsa) => check_rsa_cert(self, cert),
+            Some(KeyType::Ecc(curve)) => {
+                if cert.ecc_curve() == Some(curve) {
+                    Ok(())
+                } else {
+                    Err(CryptoError::CertificatePolicyCheckFailed(
+                        "certificate key is not on the curve of the security policy",
+                    ))
+                }
+            }
+        }
+    }
+
+    /// Checks that a private key can be used with this policy (same rules as
+    /// [`check_certificate`](Self::check_certificate)).
+    pub fn check_private_key(&self, key: &PrivateKey) -> Result<(), CryptoError> {
+        match self.key_type() {
+            None => Ok(()),
+            Some(KeyType::Rsa) if key.is_rsa() => self.check_key_bits(key.key_bits()),
+            Some(KeyType::Rsa) => Err(CryptoError::InvalidKey("the security policy needs an RSA key")),
+            Some(KeyType::Ecc(curve)) if key.ecc_curve() == Some(curve) => Ok(()),
+            Some(KeyType::Ecc(_)) => Err(CryptoError::InvalidKey(
+                "the key is not on the curve of the security policy",
+            )),
+        }
     }
 
     /// Checks that a key size is allowed by this policy.
@@ -308,7 +484,7 @@ impl SecurityPolicy {
 
     fn signing_encoding(&self) -> Option<&'static dyn RsaEncoding> {
         match self {
-            Self::None => None,
+            Self::None | Self::EccNistP256 | Self::EccNistP384 => None,
             Self::Basic256Sha256 | Self::Aes128Sha256RsaOaep => Some(&signature::RSA_PKCS1_SHA256),
             Self::Aes256Sha256RsaPss => Some(&signature::RSA_PSS_SHA256),
         }
@@ -316,27 +492,53 @@ impl SecurityPolicy {
 
     fn verification_parameters(&self) -> Option<&'static RsaParameters> {
         match self {
-            Self::None => None,
+            Self::None | Self::EccNistP256 | Self::EccNistP384 => None,
             Self::Basic256Sha256 | Self::Aes128Sha256RsaOaep => Some(&signature::RSA_PKCS1_2048_8192_SHA256),
             Self::Aes256Sha256RsaPss => Some(&signature::RSA_PSS_2048_8192_SHA256),
         }
     }
 
+    fn ecdsa_verification(&self) -> Option<&'static EcdsaVerificationAlgorithm> {
+        match self {
+            Self::EccNistP256 => Some(&ECDSA_P256_SHA256_FIXED),
+            Self::EccNistP384 => Some(&ECDSA_P384_SHA384_FIXED),
+            _ => None,
+        }
+    }
+
     fn oaep_algorithm(&self) -> Option<&'static OaepAlgorithm> {
         match self {
-            Self::None => None,
+            Self::None | Self::EccNistP256 | Self::EccNistP384 => None,
             Self::Basic256Sha256 | Self::Aes128Sha256RsaOaep => Some(&OAEP_SHA1_MGF1SHA1),
             Self::Aes256Sha256RsaPss => Some(&OAEP_SHA256_MGF1SHA256),
         }
     }
 
-    /// Signs `data` with the private key (RSA-PKCS1-v1_5-SHA256 or RSA-PSS-SHA256, salt 32).
+    /// Signs `data` with the private key: RSA-PKCS1-v1_5-SHA256 or RSA-PSS-SHA256 (salt 32)
+    /// for the RSA policies, ECDSA in the fixed `r | s` form (64 or 96 bytes) for the ECC
+    /// policies.
     pub fn asymmetric_sign(&self, key: &PrivateKey, data: &[u8]) -> Result<Vec<u8>, CryptoError> {
+        if let Some(curve) = self.ecc_curve() {
+            let (key_curve, kp) = key
+                .ecdsa_key()
+                .ok_or(CryptoError::InvalidKey("the security policy needs an EC key"))?;
+            if key_curve != curve {
+                return Err(CryptoError::InvalidKey(
+                    "the key is not on the curve of the security policy",
+                ));
+            }
+            let sig = kp
+                .sign(&SystemRandom::new(), data)
+                .map_err(|_| CryptoError::SecurityChecksFailed("ECDSA signature failed"))?;
+            return Ok(sig.as_ref().to_vec());
+        }
         let encoding = self
             .signing_encoding()
             .ok_or_else(|| self.unsupported("asymmetric signature"))?;
         self.check_key_bits(key.key_bits())?;
-        let kp = key.signing_key();
+        let kp = key
+            .rsa_signing_key()
+            .ok_or(CryptoError::InvalidKey("the security policy needs an RSA key"))?;
         let mut sig = vec![0u8; kp.public_modulus_len()];
         kp.sign(encoding, &SystemRandom::new(), data, &mut sig)
             .map_err(|_| CryptoError::SecurityChecksFailed("RSA signature failed"))?;
@@ -350,6 +552,12 @@ impl SecurityPolicy {
         data: &[u8],
         signature: &[u8],
     ) -> Result<(), CryptoError> {
+        if let Some(alg) = self.ecdsa_verification() {
+            self.check_certificate(cert)?;
+            return UnparsedPublicKey::new(alg, cert.ec_point())
+                .verify(data, signature)
+                .map_err(|_| CryptoError::SecurityChecksFailed("asymmetric signature mismatch"));
+        }
         let params = self
             .verification_parameters()
             .ok_or_else(|| self.unsupported("asymmetric signature verification"))?;
@@ -396,7 +604,10 @@ impl SecurityPolicy {
             .oaep_algorithm()
             .ok_or_else(|| self.unsupported("asymmetric decryption"))?;
         self.check_key_bits(key.key_bits())?;
-        let oaep = OaepPrivateDecryptingKey::new(key.decrypting_key().clone())
+        let decrypting = key
+            .rsa_decrypting_key()
+            .ok_or(CryptoError::InvalidKey("the security policy needs an RSA key"))?;
+        let oaep = OaepPrivateDecryptingKey::new(decrypting.clone())
             .map_err(|_| CryptoError::InvalidKey("RSA key cannot be used for decryption"))?;
         let cipher = oaep.key_size_bytes();
         if cipher == 0 || !data.len().is_multiple_of(cipher) {
@@ -422,14 +633,24 @@ impl SecurityPolicy {
             .map_or(0, |p| p.plain_block_size(key_bits))
     }
 
-    /// Cipher text bytes per RSA block (the key size in bytes; 0 for `None`).
+    /// Cipher text bytes per RSA block (the key size in bytes; 0 for `None` and the ECC
+    /// policies).
     pub fn asymmetric_cipher_block_size(&self, key_bits: usize) -> usize {
-        if self.is_none() { 0 } else { key_bits / 8 }
+        if self.has_asymmetric_encryption() {
+            key_bits / 8
+        } else {
+            0
+        }
     }
 
-    /// Asymmetric signature size (the key size in bytes; 0 for `None`).
+    /// Asymmetric signature size: the key size in bytes for RSA, the fixed ECDSA signature
+    /// size for the ECC policies (64 for P-256, 96 for P-384), 0 for `None`.
     pub fn asymmetric_signature_size(&self, key_bits: usize) -> usize {
-        if self.is_none() { 0 } else { key_bits / 8 }
+        match self.ecc_curve() {
+            Some(c) => c.signature_size(),
+            None if self.is_none() => 0,
+            None => key_bits / 8,
+        }
     }
 }
 
@@ -503,7 +724,7 @@ impl std::fmt::Debug for SymmetricKeys {
 
 impl Clone for SymmetricKeys {
     fn clone(&self) -> Self {
-        Self::new(self.policy, &self.signing_key, &self.encrypting_key, &self.iv)
+        Self::new(self.policy, &self.signing_key, &self.encrypting_key, self.iv())
             .unwrap_or_else(|_| Self::none())
     }
 }
@@ -521,7 +742,8 @@ impl SymmetricKeys {
     }
 
     /// Builds keys from raw material. Lengths must match the policy
-    /// (see [`SecurityPolicy::derive_keys`]).
+    /// (see [`SecurityPolicy::derive_keys`]); for the ECC policies the encrypting key and the IV
+    /// may both be empty (mode `Sign`).
     pub fn new(
         policy: SecurityPolicy,
         signing_key: &[u8],
@@ -535,22 +757,36 @@ impl SymmetricKeys {
                 Err(CryptoError::InvalidArgument("policy None has no keys"))
             };
         }
-        if signing_key.len() != policy.symmetric_signing_key_length()
-            || encrypting_key.len() != policy.symmetric_encryption_key_length()
-            || iv.len() != AES_BLOCK
-        {
+        let alg = policy
+            .hmac_algorithm()
+            .ok_or(CryptoError::InvalidArgument("policy None has no keys"))?;
+        if signing_key.len() != policy.symmetric_signing_key_length() {
             return Err(CryptoError::InvalidArgument("invalid symmetric key lengths"));
         }
-        let alg = if encrypting_key.len() == 16 {
+        // ECC channels in mode Sign have no encrypting key and no IV
+        if policy.is_ecc() && encrypting_key.is_empty() && iv.is_empty() {
+            return Ok(Self {
+                policy,
+                signing_key: Zeroizing::new(signing_key.to_vec()),
+                encrypting_key: Zeroizing::new(Vec::new()),
+                iv: [0; AES_BLOCK],
+                hmac: Some(hmac::Key::new(alg, signing_key)),
+                cipher: None,
+            });
+        }
+        if encrypting_key.len() != policy.symmetric_encryption_key_length() || iv.len() != AES_BLOCK {
+            return Err(CryptoError::InvalidArgument("invalid symmetric key lengths"));
+        }
+        let aes = if encrypting_key.len() == 16 {
             &AES_128
         } else {
             &AES_256
         };
         let bad = |_| CryptoError::InvalidArgument("invalid AES key");
         let enc =
-            EncryptingKey::cbc(UnboundCipherKey::new(alg, encrypting_key).map_err(bad)?).map_err(bad)?;
+            EncryptingKey::cbc(UnboundCipherKey::new(aes, encrypting_key).map_err(bad)?).map_err(bad)?;
         let dec =
-            DecryptingKey::cbc(UnboundCipherKey::new(alg, encrypting_key).map_err(bad)?).map_err(bad)?;
+            DecryptingKey::cbc(UnboundCipherKey::new(aes, encrypting_key).map_err(bad)?).map_err(bad)?;
         let mut iv_arr = [0u8; AES_BLOCK];
         iv_arr.copy_from_slice(iv);
         Ok(Self {
@@ -558,7 +794,7 @@ impl SymmetricKeys {
             signing_key: Zeroizing::new(signing_key.to_vec()),
             encrypting_key: Zeroizing::new(encrypting_key.to_vec()),
             iv: iv_arr,
-            hmac: Some(hmac::Key::new(hmac::HMAC_SHA256, signing_key)),
+            hmac: Some(hmac::Key::new(alg, signing_key)),
             cipher: Some((enc, dec)),
         })
     }
@@ -578,9 +814,14 @@ impl SymmetricKeys {
         &self.encrypting_key
     }
 
-    /// Initialization vector (empty for `None`).
+    /// Initialization vector (empty for `None` and for sign-only ECC keys).
     pub fn iv(&self) -> &[u8] {
-        if self.policy.is_none() { &[] } else { &self.iv }
+        if self.cipher.is_none() { &[] } else { &self.iv }
+    }
+
+    /// True when these keys can encrypt (not `None`, not sign-only ECC keys).
+    pub fn can_encrypt(&self) -> bool {
+        self.cipher.is_some()
     }
 
     fn checked_hmac(&self, policy: SecurityPolicy) -> Result<&hmac::Key, CryptoError> {
