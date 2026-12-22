@@ -476,15 +476,15 @@ impl CertificateManager {
                 });
             }
         }
-        if let Some(host) = &ctx.host_name {
-            if !host_matches(cert, host) {
-                return Err(CryptoError::CertificateHostNameInvalid);
-            }
+        if let Some(host) = &ctx.host_name
+            && !host_matches(cert, host)
+        {
+            return Err(CryptoError::CertificateHostNameInvalid);
         }
-        if let Some(uri) = &ctx.application_uri {
-            if cert.application_uri() != Some(uri.as_str()) {
-                return Err(CryptoError::CertificateUriInvalid);
-            }
+        if let Some(uri) = &ctx.application_uri
+            && cert.application_uri() != Some(uri.as_str())
+        {
+            return Err(CryptoError::CertificateUriInvalid);
         }
         check_usage(&chain, ctx)?;
         let store = self.store.read();

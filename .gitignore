@@ -10,4 +10,7 @@
 *.der
 !crates/**/testdata/**/*.der
 !crates/**/testdata/**/*.pem
+!crates/**/tests/fixtures/**/*.pem
+!crates/**/tests/fixtures/**/*.der
 .env
+/.claude/

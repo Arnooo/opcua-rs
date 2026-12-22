@@ -243,7 +243,7 @@ impl SecurityPolicy {
             return Err(self.unsupported("symmetric encryption"));
         }
         let (enc, _) = keys.checked_cipher(*self)?;
-        if data.len() % AES_BLOCK != 0 {
+        if !data.len().is_multiple_of(AES_BLOCK) {
             return Err(CryptoError::SecurityChecksFailed(
                 "data length is not a multiple of the block size",
             ));
@@ -261,7 +261,7 @@ impl SecurityPolicy {
             return Err(self.unsupported("symmetric decryption"));
         }
         let (_, dec) = keys.checked_cipher(*self)?;
-        if data.len() % AES_BLOCK != 0 {
+        if !data.len().is_multiple_of(AES_BLOCK) {
             return Err(CryptoError::SecurityChecksFailed(
                 "data length is not a multiple of the block size",
             ));
@@ -399,7 +399,7 @@ impl SecurityPolicy {
         let oaep = OaepPrivateDecryptingKey::new(key.decrypting_key().clone())
             .map_err(|_| CryptoError::InvalidKey("RSA key cannot be used for decryption"))?;
         let cipher = oaep.key_size_bytes();
-        if cipher == 0 || data.len() % cipher != 0 {
+        if cipher == 0 || !data.len().is_multiple_of(cipher) {
             return Err(CryptoError::SecurityChecksFailed(
                 "cipher text length is not a multiple of the RSA block size",
             ));
