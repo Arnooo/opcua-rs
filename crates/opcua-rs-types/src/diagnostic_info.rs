@@ -137,7 +137,10 @@ impl BinaryEncode for DiagnosticInfo {
         .count();
         n += self.additional_info.as_ref().map_or(0, BinaryEncode::byte_len);
         n += self.inner_status_code.map_or(0, |_| 4);
-        n += self.inner_diagnostic_info.as_ref().map_or(0, |d| d.byte_len());
+        n += self
+            .inner_diagnostic_info
+            .as_ref()
+            .map_or(0, |d| crate::encoding::nested_byte_len(|| d.byte_len()));
         n
     }
 
@@ -162,6 +165,7 @@ impl BinaryEncode for DiagnosticInfo {
             s.encode(buf)?;
         }
         if let Some(d) = &self.inner_diagnostic_info {
+            let _depth = crate::encoding::EncodeDepthGuard::enter()?;
             d.encode(buf)?;
         }
         Ok(())

@@ -11,8 +11,12 @@
 //! contain: every length prefix is validated against the configured limits **and** against
 //! the number of remaining bytes before any allocation takes place.
 
+use std::cell::Cell;
+use std::sync::Arc;
+
 use bytes::BufMut;
 
+pub use crate::budget::{MemoryBudget, MemoryReservation, Reserved};
 use crate::{NodeId, StatusCode};
 
 /// Limits applied while decoding untrusted input.
@@ -38,6 +42,10 @@ pub struct DecodingOptions {
     /// contents are bounded by the input size). It bounds the in-memory amplification of
     /// compact encodings: a `DataValue` takes 1 byte on the wire and about 80 in memory.
     pub max_decoded_memory: usize,
+    /// Optional budget shared by all the decoders using these options (e.g. all the
+    /// connections of a server), in addition to the per-message `max_decoded_memory`.
+    /// See [`MemoryBudget`] for the accounting model. `None` (the default) disables it.
+    pub memory_budget: Option<Arc<MemoryBudget>>,
 }
 
 impl DecodingOptions {
@@ -66,7 +74,16 @@ impl Default for DecodingOptions {
             max_message_size: Self::DEFAULT_MAX_MESSAGE_SIZE,
             max_recursion_depth: Self::DEFAULT_MAX_RECURSION_DEPTH,
             max_decoded_memory: Self::DEFAULT_MAX_DECODED_MEMORY,
+            memory_budget: None,
         }
+    }
+}
+
+impl DecodingOptions {
+    /// These options sharing `budget` (see [`MemoryBudget`]).
+    pub fn with_memory_budget(mut self, budget: Arc<MemoryBudget>) -> Self {
+        self.memory_budget = Some(budget);
+        self
     }
 }
 
@@ -187,19 +204,46 @@ pub trait BinaryDecode: Sized {
 ///
 /// All reads are checked: they fail with [`EncodingError::EndOfStream`] instead of
 /// panicking, and length prefixes are validated against the [`DecodingOptions`].
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Decoder<'a> {
     data: &'a [u8],
     pos: usize,
     options: &'a DecodingOptions,
     depth: u32,
     charged: usize,
+    /// `charged` value up to which the global budget is already reserved (`usize::MAX`
+    /// when there is no budget or this decoder does not reserve).
+    reserved_upto: usize,
+    reservation: MemoryReservation,
+}
+
+impl Clone for Decoder<'_> {
+    /// The clone starts without reservation and reserves its own when it charges memory.
+    fn clone(&self) -> Self {
+        Self {
+            data: self.data,
+            pos: self.pos,
+            options: self.options,
+            depth: self.depth,
+            charged: self.charged,
+            reserved_upto: if self.options.memory_budget.is_some() {
+                0
+            } else {
+                usize::MAX
+            },
+            reservation: MemoryReservation::none(),
+        }
+    }
 }
 
 impl<'a> Decoder<'a> {
     /// Create a decoder over `data`.
     ///
     /// This does not check `max_message_size`; [`decode_from_slice`] does.
+    ///
+    /// When the options carry a [`MemoryBudget`], the memory charged by this decoder is
+    /// reserved from it and released when the decoder is dropped, unless the reservation
+    /// is taken with [`take_reservation`](Self::take_reservation).
     pub fn new(data: &'a [u8], options: &'a DecodingOptions) -> Self {
         Self {
             data,
@@ -207,12 +251,21 @@ impl<'a> Decoder<'a> {
             options,
             depth: 0,
             charged: 0,
+            reserved_upto: if options.memory_budget.is_some() {
+                0
+            } else {
+                usize::MAX
+            },
+            reservation: MemoryReservation::none(),
         }
     }
 
     /// Create a decoder over another slice (e.g. an extension object body) that inherits
     /// the options, the current nesting depth and the memory already charged by `self`
     /// (copy its [`charged`](Self::charged) value back with [`charge`](Self::charge) once done).
+    ///
+    /// The sub-decoder checks `max_decoded_memory` but does not reserve from the global
+    /// [`MemoryBudget`]: the parent reserves when the charge is copied back.
     pub fn sub_decoder(&self, data: &'a [u8]) -> Decoder<'a> {
         Decoder {
             data,
@@ -220,7 +273,58 @@ impl<'a> Decoder<'a> {
             options: self.options,
             depth: self.depth,
             charged: self.charged,
+            reserved_upto: usize::MAX,
+            reservation: MemoryReservation::none(),
         }
+    }
+
+    /// Take the reservation made from the global [`MemoryBudget`] so far (empty without
+    /// budget), e.g. to keep it alive with the decoded value; later charges reserve anew.
+    pub fn take_reservation(&mut self) -> MemoryReservation {
+        if self.reserved_upto != usize::MAX {
+            self.reserved_upto = self.charged;
+        }
+        std::mem::take(&mut self.reservation)
+    }
+
+    /// Reserve `bytes` from the global budget in addition to the charged memory (e.g. the
+    /// size of the input, see [`decode_reserved`]); no-op without budget.
+    pub fn reserve_extra(&mut self, bytes: usize) -> EncodingResult<()> {
+        match &self.options.memory_budget {
+            Some(budget) if self.reserved_upto != usize::MAX => {
+                if self.reservation.budget().is_none() {
+                    self.reservation = budget.try_reserve(bytes)?;
+                    Ok(())
+                } else {
+                    self.reservation.grow(bytes)
+                }
+            }
+            _ => Ok(()),
+        }
+    }
+
+    #[cold]
+    fn reserve_global(&mut self) -> EncodingResult<()> {
+        let Some(budget) = &self.options.memory_budget else {
+            self.reserved_upto = usize::MAX;
+            return Ok(());
+        };
+        let needed = self.charged.saturating_sub(self.reserved_upto);
+        let chunk = needed.max(MemoryBudget::RESERVATION_CHUNK);
+        // never reserve beyond what the per-message limit allows
+        let chunk = chunk.min(
+            self.options
+                .max_decoded_memory
+                .saturating_sub(self.reserved_upto)
+                .max(needed),
+        );
+        if self.reservation.budget().is_none() {
+            self.reservation = budget.try_reserve(chunk)?;
+        } else {
+            self.reservation.grow(chunk)?;
+        }
+        self.reserved_upto = self.reserved_upto.saturating_add(chunk);
+        Ok(())
     }
 
     /// The decoding limits.
@@ -343,6 +447,10 @@ impl<'a> Decoder<'a> {
 
     /// Account for `bytes` of decoded memory, failing with [`EncodingError::LimitExceeded`]
     /// above `max_decoded_memory`. Array decoders call it before decoding the elements.
+    ///
+    /// With a [`MemoryBudget`] in the options, the charged memory is also reserved from it
+    /// (by chunks), failing with `LimitExceeded` (`"global decoded memory"`) when exhausted.
+    #[inline]
     pub fn charge(&mut self, bytes: usize) -> EncodingResult<()> {
         self.charged = self.charged.saturating_add(bytes);
         let limit = self.options.max_decoded_memory;
@@ -352,6 +460,9 @@ impl<'a> Decoder<'a> {
                 length: self.charged,
                 limit,
             });
+        }
+        if self.charged > self.reserved_upto {
+            self.reserve_global()?;
         }
         Ok(())
     }
@@ -379,6 +490,62 @@ impl<'a> Decoder<'a> {
     /// Decode a value of type `T`.
     pub fn decode<T: BinaryDecode>(&mut self) -> EncodingResult<T> {
         T::decode(self)
+    }
+}
+
+/// Maximum nesting depth of the values the encoders accept (A-03): `Variant` arrays of
+/// `Variant`, `DataValue`, `DiagnosticInfo` and decoded `ExtensionObject` bodies each count
+/// one level. Deeper values (which only the application can build: decoding is bounded by
+/// `max_recursion_depth`) fail to encode with [`EncodingError::DepthExceeded`] instead of
+/// overflowing the stack; their `byte_len` is then meaningless (0 for the too-deep part).
+pub const MAX_ENCODING_DEPTH: u32 = 256;
+
+thread_local! {
+    static ENCODE_DEPTH: Cell<u32> = const { Cell::new(0) };
+}
+
+/// RAII guard counting the nesting depth of the encoder on the current thread (A-03).
+///
+/// [`EncodeDepthGuard::enter`] fails with [`EncodingError::DepthExceeded`] beyond
+/// [`MAX_ENCODING_DEPTH`]; the level is released when the guard is dropped. Use it in
+/// hand-written [`BinaryEncode`] implementations of recursive types.
+#[derive(Debug)]
+pub struct EncodeDepthGuard(());
+
+impl EncodeDepthGuard {
+    /// Enter one nesting level.
+    #[inline]
+    pub fn enter() -> EncodingResult<Self> {
+        ENCODE_DEPTH.with(|d| {
+            let v = d.get();
+            if v >= MAX_ENCODING_DEPTH {
+                Err(EncodingError::DepthExceeded(MAX_ENCODING_DEPTH))
+            } else {
+                d.set(v + 1);
+                Ok(Self(()))
+            }
+        })
+    }
+
+    /// Current depth on this thread.
+    pub fn current() -> u32 {
+        ENCODE_DEPTH.with(Cell::get)
+    }
+}
+
+impl Drop for EncodeDepthGuard {
+    #[inline]
+    fn drop(&mut self) {
+        ENCODE_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+    }
+}
+
+/// `byte_len` one nesting level deeper; 0 beyond [`MAX_ENCODING_DEPTH`] (encoding then fails).
+#[inline]
+pub(crate) fn nested_byte_len(f: impl FnOnce() -> usize) -> usize {
+    match EncodeDepthGuard::enter() {
+        Ok(_g) => f(),
+        Err(_) => 0,
     }
 }
 
@@ -428,6 +595,35 @@ pub fn decode_from_slice<T: BinaryDecode>(bytes: &[u8], options: &DecodingOption
         return Err(EncodingError::TrailingBytes(trailing));
     }
     Ok(value)
+}
+
+/// Decode a complete value like [`decode_from_slice`] and return it with its reservation
+/// from the global [`MemoryBudget`] of `options` (an empty reservation without budget).
+///
+/// The reservation covers the charged decoded memory plus `bytes.len()` (an upper bound of
+/// the string contents); keep the [`Reserved`] alive for as long as the value is in use.
+pub fn decode_reserved<T: BinaryDecode>(
+    bytes: &[u8],
+    options: &DecodingOptions,
+) -> EncodingResult<Reserved<T>> {
+    if bytes.len() > options.max_message_size {
+        return Err(EncodingError::LimitExceeded {
+            what: "message",
+            length: bytes.len(),
+            limit: options.max_message_size,
+        });
+    }
+    let mut dec = Decoder::new(bytes, options);
+    dec.reserve_extra(bytes.len())?;
+    let value = T::decode(&mut dec)?;
+    let trailing = dec.remaining();
+    if trailing != 0 {
+        return Err(EncodingError::TrailingBytes(trailing));
+    }
+    Ok(Reserved {
+        value,
+        reservation: dec.take_reservation(),
+    })
 }
 
 /// Decode a value from the start of `bytes`, returning it with the number of bytes used.

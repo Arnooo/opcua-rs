@@ -9,6 +9,7 @@
 use bytes::BufMut;
 
 use crate::encoding::{BinaryDecode, BinaryEncode, Decoder, EncodingError, EncodingResult};
+use crate::json::{self, JsonDecode, JsonDecoder, JsonEncode, JsonEncoder, JsonFields, JsonValue};
 use crate::{
     ByteString, DataValue, DateTime, DiagnosticInfo, ExpandedNodeId, ExtensionObject, Guid, LocalizedText,
     NodeId, QualifiedName, StatusCode, UaString, UaStructure, Variant, XmlElement,
@@ -75,6 +76,21 @@ impl BinaryEncode for Colour {
 impl BinaryDecode for Colour {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for Colour {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for Colour {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -150,6 +166,21 @@ impl BinaryDecode for SmallFlags {
     }
 }
 
+impl JsonEncode for SmallFlags {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for SmallFlags {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u16::json_decode(value, dec)?))
+    }
+}
+
 /// A structure with optional fields.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct OptionalFieldsSample {
@@ -166,7 +197,7 @@ impl BinaryEncode for OptionalFieldsSample {
             + self.value.as_ref().map_or(0, |v| v.byte_len())
             + self.label.as_ref().map_or(0, |v| v.byte_len())
             + self.items.as_ref().map_or(0, |v| v.byte_len())
-            + self.next.as_ref().map_or(0, |v| v.byte_len())
+            + crate::encoding::nested_byte_len(|| self.next.as_ref().map_or(0, |v| v.byte_len()))
     }
     fn encode<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {
         let mut mask: u32 = 0;
@@ -194,6 +225,7 @@ impl BinaryEncode for OptionalFieldsSample {
             v.encode(buf)?;
         }
         if let Some(v) = &self.next {
+            let _depth = crate::encoding::EncodeDepthGuard::enter()?;
             v.encode(buf)?;
         }
         Ok(())
@@ -230,6 +262,65 @@ impl BinaryDecode for OptionalFieldsSample {
             label,
             items,
             next,
+        })
+    }
+}
+
+impl JsonFields for OptionalFieldsSample {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        let mut mask = 0u32;
+        if self.value.is_some() {
+            mask |= 1 << 0;
+        }
+        if self.label.is_some() {
+            mask |= 1 << 1;
+        }
+        if self.items.is_some() {
+            mask |= 1 << 2;
+        }
+        if self.next.is_some() {
+            mask |= 1 << 3;
+        }
+        json::encode_mask(enc, mask)?;
+        enc.field("Id", &self.id)?;
+        if let Some(v) = &self.value {
+            json::encode_optional(enc, "Value", v)?;
+        }
+        if let Some(v) = &self.label {
+            json::encode_optional(enc, "Label", v)?;
+        }
+        if let Some(v) = &self.items {
+            json::encode_optional(enc, "Items", v)?;
+        }
+        if let Some(v) = &self.next {
+            json::encode_optional(enc, "Next", v)?;
+        }
+        Ok(())
+    }
+}
+
+impl JsonEncode for OptionalFieldsSample {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.id.json_is_default()
+            && self.value.is_none()
+            && self.label.is_none()
+            && self.items.is_none()
+            && self.next.is_none()
+    }
+}
+
+impl JsonDecode for OptionalFieldsSample {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            id: dec.field(m, "Id")?,
+            value: dec.optional_field(m, "Value", 0, false)?,
+            label: dec.optional_field(m, "Label", 1, false)?,
+            items: dec.optional_field(m, "Items", 2, false)?,
+            next: dec.optional_field(m, "Next", 3, true)?,
         })
     }
 }
@@ -296,6 +387,52 @@ impl BinaryDecode for UnionSample {
     }
 }
 
+impl UnionSample {
+    fn json_arm(&self) -> Option<(u32, &'static str, &dyn JsonEncode)> {
+        match self {
+            Self::Null => None,
+            Self::IntValue(v) => Some((1, "IntValue", v)),
+            Self::StringValue(v) => Some((2, "StringValue", v)),
+            Self::ArrayValue(v) => Some((3, "ArrayValue", v)),
+            Self::Nested(v) => Some((4, "Nested", v)),
+        }
+    }
+}
+
+impl JsonFields for UnionSample {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_union(enc, self.json_arm(), true)
+    }
+}
+
+impl JsonEncode for UnionSample {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_union(enc, self.json_arm(), false)
+    }
+    fn json_is_default(&self) -> bool {
+        matches!(self, Self::Null)
+    }
+}
+
+impl JsonDecode for UnionSample {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        const ARMS: &[(u32, &str)] = &[
+            (1, "IntValue"),
+            (2, "StringValue"),
+            (3, "ArrayValue"),
+            (4, "Nested"),
+        ];
+        Ok(match json::union_arm(value, ARMS, dec)? {
+            None => Self::Null,
+            Some((1, v)) => Self::IntValue(dec.decode(v)?),
+            Some((2, v)) => Self::StringValue(dec.decode(v)?),
+            Some((3, v)) => Self::ArrayValue(dec.decode(v)?),
+            Some((4, v)) => Self::Nested(dec.decode(v)?),
+            Some(_) => return Err(EncodingError::InvalidData("unknown union switch value")),
+        })
+    }
+}
+
 /// Structure `TreeNode`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TreeNode {
@@ -307,13 +444,19 @@ pub struct TreeNode {
 
 impl BinaryEncode for TreeNode {
     fn byte_len(&self) -> usize {
-        self.r#type.byte_len() + self.flags.byte_len() + self.choice.byte_len() + self.children.byte_len()
+        self.r#type.byte_len()
+            + self.flags.byte_len()
+            + self.choice.byte_len()
+            + crate::encoding::nested_byte_len(|| self.children.byte_len())
     }
     fn encode<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {
         self.r#type.encode(buf)?;
         self.flags.encode(buf)?;
         self.choice.encode(buf)?;
-        self.children.encode(buf)?;
+        {
+            let _depth = crate::encoding::EncodeDepthGuard::enter()?;
+            self.children.encode(buf)?;
+        }
         Ok(())
     }
 }
@@ -325,6 +468,40 @@ impl BinaryDecode for TreeNode {
             flags: dec.decode()?,
             choice: dec.decode()?,
             children: dec.with_nested(BinaryDecode::decode)?,
+        })
+    }
+}
+
+impl JsonFields for TreeNode {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Type", &self.r#type)?;
+        enc.field("Flags", &self.flags)?;
+        enc.field("Choice", &self.choice)?;
+        enc.field("Children", &self.children)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for TreeNode {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.r#type.json_is_default()
+            && self.flags.json_is_default()
+            && self.choice.json_is_default()
+            && self.children.json_is_default()
+    }
+}
+
+impl JsonDecode for TreeNode {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            r#type: dec.field(m, "Type")?,
+            flags: dec.field(m, "Flags")?,
+            choice: dec.field(m, "Choice")?,
+            children: dec.nested_field(m, "Children")?,
         })
     }
 }

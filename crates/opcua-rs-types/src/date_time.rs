@@ -149,6 +149,107 @@ impl fmt::Display for DateTime {
     }
 }
 
+impl DateTime {
+    /// Parse an ISO 8601 / RFC 3339 date-time: `YYYY-MM-DDTHH:MM:SS[.fraction](Z|±HH:MM)`
+    /// (fraction digits beyond 100 ns are ignored). Dates at or before 1601-01-01 give
+    /// [`DateTime::MIN`], dates at or after 9999-12-31T23:59:59Z give [`DateTime::MAX`]
+    /// (Part 6, §5.4.2.6). Returns `None` for malformed input.
+    pub fn parse_iso8601(s: &str) -> Option<Self> {
+        let b = s.as_bytes();
+        let num = |from: usize, len: usize| -> Option<i64> {
+            let part = b.get(from..from.checked_add(len)?)?;
+            if !part.iter().all(u8::is_ascii_digit) {
+                return None;
+            }
+            part.iter()
+                .try_fold(0i64, |acc, &d| Some(acc * 10 + i64::from(d - b'0')))
+        };
+        let sep = |at: usize, c: &[u8]| b.get(at).is_some_and(|x| c.contains(x));
+        let year = num(0, 4)?;
+        if !sep(4, b"-") || !sep(7, b"-") || !sep(10, b"Tt") || !sep(13, b":") || !sep(16, b":") {
+            return None;
+        }
+        let month = num(5, 2)?;
+        let day = num(8, 2)?;
+        let hour = num(11, 2)?;
+        let minute = num(14, 2)?;
+        let second = num(17, 2)?;
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        let month_days = match month {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 if leap => 29,
+            2 => 28,
+            _ => return None,
+        };
+        if !(1..=month_days).contains(&day) || hour > 23 || minute > 59 || second > 60 {
+            return None;
+        }
+        let mut i = 19;
+        let mut frac_ticks = 0i64;
+        if sep(i, b".,") {
+            i += 1;
+            let start = i;
+            while b.get(i).is_some_and(u8::is_ascii_digit) {
+                if i - start < 7 {
+                    frac_ticks = frac_ticks * 10 + i64::from(b.get(i).copied().unwrap_or(b'0') - b'0');
+                }
+                i += 1;
+            }
+            let digits = i - start;
+            if digits == 0 {
+                return None;
+            }
+            for _ in digits..7 {
+                frac_ticks *= 10;
+            }
+        }
+        let offset_secs = match b.get(i) {
+            Some(b'Z' | b'z') if i + 1 == b.len() => 0,
+            Some(&c @ (b'+' | b'-')) => {
+                let oh = num(i + 1, 2)?;
+                let (om, end) = if sep(i + 3, b":") {
+                    (num(i + 4, 2)?, i + 6)
+                } else {
+                    (num(i + 3, 2)?, i + 5)
+                };
+                if end != b.len() || oh > 23 || om > 59 {
+                    return None;
+                }
+                let o = oh * 3600 + om * 60;
+                if c == b'-' { -o } else { o }
+            }
+            _ => return None,
+        };
+        // days since 1970-01-01 (H. Hinnant's days_from_civil)
+        let (y, m) = if month <= 2 {
+            (year - 1, month + 9)
+        } else {
+            (year, month - 3)
+        };
+        let era = y.div_euclid(400);
+        let yoe = y.rem_euclid(400);
+        let doy = (153 * m + 2) / 5 + day - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        let days = era * 146_097 + doe - 719_468;
+        let secs = days * 86_400 + hour * 3600 + minute * 60 + second - offset_secs;
+        let ticks = i128::from(secs) * i128::from(Self::TICKS_PER_SECOND)
+            + i128::from(frac_ticks)
+            + i128::from(Self::UNIX_EPOCH_TICKS);
+        let ticks = i64::try_from(ticks.clamp(i128::from(i64::MIN), i128::from(i64::MAX))).ok()?;
+        Some(Self::from_ticks(ticks))
+    }
+}
+
+impl std::str::FromStr for DateTime {
+    type Err = crate::ParseError;
+
+    /// See [`DateTime::parse_iso8601`].
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::parse_iso8601(s).ok_or(crate::ParseError::InvalidSyntax)
+    }
+}
+
 impl fmt::Debug for DateTime {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "DateTime({self})")

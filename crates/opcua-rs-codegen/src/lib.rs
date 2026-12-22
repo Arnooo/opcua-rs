@@ -110,6 +110,7 @@ pub fn rustfmt(code: &str, config_dir: &Path) -> Result<String, Error> {
 fn struct_ids(rows: &[gen_ids::NodeIdRow]) -> BTreeMap<String, StructIds> {
     let mut data_types = BTreeMap::new();
     let mut encodings = BTreeMap::new();
+    let mut json_encodings = BTreeMap::new();
     for r in rows {
         match r.class.as_str() {
             "DataType" => {
@@ -118,6 +119,8 @@ fn struct_ids(rows: &[gen_ids::NodeIdRow]) -> BTreeMap<String, StructIds> {
             "Object" => {
                 if let Some(n) = r.name.strip_suffix("_Encoding_DefaultBinary") {
                     encodings.insert(n, r.id);
+                } else if let Some(n) = r.name.strip_suffix("_Encoding_DefaultJson") {
+                    json_encodings.insert(n, r.id);
                 }
             }
             _ => {}
@@ -132,6 +135,7 @@ fn struct_ids(rows: &[gen_ids::NodeIdRow]) -> BTreeMap<String, StructIds> {
                     StructIds {
                         data_type: dt,
                         binary_encoding: enc,
+                        json_encoding: json_encodings.get(n).copied(),
                     },
                 )
             })

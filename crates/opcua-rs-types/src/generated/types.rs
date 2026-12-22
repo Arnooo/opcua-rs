@@ -8,6 +8,7 @@
 use bytes::BufMut;
 
 use crate::encoding::{BinaryDecode, BinaryEncode, Decoder, EncodingError, EncodingResult};
+use crate::json::{self, JsonDecode, JsonDecoder, JsonEncode, JsonEncoder, JsonFields, JsonValue};
 use crate::{
     ByteString, DataValue, DateTime, DiagnosticInfo, ExpandedNodeId, ExtensionObject, Guid, LocalizedText,
     NodeId, QualifiedName, StatusCode, UaString, UaStructure, Variant, XmlElement,
@@ -74,6 +75,21 @@ impl BinaryEncode for NamingRuleType {
 impl BinaryDecode for NamingRuleType {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for NamingRuleType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for NamingRuleType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -145,6 +161,21 @@ impl BinaryDecode for RedundantServerMode {
     }
 }
 
+impl JsonEncode for RedundantServerMode {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for RedundantServerMode {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `OpenFileMode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -210,6 +241,21 @@ impl BinaryEncode for OpenFileMode {
 impl BinaryDecode for OpenFileMode {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for OpenFileMode {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for OpenFileMode {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -301,6 +347,21 @@ impl BinaryDecode for IdentityCriteriaType {
     }
 }
 
+impl JsonEncode for IdentityCriteriaType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for IdentityCriteriaType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `ConversionLimitEnum`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -362,6 +423,21 @@ impl BinaryEncode for ConversionLimitEnum {
 impl BinaryDecode for ConversionLimitEnum {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for ConversionLimitEnum {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for ConversionLimitEnum {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -436,6 +512,21 @@ impl BinaryEncode for AlarmMask {
 impl BinaryDecode for AlarmMask {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Ok(Self(u16::decode(dec)?))
+    }
+}
+
+impl JsonEncode for AlarmMask {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for AlarmMask {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u16::json_decode(value, dec)?))
     }
 }
 
@@ -521,6 +612,21 @@ impl BinaryDecode for TrustListValidationOptions {
     }
 }
 
+impl JsonEncode for TrustListValidationOptions {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for TrustListValidationOptions {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u32::json_decode(value, dec)?))
+    }
+}
+
 /// Enumeration `TrustListMasks`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -597,6 +703,21 @@ impl BinaryDecode for TrustListMasks {
     }
 }
 
+impl JsonEncode for TrustListMasks {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for TrustListMasks {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `ConfigurationUpdateType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -662,6 +783,21 @@ impl BinaryEncode for ConfigurationUpdateType {
 impl BinaryDecode for ConfigurationUpdateType {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for ConfigurationUpdateType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for ConfigurationUpdateType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -737,6 +873,21 @@ impl BinaryDecode for PubSubState {
     }
 }
 
+impl JsonEncode for PubSubState {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for PubSubState {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Option set `DataSetFieldFlags` (bit mask).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct DataSetFieldFlags(pub u16);
@@ -807,6 +958,21 @@ impl BinaryDecode for DataSetFieldFlags {
     }
 }
 
+impl JsonEncode for DataSetFieldFlags {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for DataSetFieldFlags {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u16::json_decode(value, dec)?))
+    }
+}
+
 /// Enumeration `ActionState`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -868,6 +1034,21 @@ impl BinaryEncode for ActionState {
 impl BinaryDecode for ActionState {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for ActionState {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for ActionState {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -951,6 +1132,21 @@ impl BinaryDecode for DataSetFieldContentMask {
     }
 }
 
+impl JsonEncode for DataSetFieldContentMask {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for DataSetFieldContentMask {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u32::json_decode(value, dec)?))
+    }
+}
+
 /// Enumeration `OverrideValueHandling`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -1015,6 +1211,21 @@ impl BinaryDecode for OverrideValueHandling {
     }
 }
 
+impl JsonEncode for OverrideValueHandling {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for OverrideValueHandling {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `DataSetOrderingType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -1076,6 +1287,21 @@ impl BinaryEncode for DataSetOrderingType {
 impl BinaryDecode for DataSetOrderingType {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for DataSetOrderingType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for DataSetOrderingType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -1169,6 +1395,21 @@ impl BinaryDecode for UadpNetworkMessageContentMask {
     }
 }
 
+impl JsonEncode for UadpNetworkMessageContentMask {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for UadpNetworkMessageContentMask {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u32::json_decode(value, dec)?))
+    }
+}
+
 /// Option set `UadpDataSetMessageContentMask` (bit mask).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct UadpDataSetMessageContentMask(pub u32);
@@ -1246,6 +1487,21 @@ impl BinaryEncode for UadpDataSetMessageContentMask {
 impl BinaryDecode for UadpDataSetMessageContentMask {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Ok(Self(u32::decode(dec)?))
+    }
+}
+
+impl JsonEncode for UadpDataSetMessageContentMask {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for UadpDataSetMessageContentMask {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u32::json_decode(value, dec)?))
     }
 }
 
@@ -1328,6 +1584,21 @@ impl BinaryEncode for JsonNetworkMessageContentMask {
 impl BinaryDecode for JsonNetworkMessageContentMask {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Ok(Self(u32::decode(dec)?))
+    }
+}
+
+impl JsonEncode for JsonNetworkMessageContentMask {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for JsonNetworkMessageContentMask {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u32::json_decode(value, dec)?))
     }
 }
 
@@ -1423,6 +1694,21 @@ impl BinaryDecode for JsonDataSetMessageContentMask {
     }
 }
 
+impl JsonEncode for JsonDataSetMessageContentMask {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for JsonDataSetMessageContentMask {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u32::json_decode(value, dec)?))
+    }
+}
+
 /// Enumeration `BrokerTransportQualityOfService`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -1492,6 +1778,21 @@ impl BinaryEncode for BrokerTransportQualityOfService {
 impl BinaryDecode for BrokerTransportQualityOfService {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for BrokerTransportQualityOfService {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for BrokerTransportQualityOfService {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -1589,6 +1890,21 @@ impl BinaryDecode for PubSubConfigurationRefMask {
     }
 }
 
+impl JsonEncode for PubSubConfigurationRefMask {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for PubSubConfigurationRefMask {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u32::json_decode(value, dec)?))
+    }
+}
+
 /// Enumeration `DiagnosticsLevel`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -1661,6 +1977,21 @@ impl BinaryDecode for DiagnosticsLevel {
     }
 }
 
+impl JsonEncode for DiagnosticsLevel {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for DiagnosticsLevel {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `PubSubDiagnosticsCounterClassification`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -1718,6 +2049,21 @@ impl BinaryEncode for PubSubDiagnosticsCounterClassification {
 impl BinaryDecode for PubSubDiagnosticsCounterClassification {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for PubSubDiagnosticsCounterClassification {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for PubSubDiagnosticsCounterClassification {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -1807,6 +2153,21 @@ impl BinaryDecode for PasswordOptionsMask {
     }
 }
 
+impl JsonEncode for PasswordOptionsMask {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for PasswordOptionsMask {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u32::json_decode(value, dec)?))
+    }
+}
+
 /// Option set `UserConfigurationMask` (bit mask).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct UserConfigurationMask(pub u32);
@@ -1883,6 +2244,21 @@ impl BinaryDecode for UserConfigurationMask {
     }
 }
 
+impl JsonEncode for UserConfigurationMask {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for UserConfigurationMask {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u32::json_decode(value, dec)?))
+    }
+}
+
 /// Enumeration `Duplex`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -1947,6 +2323,21 @@ impl BinaryDecode for Duplex {
     }
 }
 
+impl JsonEncode for Duplex {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for Duplex {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `InterfaceAdminStatus`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -2008,6 +2399,21 @@ impl BinaryEncode for InterfaceAdminStatus {
 impl BinaryDecode for InterfaceAdminStatus {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for InterfaceAdminStatus {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for InterfaceAdminStatus {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -2091,6 +2497,21 @@ impl BinaryDecode for InterfaceOperStatus {
     }
 }
 
+impl JsonEncode for InterfaceOperStatus {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for InterfaceOperStatus {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `NegotiationStatus`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -2160,6 +2581,21 @@ impl BinaryEncode for NegotiationStatus {
 impl BinaryDecode for NegotiationStatus {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for NegotiationStatus {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for NegotiationStatus {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -2319,6 +2755,21 @@ impl BinaryDecode for TsnFailureCode {
     }
 }
 
+impl JsonEncode for TsnFailureCode {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for TsnFailureCode {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `TsnStreamState`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -2391,6 +2842,21 @@ impl BinaryDecode for TsnStreamState {
     }
 }
 
+impl JsonEncode for TsnStreamState {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for TsnStreamState {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `TsnTalkerStatus`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -2452,6 +2918,21 @@ impl BinaryEncode for TsnTalkerStatus {
 impl BinaryDecode for TsnTalkerStatus {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for TsnTalkerStatus {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for TsnTalkerStatus {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -2520,6 +3001,21 @@ impl BinaryEncode for TsnListenerStatus {
 impl BinaryDecode for TsnListenerStatus {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for TsnListenerStatus {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for TsnListenerStatus {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -2603,6 +3099,21 @@ impl BinaryDecode for ChassisIdSubtype {
     }
 }
 
+impl JsonEncode for ChassisIdSubtype {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for ChassisIdSubtype {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `PortIdSubtype`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -2683,6 +3194,21 @@ impl BinaryDecode for PortIdSubtype {
     }
 }
 
+impl JsonEncode for PortIdSubtype {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for PortIdSubtype {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `ManAddrIfSubtype`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -2748,6 +3274,21 @@ impl BinaryEncode for ManAddrIfSubtype {
 impl BinaryDecode for ManAddrIfSubtype {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for ManAddrIfSubtype {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for ManAddrIfSubtype {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -2841,6 +3382,21 @@ impl BinaryDecode for LldpSystemCapabilitiesMap {
     }
 }
 
+impl JsonEncode for LldpSystemCapabilitiesMap {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for LldpSystemCapabilitiesMap {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u32::json_decode(value, dec)?))
+    }
+}
+
 /// Option set `LogRecordMask` (bit mask).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct LogRecordMask(pub u32);
@@ -2919,6 +3475,21 @@ impl BinaryDecode for LogRecordMask {
     }
 }
 
+impl JsonEncode for LogRecordMask {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for LogRecordMask {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u32::json_decode(value, dec)?))
+    }
+}
+
 /// Enumeration `IdType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -2984,6 +3555,21 @@ impl BinaryEncode for IdType {
 impl BinaryDecode for IdType {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for IdType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for IdType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -3072,6 +3658,21 @@ impl BinaryEncode for NodeClass {
 impl BinaryDecode for NodeClass {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for NodeClass {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for NodeClass {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -3177,6 +3778,21 @@ impl BinaryDecode for PermissionType {
     }
 }
 
+impl JsonEncode for PermissionType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for PermissionType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u32::json_decode(value, dec)?))
+    }
+}
+
 /// Option set `AccessLevelType` (bit mask).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct AccessLevelType(pub u8);
@@ -3256,6 +3872,21 @@ impl BinaryEncode for AccessLevelType {
 impl BinaryDecode for AccessLevelType {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Ok(Self(u8::decode(dec)?))
+    }
+}
+
+impl JsonEncode for AccessLevelType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for AccessLevelType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u8::json_decode(value, dec)?))
     }
 }
 
@@ -3353,6 +3984,21 @@ impl BinaryDecode for AccessLevelExType {
     }
 }
 
+impl JsonEncode for AccessLevelExType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for AccessLevelExType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u32::json_decode(value, dec)?))
+    }
+}
+
 /// Option set `EventNotifierType` (bit mask).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct EventNotifierType(pub u8);
@@ -3424,6 +4070,21 @@ impl BinaryEncode for EventNotifierType {
 impl BinaryDecode for EventNotifierType {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Ok(Self(u8::decode(dec)?))
+    }
+}
+
+impl JsonEncode for EventNotifierType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for EventNotifierType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u8::json_decode(value, dec)?))
     }
 }
 
@@ -3503,6 +4164,21 @@ impl BinaryDecode for AccessRestrictionType {
     }
 }
 
+impl JsonEncode for AccessRestrictionType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for AccessRestrictionType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u16::json_decode(value, dec)?))
+    }
+}
+
 /// Enumeration `StructureType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -3575,6 +4251,21 @@ impl BinaryDecode for StructureType {
     }
 }
 
+impl JsonEncode for StructureType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for StructureType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `ApplicationType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -3640,6 +4331,21 @@ impl BinaryEncode for ApplicationType {
 impl BinaryDecode for ApplicationType {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for ApplicationType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for ApplicationType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -3711,6 +4417,21 @@ impl BinaryDecode for MessageSecurityMode {
     }
 }
 
+impl JsonEncode for MessageSecurityMode {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for MessageSecurityMode {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `UserTokenType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -3779,6 +4500,21 @@ impl BinaryDecode for UserTokenType {
     }
 }
 
+impl JsonEncode for UserTokenType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for UserTokenType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `SecurityTokenRequestType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -3836,6 +4572,21 @@ impl BinaryEncode for SecurityTokenRequestType {
 impl BinaryDecode for SecurityTokenRequestType {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for SecurityTokenRequestType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for SecurityTokenRequestType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -4031,6 +4782,21 @@ impl BinaryDecode for NodeAttributesMask {
     }
 }
 
+impl JsonEncode for NodeAttributesMask {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for NodeAttributesMask {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Option set `AttributeWriteMask` (bit mask).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct AttributeWriteMask(pub u32);
@@ -4151,6 +4917,21 @@ impl BinaryDecode for AttributeWriteMask {
     }
 }
 
+impl JsonEncode for AttributeWriteMask {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        self.0.json_encode(enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl JsonDecode for AttributeWriteMask {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Ok(Self(u32::json_decode(value, dec)?))
+    }
+}
+
 /// Enumeration `BrowseDirection`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -4216,6 +4997,21 @@ impl BinaryEncode for BrowseDirection {
 impl BinaryDecode for BrowseDirection {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for BrowseDirection {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for BrowseDirection {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -4308,6 +5104,21 @@ impl BinaryEncode for BrowseResultMask {
 impl BinaryDecode for BrowseResultMask {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for BrowseResultMask {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for BrowseResultMask {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -4435,6 +5246,21 @@ impl BinaryDecode for FilterOperator {
     }
 }
 
+impl JsonEncode for FilterOperator {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for FilterOperator {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `TimestampsToReturn`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -4507,6 +5333,21 @@ impl BinaryDecode for TimestampsToReturn {
     }
 }
 
+impl JsonEncode for TimestampsToReturn {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for TimestampsToReturn {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `SortOrderType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -4564,6 +5405,21 @@ impl BinaryEncode for SortOrderType {
 impl BinaryDecode for SortOrderType {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for SortOrderType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for SortOrderType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -4635,6 +5491,21 @@ impl BinaryDecode for HistoryUpdateType {
     }
 }
 
+impl JsonEncode for HistoryUpdateType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for HistoryUpdateType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `PerformUpdateType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -4703,6 +5574,21 @@ impl BinaryDecode for PerformUpdateType {
     }
 }
 
+impl JsonEncode for PerformUpdateType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for PerformUpdateType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `MonitoringMode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -4764,6 +5650,21 @@ impl BinaryEncode for MonitoringMode {
 impl BinaryDecode for MonitoringMode {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for MonitoringMode {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for MonitoringMode {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -4831,6 +5732,21 @@ impl BinaryDecode for DataChangeTrigger {
     }
 }
 
+impl JsonEncode for DataChangeTrigger {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for DataChangeTrigger {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `DeadbandType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -4892,6 +5808,21 @@ impl BinaryEncode for DeadbandType {
 impl BinaryDecode for DeadbandType {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for DeadbandType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for DeadbandType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -4968,6 +5899,21 @@ impl BinaryEncode for RedundancySupport {
 impl BinaryDecode for RedundancySupport {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for RedundancySupport {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for RedundancySupport {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -5055,6 +6001,21 @@ impl BinaryDecode for ServerState {
     }
 }
 
+impl JsonEncode for ServerState {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for ServerState {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `ModelChangeStructureVerbMask`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -5127,6 +6088,21 @@ impl BinaryDecode for ModelChangeStructureVerbMask {
     }
 }
 
+impl JsonEncode for ModelChangeStructureVerbMask {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for ModelChangeStructureVerbMask {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Enumeration `AxisScaleEnumeration`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[repr(i32)]
@@ -5188,6 +6164,21 @@ impl BinaryEncode for AxisScaleEnumeration {
 impl BinaryDecode for AxisScaleEnumeration {
     fn decode(dec: &mut Decoder<'_>) -> EncodingResult<Self> {
         Self::try_from(i32::decode(dec)?)
+    }
+}
+
+impl JsonEncode for AxisScaleEnumeration {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for AxisScaleEnumeration {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
     }
 }
 
@@ -5263,6 +6254,21 @@ impl BinaryDecode for ExceptionDeviationFormat {
     }
 }
 
+impl JsonEncode for ExceptionDeviationFormat {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_enum(enc, self.as_i32(), self.name())
+    }
+    fn json_is_default(&self) -> bool {
+        self.as_i32() == 0 && *self == Self::default()
+    }
+}
+
+impl JsonDecode for ExceptionDeviationFormat {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        Self::try_from(json::decode_enum(value, dec)?)
+    }
+}
+
 /// Structure `Union`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Union {}
@@ -5282,6 +6288,28 @@ impl BinaryDecode for Union {
     }
 }
 
+impl JsonFields for Union {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for Union {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for Union {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for Union {
     const TYPE_NAME: &'static str = "Union";
     fn data_type_id() -> NodeId {
@@ -5289,6 +6317,15 @@ impl UaStructure for Union {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 12766)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15085))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5319,6 +6356,33 @@ impl BinaryDecode for KeyValuePair {
     }
 }
 
+impl JsonFields for KeyValuePair {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Key", &self.key)?;
+        enc.field("Value", &self.value)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for KeyValuePair {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.key.json_is_default() && self.value.json_is_default()
+    }
+}
+
+impl JsonDecode for KeyValuePair {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            key: dec.field(m, "Key")?,
+            value: dec.field(m, "Value")?,
+        })
+    }
+}
+
 impl UaStructure for KeyValuePair {
     const TYPE_NAME: &'static str = "KeyValuePair";
     fn data_type_id() -> NodeId {
@@ -5326,6 +6390,15 @@ impl UaStructure for KeyValuePair {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 14846)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15041))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5353,6 +6426,31 @@ impl BinaryDecode for AdditionalParametersType {
     }
 }
 
+impl JsonFields for AdditionalParametersType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Parameters", &self.parameters)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AdditionalParametersType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.parameters.json_is_default()
+    }
+}
+
+impl JsonDecode for AdditionalParametersType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            parameters: dec.field(m, "Parameters")?,
+        })
+    }
+}
+
 impl UaStructure for AdditionalParametersType {
     const TYPE_NAME: &'static str = "AdditionalParametersType";
     fn data_type_id() -> NodeId {
@@ -5360,6 +6458,15 @@ impl UaStructure for AdditionalParametersType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 17537)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 17547))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5390,6 +6497,33 @@ impl BinaryDecode for EphemeralKeyType {
     }
 }
 
+impl JsonFields for EphemeralKeyType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("PublicKey", &self.public_key)?;
+        enc.field("Signature", &self.signature)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for EphemeralKeyType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.public_key.json_is_default() && self.signature.json_is_default()
+    }
+}
+
+impl JsonDecode for EphemeralKeyType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            public_key: dec.field(m, "PublicKey")?,
+            signature: dec.field(m, "Signature")?,
+        })
+    }
+}
+
 impl UaStructure for EphemeralKeyType {
     const TYPE_NAME: &'static str = "EphemeralKeyType";
     fn data_type_id() -> NodeId {
@@ -5397,6 +6531,15 @@ impl UaStructure for EphemeralKeyType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 17549)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 17557))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5436,6 +6579,40 @@ impl BinaryDecode for EndpointType {
     }
 }
 
+impl JsonFields for EndpointType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("EndpointUrl", &self.endpoint_url)?;
+        enc.field("SecurityMode", &self.security_mode)?;
+        enc.field("SecurityPolicyUri", &self.security_policy_uri)?;
+        enc.field("TransportProfileUri", &self.transport_profile_uri)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for EndpointType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.endpoint_url.json_is_default()
+            && self.security_mode.json_is_default()
+            && self.security_policy_uri.json_is_default()
+            && self.transport_profile_uri.json_is_default()
+    }
+}
+
+impl JsonDecode for EndpointType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            endpoint_url: dec.field(m, "EndpointUrl")?,
+            security_mode: dec.field(m, "SecurityMode")?,
+            security_policy_uri: dec.field(m, "SecurityPolicyUri")?,
+            transport_profile_uri: dec.field(m, "TransportProfileUri")?,
+        })
+    }
+}
+
 impl UaStructure for EndpointType {
     const TYPE_NAME: &'static str = "EndpointType";
     fn data_type_id() -> NodeId {
@@ -5443,6 +6620,15 @@ impl UaStructure for EndpointType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15671)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16150))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5486,6 +6672,43 @@ impl BinaryDecode for BitFieldDefinition {
     }
 }
 
+impl JsonFields for BitFieldDefinition {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("Description", &self.description)?;
+        enc.field("Reserved", &self.reserved)?;
+        enc.field("StartingBitPosition", &self.starting_bit_position)?;
+        enc.field("EndingBitPosition", &self.ending_bit_position)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BitFieldDefinition {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.description.json_is_default()
+            && self.reserved.json_is_default()
+            && self.starting_bit_position.json_is_default()
+            && self.ending_bit_position.json_is_default()
+    }
+}
+
+impl JsonDecode for BitFieldDefinition {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            description: dec.field(m, "Description")?,
+            reserved: dec.field(m, "Reserved")?,
+            starting_bit_position: dec.field(m, "StartingBitPosition")?,
+            ending_bit_position: dec.field(m, "EndingBitPosition")?,
+        })
+    }
+}
+
 impl UaStructure for BitFieldDefinition {
     const TYPE_NAME: &'static str = "BitFieldDefinition";
     fn data_type_id() -> NodeId {
@@ -5493,6 +6716,15 @@ impl UaStructure for BitFieldDefinition {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 32422)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 32430))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5523,6 +6755,33 @@ impl BinaryDecode for RationalNumber {
     }
 }
 
+impl JsonFields for RationalNumber {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Numerator", &self.numerator)?;
+        enc.field("Denominator", &self.denominator)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for RationalNumber {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.numerator.json_is_default() && self.denominator.json_is_default()
+    }
+}
+
+impl JsonDecode for RationalNumber {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            numerator: dec.field(m, "Numerator")?,
+            denominator: dec.field(m, "Denominator")?,
+        })
+    }
+}
+
 impl UaStructure for RationalNumber {
     const TYPE_NAME: &'static str = "RationalNumber";
     fn data_type_id() -> NodeId {
@@ -5530,6 +6789,15 @@ impl UaStructure for RationalNumber {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 18815)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19064))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5552,6 +6820,28 @@ impl BinaryDecode for Vector {
     }
 }
 
+impl JsonFields for Vector {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for Vector {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for Vector {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for Vector {
     const TYPE_NAME: &'static str = "Vector";
     fn data_type_id() -> NodeId {
@@ -5559,6 +6849,15 @@ impl UaStructure for Vector {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 18816)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19065))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5592,6 +6891,35 @@ impl BinaryDecode for ThreeDVector {
     }
 }
 
+impl JsonFields for ThreeDVector {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("X", &self.x)?;
+        enc.field("Y", &self.y)?;
+        enc.field("Z", &self.z)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ThreeDVector {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.x.json_is_default() && self.y.json_is_default() && self.z.json_is_default()
+    }
+}
+
+impl JsonDecode for ThreeDVector {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            x: dec.field(m, "X")?,
+            y: dec.field(m, "Y")?,
+            z: dec.field(m, "Z")?,
+        })
+    }
+}
+
 impl UaStructure for ThreeDVector {
     const TYPE_NAME: &'static str = "ThreeDVector";
     fn data_type_id() -> NodeId {
@@ -5599,6 +6927,15 @@ impl UaStructure for ThreeDVector {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 18817)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19066))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5621,6 +6958,28 @@ impl BinaryDecode for CartesianCoordinates {
     }
 }
 
+impl JsonFields for CartesianCoordinates {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for CartesianCoordinates {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for CartesianCoordinates {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for CartesianCoordinates {
     const TYPE_NAME: &'static str = "CartesianCoordinates";
     fn data_type_id() -> NodeId {
@@ -5628,6 +6987,15 @@ impl UaStructure for CartesianCoordinates {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 18818)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19067))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5661,6 +7029,35 @@ impl BinaryDecode for ThreeDCartesianCoordinates {
     }
 }
 
+impl JsonFields for ThreeDCartesianCoordinates {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("X", &self.x)?;
+        enc.field("Y", &self.y)?;
+        enc.field("Z", &self.z)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ThreeDCartesianCoordinates {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.x.json_is_default() && self.y.json_is_default() && self.z.json_is_default()
+    }
+}
+
+impl JsonDecode for ThreeDCartesianCoordinates {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            x: dec.field(m, "X")?,
+            y: dec.field(m, "Y")?,
+            z: dec.field(m, "Z")?,
+        })
+    }
+}
+
 impl UaStructure for ThreeDCartesianCoordinates {
     const TYPE_NAME: &'static str = "ThreeDCartesianCoordinates";
     fn data_type_id() -> NodeId {
@@ -5668,6 +7065,15 @@ impl UaStructure for ThreeDCartesianCoordinates {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 18819)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19068))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5690,6 +7096,28 @@ impl BinaryDecode for Orientation {
     }
 }
 
+impl JsonFields for Orientation {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for Orientation {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for Orientation {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for Orientation {
     const TYPE_NAME: &'static str = "Orientation";
     fn data_type_id() -> NodeId {
@@ -5697,6 +7125,15 @@ impl UaStructure for Orientation {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 18820)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19069))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5730,6 +7167,35 @@ impl BinaryDecode for ThreeDOrientation {
     }
 }
 
+impl JsonFields for ThreeDOrientation {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("A", &self.a)?;
+        enc.field("B", &self.b)?;
+        enc.field("C", &self.c)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ThreeDOrientation {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.a.json_is_default() && self.b.json_is_default() && self.c.json_is_default()
+    }
+}
+
+impl JsonDecode for ThreeDOrientation {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            a: dec.field(m, "A")?,
+            b: dec.field(m, "B")?,
+            c: dec.field(m, "C")?,
+        })
+    }
+}
+
 impl UaStructure for ThreeDOrientation {
     const TYPE_NAME: &'static str = "ThreeDOrientation";
     fn data_type_id() -> NodeId {
@@ -5737,6 +7203,15 @@ impl UaStructure for ThreeDOrientation {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 18821)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19070))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5759,6 +7234,28 @@ impl BinaryDecode for Frame {
     }
 }
 
+impl JsonFields for Frame {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for Frame {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for Frame {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for Frame {
     const TYPE_NAME: &'static str = "Frame";
     fn data_type_id() -> NodeId {
@@ -5766,6 +7263,15 @@ impl UaStructure for Frame {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 18822)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19071))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5796,6 +7302,33 @@ impl BinaryDecode for ThreeDFrame {
     }
 }
 
+impl JsonFields for ThreeDFrame {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("CartesianCoordinates", &self.cartesian_coordinates)?;
+        enc.field("Orientation", &self.orientation)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ThreeDFrame {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.cartesian_coordinates.json_is_default() && self.orientation.json_is_default()
+    }
+}
+
+impl JsonDecode for ThreeDFrame {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            cartesian_coordinates: dec.field(m, "CartesianCoordinates")?,
+            orientation: dec.field(m, "Orientation")?,
+        })
+    }
+}
+
 impl UaStructure for ThreeDFrame {
     const TYPE_NAME: &'static str = "ThreeDFrame";
     fn data_type_id() -> NodeId {
@@ -5803,6 +7336,15 @@ impl UaStructure for ThreeDFrame {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 18823)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19072))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5833,6 +7375,33 @@ impl BinaryDecode for IdentityMappingRuleType {
     }
 }
 
+impl JsonFields for IdentityMappingRuleType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("CriteriaType", &self.criteria_type)?;
+        enc.field("Criteria", &self.criteria)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for IdentityMappingRuleType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.criteria_type.json_is_default() && self.criteria.json_is_default()
+    }
+}
+
+impl JsonDecode for IdentityMappingRuleType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            criteria_type: dec.field(m, "CriteriaType")?,
+            criteria: dec.field(m, "Criteria")?,
+        })
+    }
+}
+
 impl UaStructure for IdentityMappingRuleType {
     const TYPE_NAME: &'static str = "IdentityMappingRuleType";
     fn data_type_id() -> NodeId {
@@ -5840,6 +7409,15 @@ impl UaStructure for IdentityMappingRuleType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15736)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15042))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5879,6 +7457,40 @@ impl BinaryDecode for CurrencyUnitType {
     }
 }
 
+impl JsonFields for CurrencyUnitType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NumericCode", &self.numeric_code)?;
+        enc.field("Exponent", &self.exponent)?;
+        enc.field("AlphabeticCode", &self.alphabetic_code)?;
+        enc.field("Currency", &self.currency)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CurrencyUnitType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.numeric_code.json_is_default()
+            && self.exponent.json_is_default()
+            && self.alphabetic_code.json_is_default()
+            && self.currency.json_is_default()
+    }
+}
+
+impl JsonDecode for CurrencyUnitType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            numeric_code: dec.field(m, "NumericCode")?,
+            exponent: dec.field(m, "Exponent")?,
+            alphabetic_code: dec.field(m, "AlphabeticCode")?,
+            currency: dec.field(m, "Currency")?,
+        })
+    }
+}
+
 impl UaStructure for CurrencyUnitType {
     const TYPE_NAME: &'static str = "CurrencyUnitType";
     fn data_type_id() -> NodeId {
@@ -5886,6 +7498,15 @@ impl UaStructure for CurrencyUnitType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23507)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 23528))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5916,6 +7537,33 @@ impl BinaryDecode for NumberRange {
     }
 }
 
+impl JsonFields for NumberRange {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Low", &self.low)?;
+        enc.field("High", &self.high)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for NumberRange {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.low.json_is_default() && self.high.json_is_default()
+    }
+}
+
+impl JsonDecode for NumberRange {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            low: dec.field(m, "Low")?,
+            high: dec.field(m, "High")?,
+        })
+    }
+}
+
 impl UaStructure for NumberRange {
     const TYPE_NAME: &'static str = "NumberRange";
     fn data_type_id() -> NodeId {
@@ -5923,6 +7571,15 @@ impl UaStructure for NumberRange {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 24250)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 24368))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -5956,6 +7613,35 @@ impl BinaryDecode for AnnotationDataType {
     }
 }
 
+impl JsonFields for AnnotationDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Annotation", &self.annotation)?;
+        enc.field("Discipline", &self.discipline)?;
+        enc.field("Uri", &self.uri)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AnnotationDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.annotation.json_is_default() && self.discipline.json_is_default() && self.uri.json_is_default()
+    }
+}
+
+impl JsonDecode for AnnotationDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            annotation: dec.field(m, "Annotation")?,
+            discipline: dec.field(m, "Discipline")?,
+            uri: dec.field(m, "Uri")?,
+        })
+    }
+}
+
 impl UaStructure for AnnotationDataType {
     const TYPE_NAME: &'static str = "AnnotationDataType";
     fn data_type_id() -> NodeId {
@@ -5963,6 +7649,15 @@ impl UaStructure for AnnotationDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 32560)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 32584))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6002,6 +7697,40 @@ impl BinaryDecode for LinearConversionDataType {
     }
 }
 
+impl JsonFields for LinearConversionDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("InitialAddend", &self.initial_addend)?;
+        enc.field("Multiplicand", &self.multiplicand)?;
+        enc.field("Divisor", &self.divisor)?;
+        enc.field("FinalAddend", &self.final_addend)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for LinearConversionDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.initial_addend.json_is_default()
+            && self.multiplicand.json_is_default()
+            && self.divisor.json_is_default()
+            && self.final_addend.json_is_default()
+    }
+}
+
+impl JsonDecode for LinearConversionDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            initial_addend: dec.field(m, "InitialAddend")?,
+            multiplicand: dec.field(m, "Multiplicand")?,
+            divisor: dec.field(m, "Divisor")?,
+            final_addend: dec.field(m, "FinalAddend")?,
+        })
+    }
+}
+
 impl UaStructure for LinearConversionDataType {
     const TYPE_NAME: &'static str = "LinearConversionDataType";
     fn data_type_id() -> NodeId {
@@ -6009,6 +7738,15 @@ impl UaStructure for LinearConversionDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 32561)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 32585))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6064,6 +7802,52 @@ impl BinaryDecode for QuantityDimension {
     }
 }
 
+impl JsonFields for QuantityDimension {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MassExponent", &self.mass_exponent)?;
+        enc.field("LengthExponent", &self.length_exponent)?;
+        enc.field("TimeExponent", &self.time_exponent)?;
+        enc.field("ElectricCurrentExponent", &self.electric_current_exponent)?;
+        enc.field("AmountOfSubstanceExponent", &self.amount_of_substance_exponent)?;
+        enc.field("LuminousIntensityExponent", &self.luminous_intensity_exponent)?;
+        enc.field("AbsoluteTemperatureExponent", &self.absolute_temperature_exponent)?;
+        enc.field("DimensionlessExponent", &self.dimensionless_exponent)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for QuantityDimension {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.mass_exponent.json_is_default()
+            && self.length_exponent.json_is_default()
+            && self.time_exponent.json_is_default()
+            && self.electric_current_exponent.json_is_default()
+            && self.amount_of_substance_exponent.json_is_default()
+            && self.luminous_intensity_exponent.json_is_default()
+            && self.absolute_temperature_exponent.json_is_default()
+            && self.dimensionless_exponent.json_is_default()
+    }
+}
+
+impl JsonDecode for QuantityDimension {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            mass_exponent: dec.field(m, "MassExponent")?,
+            length_exponent: dec.field(m, "LengthExponent")?,
+            time_exponent: dec.field(m, "TimeExponent")?,
+            electric_current_exponent: dec.field(m, "ElectricCurrentExponent")?,
+            amount_of_substance_exponent: dec.field(m, "AmountOfSubstanceExponent")?,
+            luminous_intensity_exponent: dec.field(m, "LuminousIntensityExponent")?,
+            absolute_temperature_exponent: dec.field(m, "AbsoluteTemperatureExponent")?,
+            dimensionless_exponent: dec.field(m, "DimensionlessExponent")?,
+        })
+    }
+}
+
 impl UaStructure for QuantityDimension {
     const TYPE_NAME: &'static str = "QuantityDimension";
     fn data_type_id() -> NodeId {
@@ -6071,6 +7855,15 @@ impl UaStructure for QuantityDimension {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 32562)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 32586))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6114,6 +7907,43 @@ impl BinaryDecode for TrustListDataType {
     }
 }
 
+impl JsonFields for TrustListDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SpecifiedLists", &self.specified_lists)?;
+        enc.field("TrustedCertificates", &self.trusted_certificates)?;
+        enc.field("TrustedCrls", &self.trusted_crls)?;
+        enc.field("IssuerCertificates", &self.issuer_certificates)?;
+        enc.field("IssuerCrls", &self.issuer_crls)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for TrustListDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.specified_lists.json_is_default()
+            && self.trusted_certificates.json_is_default()
+            && self.trusted_crls.json_is_default()
+            && self.issuer_certificates.json_is_default()
+            && self.issuer_crls.json_is_default()
+    }
+}
+
+impl JsonDecode for TrustListDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            specified_lists: dec.field(m, "SpecifiedLists")?,
+            trusted_certificates: dec.field(m, "TrustedCertificates")?,
+            trusted_crls: dec.field(m, "TrustedCrls")?,
+            issuer_certificates: dec.field(m, "IssuerCertificates")?,
+            issuer_crls: dec.field(m, "IssuerCrls")?,
+        })
+    }
+}
+
 impl UaStructure for TrustListDataType {
     const TYPE_NAME: &'static str = "TrustListDataType";
     fn data_type_id() -> NodeId {
@@ -6121,6 +7951,15 @@ impl UaStructure for TrustListDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 12680)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15044))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6151,6 +7990,33 @@ impl BinaryDecode for BaseConfigurationDataType {
     }
 }
 
+impl JsonFields for BaseConfigurationDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ConfigurationVersion", &self.configuration_version)?;
+        enc.field("ConfigurationProperties", &self.configuration_properties)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BaseConfigurationDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.configuration_version.json_is_default() && self.configuration_properties.json_is_default()
+    }
+}
+
+impl JsonDecode for BaseConfigurationDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            configuration_version: dec.field(m, "ConfigurationVersion")?,
+            configuration_properties: dec.field(m, "ConfigurationProperties")?,
+        })
+    }
+}
+
 impl UaStructure for BaseConfigurationDataType {
     const TYPE_NAME: &'static str = "BaseConfigurationDataType";
     fn data_type_id() -> NodeId {
@@ -6158,6 +8024,15 @@ impl UaStructure for BaseConfigurationDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 16538)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16632))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6188,6 +8063,33 @@ impl BinaryDecode for BaseConfigurationRecordDataType {
     }
 }
 
+impl JsonFields for BaseConfigurationRecordDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("RecordProperties", &self.record_properties)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BaseConfigurationRecordDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default() && self.record_properties.json_is_default()
+    }
+}
+
+impl JsonDecode for BaseConfigurationRecordDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            record_properties: dec.field(m, "RecordProperties")?,
+        })
+    }
+}
+
 impl UaStructure for BaseConfigurationRecordDataType {
     const TYPE_NAME: &'static str = "BaseConfigurationRecordDataType";
     fn data_type_id() -> NodeId {
@@ -6195,6 +8097,15 @@ impl UaStructure for BaseConfigurationRecordDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 16539)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16633))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6242,6 +8153,46 @@ impl BinaryDecode for CertificateGroupDataType {
     }
 }
 
+impl JsonFields for CertificateGroupDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("RecordProperties", &self.record_properties)?;
+        enc.field("Purpose", &self.purpose)?;
+        enc.field("CertificateTypes", &self.certificate_types)?;
+        enc.field("IsCertificateAssigned", &self.is_certificate_assigned)?;
+        enc.field("ValidationOptions", &self.validation_options)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CertificateGroupDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.record_properties.json_is_default()
+            && self.purpose.json_is_default()
+            && self.certificate_types.json_is_default()
+            && self.is_certificate_assigned.json_is_default()
+            && self.validation_options.json_is_default()
+    }
+}
+
+impl JsonDecode for CertificateGroupDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            record_properties: dec.field(m, "RecordProperties")?,
+            purpose: dec.field(m, "Purpose")?,
+            certificate_types: dec.field(m, "CertificateTypes")?,
+            is_certificate_assigned: dec.field(m, "IsCertificateAssigned")?,
+            validation_options: dec.field(m, "ValidationOptions")?,
+        })
+    }
+}
+
 impl UaStructure for CertificateGroupDataType {
     const TYPE_NAME: &'static str = "CertificateGroupDataType";
     fn data_type_id() -> NodeId {
@@ -6249,6 +8200,15 @@ impl UaStructure for CertificateGroupDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 16540)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16634))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6279,6 +8239,33 @@ impl BinaryDecode for ConfigurationUpdateTargetType {
     }
 }
 
+impl JsonFields for ConfigurationUpdateTargetType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Path", &self.path)?;
+        enc.field("UpdateType", &self.update_type)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ConfigurationUpdateTargetType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.path.json_is_default() && self.update_type.json_is_default()
+    }
+}
+
+impl JsonDecode for ConfigurationUpdateTargetType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            path: dec.field(m, "Path")?,
+            update_type: dec.field(m, "UpdateType")?,
+        })
+    }
+}
+
 impl UaStructure for ConfigurationUpdateTargetType {
     const TYPE_NAME: &'static str = "ConfigurationUpdateTargetType";
     fn data_type_id() -> NodeId {
@@ -6286,6 +8273,15 @@ impl UaStructure for ConfigurationUpdateTargetType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 16541)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16635))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6319,6 +8315,35 @@ impl BinaryDecode for TransactionErrorType {
     }
 }
 
+impl JsonFields for TransactionErrorType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("TargetId", &self.target_id)?;
+        enc.field("Error", &self.error)?;
+        enc.field("Message", &self.message)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for TransactionErrorType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.target_id.json_is_default() && self.error.json_is_default() && self.message.json_is_default()
+    }
+}
+
+impl JsonDecode for TransactionErrorType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            target_id: dec.field(m, "TargetId")?,
+            error: dec.field(m, "Error")?,
+            message: dec.field(m, "Message")?,
+        })
+    }
+}
+
 impl UaStructure for TransactionErrorType {
     const TYPE_NAME: &'static str = "TransactionErrorType";
     fn data_type_id() -> NodeId {
@@ -6326,6 +8351,15 @@ impl UaStructure for TransactionErrorType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 32382)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 32390))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6385,6 +8419,55 @@ impl BinaryDecode for ApplicationConfigurationDataType {
     }
 }
 
+impl JsonFields for ApplicationConfigurationDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ConfigurationVersion", &self.configuration_version)?;
+        enc.field("ConfigurationProperties", &self.configuration_properties)?;
+        enc.field("ApplicationIdentity", &self.application_identity)?;
+        enc.field("CertificateGroups", &self.certificate_groups)?;
+        enc.field("ServerEndpoints", &self.server_endpoints)?;
+        enc.field("ClientEndpoints", &self.client_endpoints)?;
+        enc.field("SecuritySettings", &self.security_settings)?;
+        enc.field("UserTokenSettings", &self.user_token_settings)?;
+        enc.field("AuthorizationServices", &self.authorization_services)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ApplicationConfigurationDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.configuration_version.json_is_default()
+            && self.configuration_properties.json_is_default()
+            && self.application_identity.json_is_default()
+            && self.certificate_groups.json_is_default()
+            && self.server_endpoints.json_is_default()
+            && self.client_endpoints.json_is_default()
+            && self.security_settings.json_is_default()
+            && self.user_token_settings.json_is_default()
+            && self.authorization_services.json_is_default()
+    }
+}
+
+impl JsonDecode for ApplicationConfigurationDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            configuration_version: dec.field(m, "ConfigurationVersion")?,
+            configuration_properties: dec.field(m, "ConfigurationProperties")?,
+            application_identity: dec.field(m, "ApplicationIdentity")?,
+            certificate_groups: dec.field(m, "CertificateGroups")?,
+            server_endpoints: dec.field(m, "ServerEndpoints")?,
+            client_endpoints: dec.field(m, "ClientEndpoints")?,
+            security_settings: dec.field(m, "SecuritySettings")?,
+            user_token_settings: dec.field(m, "UserTokenSettings")?,
+            authorization_services: dec.field(m, "AuthorizationServices")?,
+        })
+    }
+}
+
 impl UaStructure for ApplicationConfigurationDataType {
     const TYPE_NAME: &'static str = "ApplicationConfigurationDataType";
     fn data_type_id() -> NodeId {
@@ -6392,6 +8475,15 @@ impl UaStructure for ApplicationConfigurationDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23754)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 23776))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6435,6 +8527,43 @@ impl BinaryDecode for ApplicationIdentityDataType {
     }
 }
 
+impl JsonFields for ApplicationIdentityDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("RecordProperties", &self.record_properties)?;
+        enc.field("ApplicationUri", &self.application_uri)?;
+        enc.field("ApplicationNames", &self.application_names)?;
+        enc.field("AdditionalServers", &self.additional_servers)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ApplicationIdentityDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.record_properties.json_is_default()
+            && self.application_uri.json_is_default()
+            && self.application_names.json_is_default()
+            && self.additional_servers.json_is_default()
+    }
+}
+
+impl JsonDecode for ApplicationIdentityDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            record_properties: dec.field(m, "RecordProperties")?,
+            application_uri: dec.field(m, "ApplicationUri")?,
+            application_names: dec.field(m, "ApplicationNames")?,
+            additional_servers: dec.field(m, "AdditionalServers")?,
+        })
+    }
+}
+
 impl UaStructure for ApplicationIdentityDataType {
     const TYPE_NAME: &'static str = "ApplicationIdentityDataType";
     fn data_type_id() -> NodeId {
@@ -6442,6 +8571,15 @@ impl UaStructure for ApplicationIdentityDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 16543)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16637))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6485,6 +8623,43 @@ impl BinaryDecode for EndpointDataType {
     }
 }
 
+impl JsonFields for EndpointDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("RecordProperties", &self.record_properties)?;
+        enc.field("DiscoveryUrls", &self.discovery_urls)?;
+        enc.field("NetworkName", &self.network_name)?;
+        enc.field("Port", &self.port)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for EndpointDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.record_properties.json_is_default()
+            && self.discovery_urls.json_is_default()
+            && self.network_name.json_is_default()
+            && self.port.json_is_default()
+    }
+}
+
+impl JsonDecode for EndpointDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            record_properties: dec.field(m, "RecordProperties")?,
+            discovery_urls: dec.field(m, "DiscoveryUrls")?,
+            network_name: dec.field(m, "NetworkName")?,
+            port: dec.field(m, "Port")?,
+        })
+    }
+}
+
 impl UaStructure for EndpointDataType {
     const TYPE_NAME: &'static str = "EndpointDataType";
     fn data_type_id() -> NodeId {
@@ -6492,6 +8667,15 @@ impl UaStructure for EndpointDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 16544)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16642))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6555,6 +8739,58 @@ impl BinaryDecode for ServerEndpointDataType {
     }
 }
 
+impl JsonFields for ServerEndpointDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("RecordProperties", &self.record_properties)?;
+        enc.field("DiscoveryUrls", &self.discovery_urls)?;
+        enc.field("NetworkName", &self.network_name)?;
+        enc.field("Port", &self.port)?;
+        enc.field("EndpointUrls", &self.endpoint_urls)?;
+        enc.field("SecuritySettingNames", &self.security_setting_names)?;
+        enc.field("TransportProfileUri", &self.transport_profile_uri)?;
+        enc.field("UserTokenSettingNames", &self.user_token_setting_names)?;
+        enc.field("ReverseConnectUrls", &self.reverse_connect_urls)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ServerEndpointDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.record_properties.json_is_default()
+            && self.discovery_urls.json_is_default()
+            && self.network_name.json_is_default()
+            && self.port.json_is_default()
+            && self.endpoint_urls.json_is_default()
+            && self.security_setting_names.json_is_default()
+            && self.transport_profile_uri.json_is_default()
+            && self.user_token_setting_names.json_is_default()
+            && self.reverse_connect_urls.json_is_default()
+    }
+}
+
+impl JsonDecode for ServerEndpointDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            record_properties: dec.field(m, "RecordProperties")?,
+            discovery_urls: dec.field(m, "DiscoveryUrls")?,
+            network_name: dec.field(m, "NetworkName")?,
+            port: dec.field(m, "Port")?,
+            endpoint_urls: dec.field(m, "EndpointUrls")?,
+            security_setting_names: dec.field(m, "SecuritySettingNames")?,
+            transport_profile_uri: dec.field(m, "TransportProfileUri")?,
+            user_token_setting_names: dec.field(m, "UserTokenSettingNames")?,
+            reverse_connect_urls: dec.field(m, "ReverseConnectUrls")?,
+        })
+    }
+}
+
 impl UaStructure for ServerEndpointDataType {
     const TYPE_NAME: &'static str = "ServerEndpointDataType";
     fn data_type_id() -> NodeId {
@@ -6562,6 +8798,15 @@ impl UaStructure for ServerEndpointDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 16545)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16643))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6605,6 +8850,43 @@ impl BinaryDecode for SecuritySettingsDataType {
     }
 }
 
+impl JsonFields for SecuritySettingsDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("RecordProperties", &self.record_properties)?;
+        enc.field("SecurityModes", &self.security_modes)?;
+        enc.field("SecurityPolicyUris", &self.security_policy_uris)?;
+        enc.field("CertificateGroupName", &self.certificate_group_name)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SecuritySettingsDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.record_properties.json_is_default()
+            && self.security_modes.json_is_default()
+            && self.security_policy_uris.json_is_default()
+            && self.certificate_group_name.json_is_default()
+    }
+}
+
+impl JsonDecode for SecuritySettingsDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            record_properties: dec.field(m, "RecordProperties")?,
+            security_modes: dec.field(m, "SecurityModes")?,
+            security_policy_uris: dec.field(m, "SecurityPolicyUris")?,
+            certificate_group_name: dec.field(m, "CertificateGroupName")?,
+        })
+    }
+}
+
 impl UaStructure for SecuritySettingsDataType {
     const TYPE_NAME: &'static str = "SecuritySettingsDataType";
     fn data_type_id() -> NodeId {
@@ -6612,6 +8894,15 @@ impl UaStructure for SecuritySettingsDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 16546)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16644))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6667,6 +8958,52 @@ impl BinaryDecode for UserTokenSettingsDataType {
     }
 }
 
+impl JsonFields for UserTokenSettingsDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("RecordProperties", &self.record_properties)?;
+        enc.field("TokenType", &self.token_type)?;
+        enc.field("IssuedTokenType", &self.issued_token_type)?;
+        enc.field("IssuerEndpointUrl", &self.issuer_endpoint_url)?;
+        enc.field("SecurityPolicyUri", &self.security_policy_uri)?;
+        enc.field("CertificateGroupName", &self.certificate_group_name)?;
+        enc.field("AuthorizationServiceName", &self.authorization_service_name)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for UserTokenSettingsDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.record_properties.json_is_default()
+            && self.token_type.json_is_default()
+            && self.issued_token_type.json_is_default()
+            && self.issuer_endpoint_url.json_is_default()
+            && self.security_policy_uri.json_is_default()
+            && self.certificate_group_name.json_is_default()
+            && self.authorization_service_name.json_is_default()
+    }
+}
+
+impl JsonDecode for UserTokenSettingsDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            record_properties: dec.field(m, "RecordProperties")?,
+            token_type: dec.field(m, "TokenType")?,
+            issued_token_type: dec.field(m, "IssuedTokenType")?,
+            issuer_endpoint_url: dec.field(m, "IssuerEndpointUrl")?,
+            security_policy_uri: dec.field(m, "SecurityPolicyUri")?,
+            certificate_group_name: dec.field(m, "CertificateGroupName")?,
+            authorization_service_name: dec.field(m, "AuthorizationServiceName")?,
+        })
+    }
+}
+
 impl UaStructure for UserTokenSettingsDataType {
     const TYPE_NAME: &'static str = "UserTokenSettingsDataType";
     fn data_type_id() -> NodeId {
@@ -6674,6 +9011,15 @@ impl UaStructure for UserTokenSettingsDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 16547)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16645))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6713,6 +9059,40 @@ impl BinaryDecode for ServiceCertificateDataType {
     }
 }
 
+impl JsonFields for ServiceCertificateDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Certificate", &self.certificate)?;
+        enc.field("Issuers", &self.issuers)?;
+        enc.field("ValidFrom", &self.valid_from)?;
+        enc.field("ValidTo", &self.valid_to)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ServiceCertificateDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.certificate.json_is_default()
+            && self.issuers.json_is_default()
+            && self.valid_from.json_is_default()
+            && self.valid_to.json_is_default()
+    }
+}
+
+impl JsonDecode for ServiceCertificateDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            certificate: dec.field(m, "Certificate")?,
+            issuers: dec.field(m, "Issuers")?,
+            valid_from: dec.field(m, "ValidFrom")?,
+            valid_to: dec.field(m, "ValidTo")?,
+        })
+    }
+}
+
 impl UaStructure for ServiceCertificateDataType {
     const TYPE_NAME: &'static str = "ServiceCertificateDataType";
     fn data_type_id() -> NodeId {
@@ -6720,6 +9100,15 @@ impl UaStructure for ServiceCertificateDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23725)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 23739))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6763,6 +9152,43 @@ impl BinaryDecode for AuthorizationServiceConfigurationDataType {
     }
 }
 
+impl JsonFields for AuthorizationServiceConfigurationDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("RecordProperties", &self.record_properties)?;
+        enc.field("ServiceUri", &self.service_uri)?;
+        enc.field("ServiceCertificates", &self.service_certificates)?;
+        enc.field("IssuerEndpointSettings", &self.issuer_endpoint_settings)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AuthorizationServiceConfigurationDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.record_properties.json_is_default()
+            && self.service_uri.json_is_default()
+            && self.service_certificates.json_is_default()
+            && self.issuer_endpoint_settings.json_is_default()
+    }
+}
+
+impl JsonDecode for AuthorizationServiceConfigurationDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            record_properties: dec.field(m, "RecordProperties")?,
+            service_uri: dec.field(m, "ServiceUri")?,
+            service_certificates: dec.field(m, "ServiceCertificates")?,
+            issuer_endpoint_settings: dec.field(m, "IssuerEndpointSettings")?,
+        })
+    }
+}
+
 impl UaStructure for AuthorizationServiceConfigurationDataType {
     const TYPE_NAME: &'static str = "AuthorizationServiceConfigurationDataType";
     fn data_type_id() -> NodeId {
@@ -6770,6 +9196,15 @@ impl UaStructure for AuthorizationServiceConfigurationDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23755)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 23777))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6809,6 +9244,40 @@ impl BinaryDecode for DataTypeSchemaHeader {
     }
 }
 
+impl JsonFields for DataTypeSchemaHeader {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Namespaces", &self.namespaces)?;
+        enc.field("StructureDataTypes", &self.structure_data_types)?;
+        enc.field("EnumDataTypes", &self.enum_data_types)?;
+        enc.field("SimpleDataTypes", &self.simple_data_types)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DataTypeSchemaHeader {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.namespaces.json_is_default()
+            && self.structure_data_types.json_is_default()
+            && self.enum_data_types.json_is_default()
+            && self.simple_data_types.json_is_default()
+    }
+}
+
+impl JsonDecode for DataTypeSchemaHeader {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            namespaces: dec.field(m, "Namespaces")?,
+            structure_data_types: dec.field(m, "StructureDataTypes")?,
+            enum_data_types: dec.field(m, "EnumDataTypes")?,
+            simple_data_types: dec.field(m, "SimpleDataTypes")?,
+        })
+    }
+}
+
 impl UaStructure for DataTypeSchemaHeader {
     const TYPE_NAME: &'static str = "DataTypeSchemaHeader";
     fn data_type_id() -> NodeId {
@@ -6816,6 +9285,15 @@ impl UaStructure for DataTypeSchemaHeader {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15676)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16151))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6846,6 +9324,33 @@ impl BinaryDecode for DataTypeDescription {
     }
 }
 
+impl JsonFields for DataTypeDescription {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("DataTypeId", &self.data_type_id)?;
+        enc.field("Name", &self.name)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DataTypeDescription {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.data_type_id.json_is_default() && self.name.json_is_default()
+    }
+}
+
+impl JsonDecode for DataTypeDescription {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            data_type_id: dec.field(m, "DataTypeId")?,
+            name: dec.field(m, "Name")?,
+        })
+    }
+}
+
 impl UaStructure for DataTypeDescription {
     const TYPE_NAME: &'static str = "DataTypeDescription";
     fn data_type_id() -> NodeId {
@@ -6853,6 +9358,15 @@ impl UaStructure for DataTypeDescription {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 125)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15057))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6886,6 +9400,37 @@ impl BinaryDecode for StructureDescription {
     }
 }
 
+impl JsonFields for StructureDescription {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("DataTypeId", &self.data_type_id)?;
+        enc.field("Name", &self.name)?;
+        enc.field("StructureDefinition", &self.structure_definition)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for StructureDescription {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.data_type_id.json_is_default()
+            && self.name.json_is_default()
+            && self.structure_definition.json_is_default()
+    }
+}
+
+impl JsonDecode for StructureDescription {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            data_type_id: dec.field(m, "DataTypeId")?,
+            name: dec.field(m, "Name")?,
+            structure_definition: dec.field(m, "StructureDefinition")?,
+        })
+    }
+}
+
 impl UaStructure for StructureDescription {
     const TYPE_NAME: &'static str = "StructureDescription";
     fn data_type_id() -> NodeId {
@@ -6893,6 +9438,15 @@ impl UaStructure for StructureDescription {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 126)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15058))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6932,6 +9486,40 @@ impl BinaryDecode for EnumDescription {
     }
 }
 
+impl JsonFields for EnumDescription {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("DataTypeId", &self.data_type_id)?;
+        enc.field("Name", &self.name)?;
+        enc.field("EnumDefinition", &self.enum_definition)?;
+        enc.field("BuiltInType", &self.built_in_type)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for EnumDescription {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.data_type_id.json_is_default()
+            && self.name.json_is_default()
+            && self.enum_definition.json_is_default()
+            && self.built_in_type.json_is_default()
+    }
+}
+
+impl JsonDecode for EnumDescription {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            data_type_id: dec.field(m, "DataTypeId")?,
+            name: dec.field(m, "Name")?,
+            enum_definition: dec.field(m, "EnumDefinition")?,
+            built_in_type: dec.field(m, "BuiltInType")?,
+        })
+    }
+}
+
 impl UaStructure for EnumDescription {
     const TYPE_NAME: &'static str = "EnumDescription";
     fn data_type_id() -> NodeId {
@@ -6939,6 +9527,15 @@ impl UaStructure for EnumDescription {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 127)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15059))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -6978,6 +9575,40 @@ impl BinaryDecode for SimpleTypeDescription {
     }
 }
 
+impl JsonFields for SimpleTypeDescription {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("DataTypeId", &self.data_type_id)?;
+        enc.field("Name", &self.name)?;
+        enc.field("BaseDataType", &self.base_data_type)?;
+        enc.field("BuiltInType", &self.built_in_type)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SimpleTypeDescription {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.data_type_id.json_is_default()
+            && self.name.json_is_default()
+            && self.base_data_type.json_is_default()
+            && self.built_in_type.json_is_default()
+    }
+}
+
+impl JsonDecode for SimpleTypeDescription {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            data_type_id: dec.field(m, "DataTypeId")?,
+            name: dec.field(m, "Name")?,
+            base_data_type: dec.field(m, "BaseDataType")?,
+            built_in_type: dec.field(m, "BuiltInType")?,
+        })
+    }
+}
+
 impl UaStructure for SimpleTypeDescription {
     const TYPE_NAME: &'static str = "SimpleTypeDescription";
     fn data_type_id() -> NodeId {
@@ -6985,6 +9616,15 @@ impl UaStructure for SimpleTypeDescription {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15421)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15700))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7036,6 +9676,49 @@ impl BinaryDecode for UABinaryFileDataType {
     }
 }
 
+impl JsonFields for UABinaryFileDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Namespaces", &self.namespaces)?;
+        enc.field("StructureDataTypes", &self.structure_data_types)?;
+        enc.field("EnumDataTypes", &self.enum_data_types)?;
+        enc.field("SimpleDataTypes", &self.simple_data_types)?;
+        enc.field("SchemaLocation", &self.schema_location)?;
+        enc.field("FileHeader", &self.file_header)?;
+        enc.field("Body", &self.body)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for UABinaryFileDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.namespaces.json_is_default()
+            && self.structure_data_types.json_is_default()
+            && self.enum_data_types.json_is_default()
+            && self.simple_data_types.json_is_default()
+            && self.schema_location.json_is_default()
+            && self.file_header.json_is_default()
+            && self.body.json_is_default()
+    }
+}
+
+impl JsonDecode for UABinaryFileDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            namespaces: dec.field(m, "Namespaces")?,
+            structure_data_types: dec.field(m, "StructureDataTypes")?,
+            enum_data_types: dec.field(m, "EnumDataTypes")?,
+            simple_data_types: dec.field(m, "SimpleDataTypes")?,
+            schema_location: dec.field(m, "SchemaLocation")?,
+            file_header: dec.field(m, "FileHeader")?,
+            body: dec.field(m, "Body")?,
+        })
+    }
+}
+
 impl UaStructure for UABinaryFileDataType {
     const TYPE_NAME: &'static str = "UABinaryFileDataType";
     fn data_type_id() -> NodeId {
@@ -7043,6 +9726,15 @@ impl UaStructure for UABinaryFileDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15422)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15714))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7073,6 +9765,33 @@ impl BinaryDecode for PortableQualifiedName {
     }
 }
 
+impl JsonFields for PortableQualifiedName {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NamespaceUri", &self.namespace_uri)?;
+        enc.field("Name", &self.name)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PortableQualifiedName {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.namespace_uri.json_is_default() && self.name.json_is_default()
+    }
+}
+
+impl JsonDecode for PortableQualifiedName {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            namespace_uri: dec.field(m, "NamespaceUri")?,
+            name: dec.field(m, "Name")?,
+        })
+    }
+}
+
 impl UaStructure for PortableQualifiedName {
     const TYPE_NAME: &'static str = "PortableQualifiedName";
     fn data_type_id() -> NodeId {
@@ -7080,6 +9799,15 @@ impl UaStructure for PortableQualifiedName {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 24108)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 24132))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7110,6 +9838,33 @@ impl BinaryDecode for PortableNodeId {
     }
 }
 
+impl JsonFields for PortableNodeId {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NamespaceUri", &self.namespace_uri)?;
+        enc.field("Identifier", &self.identifier)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PortableNodeId {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.namespace_uri.json_is_default() && self.identifier.json_is_default()
+    }
+}
+
+impl JsonDecode for PortableNodeId {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            namespace_uri: dec.field(m, "NamespaceUri")?,
+            identifier: dec.field(m, "Identifier")?,
+        })
+    }
+}
+
 impl UaStructure for PortableNodeId {
     const TYPE_NAME: &'static str = "PortableNodeId";
     fn data_type_id() -> NodeId {
@@ -7117,6 +9872,15 @@ impl UaStructure for PortableNodeId {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 24109)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 24133))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7147,6 +9911,33 @@ impl BinaryDecode for UnsignedRationalNumber {
     }
 }
 
+impl JsonFields for UnsignedRationalNumber {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Numerator", &self.numerator)?;
+        enc.field("Denominator", &self.denominator)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for UnsignedRationalNumber {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.numerator.json_is_default() && self.denominator.json_is_default()
+    }
+}
+
+impl JsonDecode for UnsignedRationalNumber {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            numerator: dec.field(m, "Numerator")?,
+            denominator: dec.field(m, "Denominator")?,
+        })
+    }
+}
+
 impl UaStructure for UnsignedRationalNumber {
     const TYPE_NAME: &'static str = "UnsignedRationalNumber";
     fn data_type_id() -> NodeId {
@@ -7154,6 +9945,15 @@ impl UaStructure for UnsignedRationalNumber {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 24110)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 24134))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7213,6 +10013,55 @@ impl BinaryDecode for DataSetMetaDataType {
     }
 }
 
+impl JsonFields for DataSetMetaDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Namespaces", &self.namespaces)?;
+        enc.field("StructureDataTypes", &self.structure_data_types)?;
+        enc.field("EnumDataTypes", &self.enum_data_types)?;
+        enc.field("SimpleDataTypes", &self.simple_data_types)?;
+        enc.field("Name", &self.name)?;
+        enc.field("Description", &self.description)?;
+        enc.field("Fields", &self.fields)?;
+        enc.field("DataSetClassId", &self.data_set_class_id)?;
+        enc.field("ConfigurationVersion", &self.configuration_version)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DataSetMetaDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.namespaces.json_is_default()
+            && self.structure_data_types.json_is_default()
+            && self.enum_data_types.json_is_default()
+            && self.simple_data_types.json_is_default()
+            && self.name.json_is_default()
+            && self.description.json_is_default()
+            && self.fields.json_is_default()
+            && self.data_set_class_id.json_is_default()
+            && self.configuration_version.json_is_default()
+    }
+}
+
+impl JsonDecode for DataSetMetaDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            namespaces: dec.field(m, "Namespaces")?,
+            structure_data_types: dec.field(m, "StructureDataTypes")?,
+            enum_data_types: dec.field(m, "EnumDataTypes")?,
+            simple_data_types: dec.field(m, "SimpleDataTypes")?,
+            name: dec.field(m, "Name")?,
+            description: dec.field(m, "Description")?,
+            fields: dec.field(m, "Fields")?,
+            data_set_class_id: dec.field(m, "DataSetClassId")?,
+            configuration_version: dec.field(m, "ConfigurationVersion")?,
+        })
+    }
+}
+
 impl UaStructure for DataSetMetaDataType {
     const TYPE_NAME: &'static str = "DataSetMetaDataType";
     fn data_type_id() -> NodeId {
@@ -7220,6 +10069,15 @@ impl UaStructure for DataSetMetaDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 124)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15050))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7283,6 +10141,58 @@ impl BinaryDecode for FieldMetaData {
     }
 }
 
+impl JsonFields for FieldMetaData {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("Description", &self.description)?;
+        enc.field("FieldFlags", &self.field_flags)?;
+        enc.field("BuiltInType", &self.built_in_type)?;
+        enc.field("DataType", &self.data_type)?;
+        enc.field("ValueRank", &self.value_rank)?;
+        enc.field("ArrayDimensions", &self.array_dimensions)?;
+        enc.field("MaxStringLength", &self.max_string_length)?;
+        enc.field("DataSetFieldId", &self.data_set_field_id)?;
+        enc.field("Properties", &self.properties)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for FieldMetaData {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.description.json_is_default()
+            && self.field_flags.json_is_default()
+            && self.built_in_type.json_is_default()
+            && self.data_type.json_is_default()
+            && self.value_rank.json_is_default()
+            && self.array_dimensions.json_is_default()
+            && self.max_string_length.json_is_default()
+            && self.data_set_field_id.json_is_default()
+            && self.properties.json_is_default()
+    }
+}
+
+impl JsonDecode for FieldMetaData {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            description: dec.field(m, "Description")?,
+            field_flags: dec.field(m, "FieldFlags")?,
+            built_in_type: dec.field(m, "BuiltInType")?,
+            data_type: dec.field(m, "DataType")?,
+            value_rank: dec.field(m, "ValueRank")?,
+            array_dimensions: dec.field(m, "ArrayDimensions")?,
+            max_string_length: dec.field(m, "MaxStringLength")?,
+            data_set_field_id: dec.field(m, "DataSetFieldId")?,
+            properties: dec.field(m, "Properties")?,
+        })
+    }
+}
+
 impl UaStructure for FieldMetaData {
     const TYPE_NAME: &'static str = "FieldMetaData";
     fn data_type_id() -> NodeId {
@@ -7290,6 +10200,15 @@ impl UaStructure for FieldMetaData {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 14839)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15051))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7320,6 +10239,33 @@ impl BinaryDecode for ConfigurationVersionDataType {
     }
 }
 
+impl JsonFields for ConfigurationVersionDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MajorVersion", &self.major_version)?;
+        enc.field("MinorVersion", &self.minor_version)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ConfigurationVersionDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.major_version.json_is_default() && self.minor_version.json_is_default()
+    }
+}
+
+impl JsonDecode for ConfigurationVersionDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            major_version: dec.field(m, "MajorVersion")?,
+            minor_version: dec.field(m, "MinorVersion")?,
+        })
+    }
+}
+
 impl UaStructure for ConfigurationVersionDataType {
     const TYPE_NAME: &'static str = "ConfigurationVersionDataType";
     fn data_type_id() -> NodeId {
@@ -7327,6 +10273,15 @@ impl UaStructure for ConfigurationVersionDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 14847)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15049))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7370,6 +10325,43 @@ impl BinaryDecode for PublishedDataSetDataType {
     }
 }
 
+impl JsonFields for PublishedDataSetDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("DataSetFolder", &self.data_set_folder)?;
+        enc.field("DataSetMetaData", &self.data_set_meta_data)?;
+        enc.field("ExtensionFields", &self.extension_fields)?;
+        enc.field("DataSetSource", &self.data_set_source)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PublishedDataSetDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.data_set_folder.json_is_default()
+            && self.data_set_meta_data.json_is_default()
+            && self.extension_fields.json_is_default()
+            && self.data_set_source.json_is_default()
+    }
+}
+
+impl JsonDecode for PublishedDataSetDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            data_set_folder: dec.field(m, "DataSetFolder")?,
+            data_set_meta_data: dec.field(m, "DataSetMetaData")?,
+            extension_fields: dec.field(m, "ExtensionFields")?,
+            data_set_source: dec.field(m, "DataSetSource")?,
+        })
+    }
+}
+
 impl UaStructure for PublishedDataSetDataType {
     const TYPE_NAME: &'static str = "PublishedDataSetDataType";
     fn data_type_id() -> NodeId {
@@ -7377,6 +10369,15 @@ impl UaStructure for PublishedDataSetDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15677)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16152))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7399,6 +10400,28 @@ impl BinaryDecode for PublishedDataSetSourceDataType {
     }
 }
 
+impl JsonFields for PublishedDataSetSourceDataType {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for PublishedDataSetSourceDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for PublishedDataSetSourceDataType {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for PublishedDataSetSourceDataType {
     const TYPE_NAME: &'static str = "PublishedDataSetSourceDataType";
     fn data_type_id() -> NodeId {
@@ -7406,6 +10429,15 @@ impl UaStructure for PublishedDataSetSourceDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15678)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16153))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7461,6 +10493,52 @@ impl BinaryDecode for PublishedVariableDataType {
     }
 }
 
+impl JsonFields for PublishedVariableDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("PublishedVariable", &self.published_variable)?;
+        enc.field("AttributeId", &self.attribute_id)?;
+        enc.field("SamplingIntervalHint", &self.sampling_interval_hint)?;
+        enc.field("DeadbandType", &self.deadband_type)?;
+        enc.field("DeadbandValue", &self.deadband_value)?;
+        enc.field("IndexRange", &self.index_range)?;
+        enc.field("SubstituteValue", &self.substitute_value)?;
+        enc.field("MetaDataProperties", &self.meta_data_properties)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PublishedVariableDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.published_variable.json_is_default()
+            && self.attribute_id.json_is_default()
+            && self.sampling_interval_hint.json_is_default()
+            && self.deadband_type.json_is_default()
+            && self.deadband_value.json_is_default()
+            && self.index_range.json_is_default()
+            && self.substitute_value.json_is_default()
+            && self.meta_data_properties.json_is_default()
+    }
+}
+
+impl JsonDecode for PublishedVariableDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            published_variable: dec.field(m, "PublishedVariable")?,
+            attribute_id: dec.field(m, "AttributeId")?,
+            sampling_interval_hint: dec.field(m, "SamplingIntervalHint")?,
+            deadband_type: dec.field(m, "DeadbandType")?,
+            deadband_value: dec.field(m, "DeadbandValue")?,
+            index_range: dec.field(m, "IndexRange")?,
+            substitute_value: dec.field(m, "SubstituteValue")?,
+            meta_data_properties: dec.field(m, "MetaDataProperties")?,
+        })
+    }
+}
+
 impl UaStructure for PublishedVariableDataType {
     const TYPE_NAME: &'static str = "PublishedVariableDataType";
     fn data_type_id() -> NodeId {
@@ -7468,6 +10546,15 @@ impl UaStructure for PublishedVariableDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 14323)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15060))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7495,6 +10582,31 @@ impl BinaryDecode for PublishedDataItemsDataType {
     }
 }
 
+impl JsonFields for PublishedDataItemsDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("PublishedData", &self.published_data)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PublishedDataItemsDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.published_data.json_is_default()
+    }
+}
+
+impl JsonDecode for PublishedDataItemsDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            published_data: dec.field(m, "PublishedData")?,
+        })
+    }
+}
+
 impl UaStructure for PublishedDataItemsDataType {
     const TYPE_NAME: &'static str = "PublishedDataItemsDataType";
     fn data_type_id() -> NodeId {
@@ -7502,6 +10614,15 @@ impl UaStructure for PublishedDataItemsDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15679)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16154))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7535,6 +10656,37 @@ impl BinaryDecode for PublishedEventsDataType {
     }
 }
 
+impl JsonFields for PublishedEventsDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("EventNotifier", &self.event_notifier)?;
+        enc.field("SelectedFields", &self.selected_fields)?;
+        enc.field("Filter", &self.filter)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PublishedEventsDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.event_notifier.json_is_default()
+            && self.selected_fields.json_is_default()
+            && self.filter.json_is_default()
+    }
+}
+
+impl JsonDecode for PublishedEventsDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            event_notifier: dec.field(m, "EventNotifier")?,
+            selected_fields: dec.field(m, "SelectedFields")?,
+            filter: dec.field(m, "Filter")?,
+        })
+    }
+}
+
 impl UaStructure for PublishedEventsDataType {
     const TYPE_NAME: &'static str = "PublishedEventsDataType";
     fn data_type_id() -> NodeId {
@@ -7542,6 +10694,15 @@ impl UaStructure for PublishedEventsDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15681)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16155))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7569,6 +10730,31 @@ impl BinaryDecode for PublishedDataSetCustomSourceDataType {
     }
 }
 
+impl JsonFields for PublishedDataSetCustomSourceDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("CyclicDataSet", &self.cyclic_data_set)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PublishedDataSetCustomSourceDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.cyclic_data_set.json_is_default()
+    }
+}
+
+impl JsonDecode for PublishedDataSetCustomSourceDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            cyclic_data_set: dec.field(m, "CyclicDataSet")?,
+        })
+    }
+}
+
 impl UaStructure for PublishedDataSetCustomSourceDataType {
     const TYPE_NAME: &'static str = "PublishedDataSetCustomSourceDataType";
     fn data_type_id() -> NodeId {
@@ -7576,6 +10762,15 @@ impl UaStructure for PublishedDataSetCustomSourceDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 25529)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 25561))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7609,6 +10804,37 @@ impl BinaryDecode for ActionTargetDataType {
     }
 }
 
+impl JsonFields for ActionTargetDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ActionTargetId", &self.action_target_id)?;
+        enc.field("Name", &self.name)?;
+        enc.field("Description", &self.description)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ActionTargetDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.action_target_id.json_is_default()
+            && self.name.json_is_default()
+            && self.description.json_is_default()
+    }
+}
+
+impl JsonDecode for ActionTargetDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            action_target_id: dec.field(m, "ActionTargetId")?,
+            name: dec.field(m, "Name")?,
+            description: dec.field(m, "Description")?,
+        })
+    }
+}
+
 impl UaStructure for ActionTargetDataType {
     const TYPE_NAME: &'static str = "ActionTargetDataType";
     fn data_type_id() -> NodeId {
@@ -7616,6 +10842,15 @@ impl UaStructure for ActionTargetDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 18598)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 18622))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7646,6 +10881,33 @@ impl BinaryDecode for PublishedActionDataType {
     }
 }
 
+impl JsonFields for PublishedActionDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestDataSetMetaData", &self.request_data_set_meta_data)?;
+        enc.field("ActionTargets", &self.action_targets)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PublishedActionDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_data_set_meta_data.json_is_default() && self.action_targets.json_is_default()
+    }
+}
+
+impl JsonDecode for PublishedActionDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_data_set_meta_data: dec.field(m, "RequestDataSetMetaData")?,
+            action_targets: dec.field(m, "ActionTargets")?,
+        })
+    }
+}
+
 impl UaStructure for PublishedActionDataType {
     const TYPE_NAME: &'static str = "PublishedActionDataType";
     fn data_type_id() -> NodeId {
@@ -7653,6 +10915,15 @@ impl UaStructure for PublishedActionDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 18599)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 18623))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7683,6 +10954,33 @@ impl BinaryDecode for ActionMethodDataType {
     }
 }
 
+impl JsonFields for ActionMethodDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ObjectId", &self.object_id)?;
+        enc.field("MethodId", &self.method_id)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ActionMethodDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.object_id.json_is_default() && self.method_id.json_is_default()
+    }
+}
+
+impl JsonDecode for ActionMethodDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            object_id: dec.field(m, "ObjectId")?,
+            method_id: dec.field(m, "MethodId")?,
+        })
+    }
+}
+
 impl UaStructure for ActionMethodDataType {
     const TYPE_NAME: &'static str = "ActionMethodDataType";
     fn data_type_id() -> NodeId {
@@ -7690,6 +10988,15 @@ impl UaStructure for ActionMethodDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 18600)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 18624))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7725,6 +11032,37 @@ impl BinaryDecode for PublishedActionMethodDataType {
     }
 }
 
+impl JsonFields for PublishedActionMethodDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestDataSetMetaData", &self.request_data_set_meta_data)?;
+        enc.field("ActionTargets", &self.action_targets)?;
+        enc.field("ActionMethods", &self.action_methods)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PublishedActionMethodDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_data_set_meta_data.json_is_default()
+            && self.action_targets.json_is_default()
+            && self.action_methods.json_is_default()
+    }
+}
+
+impl JsonDecode for PublishedActionMethodDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_data_set_meta_data: dec.field(m, "RequestDataSetMetaData")?,
+            action_targets: dec.field(m, "ActionTargets")?,
+            action_methods: dec.field(m, "ActionMethods")?,
+        })
+    }
+}
+
 impl UaStructure for PublishedActionMethodDataType {
     const TYPE_NAME: &'static str = "PublishedActionMethodDataType";
     fn data_type_id() -> NodeId {
@@ -7732,6 +11070,15 @@ impl UaStructure for PublishedActionMethodDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 18795)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 18945))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7791,6 +11138,55 @@ impl BinaryDecode for DataSetWriterDataType {
     }
 }
 
+impl JsonFields for DataSetWriterDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("Enabled", &self.enabled)?;
+        enc.field("DataSetWriterId", &self.data_set_writer_id)?;
+        enc.field("DataSetFieldContentMask", &self.data_set_field_content_mask)?;
+        enc.field("KeyFrameCount", &self.key_frame_count)?;
+        enc.field("DataSetName", &self.data_set_name)?;
+        enc.field("DataSetWriterProperties", &self.data_set_writer_properties)?;
+        enc.field("TransportSettings", &self.transport_settings)?;
+        enc.field("MessageSettings", &self.message_settings)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DataSetWriterDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.enabled.json_is_default()
+            && self.data_set_writer_id.json_is_default()
+            && self.data_set_field_content_mask.json_is_default()
+            && self.key_frame_count.json_is_default()
+            && self.data_set_name.json_is_default()
+            && self.data_set_writer_properties.json_is_default()
+            && self.transport_settings.json_is_default()
+            && self.message_settings.json_is_default()
+    }
+}
+
+impl JsonDecode for DataSetWriterDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            enabled: dec.field(m, "Enabled")?,
+            data_set_writer_id: dec.field(m, "DataSetWriterId")?,
+            data_set_field_content_mask: dec.field(m, "DataSetFieldContentMask")?,
+            key_frame_count: dec.field(m, "KeyFrameCount")?,
+            data_set_name: dec.field(m, "DataSetName")?,
+            data_set_writer_properties: dec.field(m, "DataSetWriterProperties")?,
+            transport_settings: dec.field(m, "TransportSettings")?,
+            message_settings: dec.field(m, "MessageSettings")?,
+        })
+    }
+}
+
 impl UaStructure for DataSetWriterDataType {
     const TYPE_NAME: &'static str = "DataSetWriterDataType";
     fn data_type_id() -> NodeId {
@@ -7798,6 +11194,15 @@ impl UaStructure for DataSetWriterDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15682)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16156))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7820,6 +11225,28 @@ impl BinaryDecode for DataSetWriterTransportDataType {
     }
 }
 
+impl JsonFields for DataSetWriterTransportDataType {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for DataSetWriterTransportDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for DataSetWriterTransportDataType {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for DataSetWriterTransportDataType {
     const TYPE_NAME: &'static str = "DataSetWriterTransportDataType";
     fn data_type_id() -> NodeId {
@@ -7827,6 +11254,15 @@ impl UaStructure for DataSetWriterTransportDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15683)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16157))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7849,6 +11285,28 @@ impl BinaryDecode for DataSetWriterMessageDataType {
     }
 }
 
+impl JsonFields for DataSetWriterMessageDataType {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for DataSetWriterMessageDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for DataSetWriterMessageDataType {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for DataSetWriterMessageDataType {
     const TYPE_NAME: &'static str = "DataSetWriterMessageDataType";
     fn data_type_id() -> NodeId {
@@ -7856,6 +11314,15 @@ impl UaStructure for DataSetWriterMessageDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15688)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16158))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -7907,6 +11374,49 @@ impl BinaryDecode for PubSubGroupDataType {
     }
 }
 
+impl JsonFields for PubSubGroupDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("Enabled", &self.enabled)?;
+        enc.field("SecurityMode", &self.security_mode)?;
+        enc.field("SecurityGroupId", &self.security_group_id)?;
+        enc.field("SecurityKeyServices", &self.security_key_services)?;
+        enc.field("MaxNetworkMessageSize", &self.max_network_message_size)?;
+        enc.field("GroupProperties", &self.group_properties)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PubSubGroupDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.enabled.json_is_default()
+            && self.security_mode.json_is_default()
+            && self.security_group_id.json_is_default()
+            && self.security_key_services.json_is_default()
+            && self.max_network_message_size.json_is_default()
+            && self.group_properties.json_is_default()
+    }
+}
+
+impl JsonDecode for PubSubGroupDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            enabled: dec.field(m, "Enabled")?,
+            security_mode: dec.field(m, "SecurityMode")?,
+            security_group_id: dec.field(m, "SecurityGroupId")?,
+            security_key_services: dec.field(m, "SecurityKeyServices")?,
+            max_network_message_size: dec.field(m, "MaxNetworkMessageSize")?,
+            group_properties: dec.field(m, "GroupProperties")?,
+        })
+    }
+}
+
 impl UaStructure for PubSubGroupDataType {
     const TYPE_NAME: &'static str = "PubSubGroupDataType";
     fn data_type_id() -> NodeId {
@@ -7914,6 +11424,15 @@ impl UaStructure for PubSubGroupDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15689)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16159))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8001,6 +11520,76 @@ impl BinaryDecode for WriterGroupDataType {
     }
 }
 
+impl JsonFields for WriterGroupDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("Enabled", &self.enabled)?;
+        enc.field("SecurityMode", &self.security_mode)?;
+        enc.field("SecurityGroupId", &self.security_group_id)?;
+        enc.field("SecurityKeyServices", &self.security_key_services)?;
+        enc.field("MaxNetworkMessageSize", &self.max_network_message_size)?;
+        enc.field("GroupProperties", &self.group_properties)?;
+        enc.field("WriterGroupId", &self.writer_group_id)?;
+        enc.field("PublishingInterval", &self.publishing_interval)?;
+        enc.field("KeepAliveTime", &self.keep_alive_time)?;
+        enc.field("Priority", &self.priority)?;
+        enc.field("LocaleIds", &self.locale_ids)?;
+        enc.field("HeaderLayoutUri", &self.header_layout_uri)?;
+        enc.field("TransportSettings", &self.transport_settings)?;
+        enc.field("MessageSettings", &self.message_settings)?;
+        enc.field("DataSetWriters", &self.data_set_writers)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for WriterGroupDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.enabled.json_is_default()
+            && self.security_mode.json_is_default()
+            && self.security_group_id.json_is_default()
+            && self.security_key_services.json_is_default()
+            && self.max_network_message_size.json_is_default()
+            && self.group_properties.json_is_default()
+            && self.writer_group_id.json_is_default()
+            && self.publishing_interval.json_is_default()
+            && self.keep_alive_time.json_is_default()
+            && self.priority.json_is_default()
+            && self.locale_ids.json_is_default()
+            && self.header_layout_uri.json_is_default()
+            && self.transport_settings.json_is_default()
+            && self.message_settings.json_is_default()
+            && self.data_set_writers.json_is_default()
+    }
+}
+
+impl JsonDecode for WriterGroupDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            enabled: dec.field(m, "Enabled")?,
+            security_mode: dec.field(m, "SecurityMode")?,
+            security_group_id: dec.field(m, "SecurityGroupId")?,
+            security_key_services: dec.field(m, "SecurityKeyServices")?,
+            max_network_message_size: dec.field(m, "MaxNetworkMessageSize")?,
+            group_properties: dec.field(m, "GroupProperties")?,
+            writer_group_id: dec.field(m, "WriterGroupId")?,
+            publishing_interval: dec.field(m, "PublishingInterval")?,
+            keep_alive_time: dec.field(m, "KeepAliveTime")?,
+            priority: dec.field(m, "Priority")?,
+            locale_ids: dec.field(m, "LocaleIds")?,
+            header_layout_uri: dec.field(m, "HeaderLayoutUri")?,
+            transport_settings: dec.field(m, "TransportSettings")?,
+            message_settings: dec.field(m, "MessageSettings")?,
+            data_set_writers: dec.field(m, "DataSetWriters")?,
+        })
+    }
+}
+
 impl UaStructure for WriterGroupDataType {
     const TYPE_NAME: &'static str = "WriterGroupDataType";
     fn data_type_id() -> NodeId {
@@ -8008,6 +11597,15 @@ impl UaStructure for WriterGroupDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 21150)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 21198))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8030,6 +11628,28 @@ impl BinaryDecode for WriterGroupTransportDataType {
     }
 }
 
+impl JsonFields for WriterGroupTransportDataType {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for WriterGroupTransportDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for WriterGroupTransportDataType {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for WriterGroupTransportDataType {
     const TYPE_NAME: &'static str = "WriterGroupTransportDataType";
     fn data_type_id() -> NodeId {
@@ -8037,6 +11657,15 @@ impl UaStructure for WriterGroupTransportDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15691)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16161))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8059,6 +11688,28 @@ impl BinaryDecode for WriterGroupMessageDataType {
     }
 }
 
+impl JsonFields for WriterGroupMessageDataType {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for WriterGroupMessageDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for WriterGroupMessageDataType {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for WriterGroupMessageDataType {
     const TYPE_NAME: &'static str = "WriterGroupMessageDataType";
     fn data_type_id() -> NodeId {
@@ -8066,6 +11717,15 @@ impl UaStructure for WriterGroupMessageDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15693)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16280))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8125,6 +11785,55 @@ impl BinaryDecode for PubSubConnectionDataType {
     }
 }
 
+impl JsonFields for PubSubConnectionDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("Enabled", &self.enabled)?;
+        enc.field("PublisherId", &self.publisher_id)?;
+        enc.field("TransportProfileUri", &self.transport_profile_uri)?;
+        enc.field("Address", &self.address)?;
+        enc.field("ConnectionProperties", &self.connection_properties)?;
+        enc.field("TransportSettings", &self.transport_settings)?;
+        enc.field("WriterGroups", &self.writer_groups)?;
+        enc.field("ReaderGroups", &self.reader_groups)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PubSubConnectionDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.enabled.json_is_default()
+            && self.publisher_id.json_is_default()
+            && self.transport_profile_uri.json_is_default()
+            && self.address.json_is_default()
+            && self.connection_properties.json_is_default()
+            && self.transport_settings.json_is_default()
+            && self.writer_groups.json_is_default()
+            && self.reader_groups.json_is_default()
+    }
+}
+
+impl JsonDecode for PubSubConnectionDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            enabled: dec.field(m, "Enabled")?,
+            publisher_id: dec.field(m, "PublisherId")?,
+            transport_profile_uri: dec.field(m, "TransportProfileUri")?,
+            address: dec.field(m, "Address")?,
+            connection_properties: dec.field(m, "ConnectionProperties")?,
+            transport_settings: dec.field(m, "TransportSettings")?,
+            writer_groups: dec.field(m, "WriterGroups")?,
+            reader_groups: dec.field(m, "ReaderGroups")?,
+        })
+    }
+}
+
 impl UaStructure for PubSubConnectionDataType {
     const TYPE_NAME: &'static str = "PubSubConnectionDataType";
     fn data_type_id() -> NodeId {
@@ -8132,6 +11841,15 @@ impl UaStructure for PubSubConnectionDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15694)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16281))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8154,6 +11872,28 @@ impl BinaryDecode for ConnectionTransportDataType {
     }
 }
 
+impl JsonFields for ConnectionTransportDataType {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for ConnectionTransportDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for ConnectionTransportDataType {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for ConnectionTransportDataType {
     const TYPE_NAME: &'static str = "ConnectionTransportDataType";
     fn data_type_id() -> NodeId {
@@ -8161,6 +11901,15 @@ impl UaStructure for ConnectionTransportDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15695)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16282))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8188,6 +11937,31 @@ impl BinaryDecode for NetworkAddressDataType {
     }
 }
 
+impl JsonFields for NetworkAddressDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NetworkInterface", &self.network_interface)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for NetworkAddressDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.network_interface.json_is_default()
+    }
+}
+
+impl JsonDecode for NetworkAddressDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            network_interface: dec.field(m, "NetworkInterface")?,
+        })
+    }
+}
+
 impl UaStructure for NetworkAddressDataType {
     const TYPE_NAME: &'static str = "NetworkAddressDataType";
     fn data_type_id() -> NodeId {
@@ -8195,6 +11969,15 @@ impl UaStructure for NetworkAddressDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 21151)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 21199))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8225,6 +12008,33 @@ impl BinaryDecode for NetworkAddressUrlDataType {
     }
 }
 
+impl JsonFields for NetworkAddressUrlDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NetworkInterface", &self.network_interface)?;
+        enc.field("Url", &self.url)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for NetworkAddressUrlDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.network_interface.json_is_default() && self.url.json_is_default()
+    }
+}
+
+impl JsonDecode for NetworkAddressUrlDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            network_interface: dec.field(m, "NetworkInterface")?,
+            url: dec.field(m, "Url")?,
+        })
+    }
+}
+
 impl UaStructure for NetworkAddressUrlDataType {
     const TYPE_NAME: &'static str = "NetworkAddressUrlDataType";
     fn data_type_id() -> NodeId {
@@ -8232,6 +12042,15 @@ impl UaStructure for NetworkAddressUrlDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 21152)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 21200))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8295,6 +12114,58 @@ impl BinaryDecode for ReaderGroupDataType {
     }
 }
 
+impl JsonFields for ReaderGroupDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("Enabled", &self.enabled)?;
+        enc.field("SecurityMode", &self.security_mode)?;
+        enc.field("SecurityGroupId", &self.security_group_id)?;
+        enc.field("SecurityKeyServices", &self.security_key_services)?;
+        enc.field("MaxNetworkMessageSize", &self.max_network_message_size)?;
+        enc.field("GroupProperties", &self.group_properties)?;
+        enc.field("TransportSettings", &self.transport_settings)?;
+        enc.field("MessageSettings", &self.message_settings)?;
+        enc.field("DataSetReaders", &self.data_set_readers)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReaderGroupDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.enabled.json_is_default()
+            && self.security_mode.json_is_default()
+            && self.security_group_id.json_is_default()
+            && self.security_key_services.json_is_default()
+            && self.max_network_message_size.json_is_default()
+            && self.group_properties.json_is_default()
+            && self.transport_settings.json_is_default()
+            && self.message_settings.json_is_default()
+            && self.data_set_readers.json_is_default()
+    }
+}
+
+impl JsonDecode for ReaderGroupDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            enabled: dec.field(m, "Enabled")?,
+            security_mode: dec.field(m, "SecurityMode")?,
+            security_group_id: dec.field(m, "SecurityGroupId")?,
+            security_key_services: dec.field(m, "SecurityKeyServices")?,
+            max_network_message_size: dec.field(m, "MaxNetworkMessageSize")?,
+            group_properties: dec.field(m, "GroupProperties")?,
+            transport_settings: dec.field(m, "TransportSettings")?,
+            message_settings: dec.field(m, "MessageSettings")?,
+            data_set_readers: dec.field(m, "DataSetReaders")?,
+        })
+    }
+}
+
 impl UaStructure for ReaderGroupDataType {
     const TYPE_NAME: &'static str = "ReaderGroupDataType";
     fn data_type_id() -> NodeId {
@@ -8302,6 +12173,15 @@ impl UaStructure for ReaderGroupDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 21153)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 21201))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8324,6 +12204,28 @@ impl BinaryDecode for ReaderGroupTransportDataType {
     }
 }
 
+impl JsonFields for ReaderGroupTransportDataType {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReaderGroupTransportDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for ReaderGroupTransportDataType {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for ReaderGroupTransportDataType {
     const TYPE_NAME: &'static str = "ReaderGroupTransportDataType";
     fn data_type_id() -> NodeId {
@@ -8331,6 +12233,15 @@ impl UaStructure for ReaderGroupTransportDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15701)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16284))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8353,6 +12264,28 @@ impl BinaryDecode for ReaderGroupMessageDataType {
     }
 }
 
+impl JsonFields for ReaderGroupMessageDataType {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReaderGroupMessageDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for ReaderGroupMessageDataType {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for ReaderGroupMessageDataType {
     const TYPE_NAME: &'static str = "ReaderGroupMessageDataType";
     fn data_type_id() -> NodeId {
@@ -8360,6 +12293,15 @@ impl UaStructure for ReaderGroupMessageDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15702)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16285))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8451,6 +12393,79 @@ impl BinaryDecode for DataSetReaderDataType {
     }
 }
 
+impl JsonFields for DataSetReaderDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("Enabled", &self.enabled)?;
+        enc.field("PublisherId", &self.publisher_id)?;
+        enc.field("WriterGroupId", &self.writer_group_id)?;
+        enc.field("DataSetWriterId", &self.data_set_writer_id)?;
+        enc.field("DataSetMetaData", &self.data_set_meta_data)?;
+        enc.field("DataSetFieldContentMask", &self.data_set_field_content_mask)?;
+        enc.field("MessageReceiveTimeout", &self.message_receive_timeout)?;
+        enc.field("KeyFrameCount", &self.key_frame_count)?;
+        enc.field("HeaderLayoutUri", &self.header_layout_uri)?;
+        enc.field("SecurityMode", &self.security_mode)?;
+        enc.field("SecurityGroupId", &self.security_group_id)?;
+        enc.field("SecurityKeyServices", &self.security_key_services)?;
+        enc.field("DataSetReaderProperties", &self.data_set_reader_properties)?;
+        enc.field("TransportSettings", &self.transport_settings)?;
+        enc.field("MessageSettings", &self.message_settings)?;
+        enc.field("SubscribedDataSet", &self.subscribed_data_set)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DataSetReaderDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.enabled.json_is_default()
+            && self.publisher_id.json_is_default()
+            && self.writer_group_id.json_is_default()
+            && self.data_set_writer_id.json_is_default()
+            && self.data_set_meta_data.json_is_default()
+            && self.data_set_field_content_mask.json_is_default()
+            && self.message_receive_timeout.json_is_default()
+            && self.key_frame_count.json_is_default()
+            && self.header_layout_uri.json_is_default()
+            && self.security_mode.json_is_default()
+            && self.security_group_id.json_is_default()
+            && self.security_key_services.json_is_default()
+            && self.data_set_reader_properties.json_is_default()
+            && self.transport_settings.json_is_default()
+            && self.message_settings.json_is_default()
+            && self.subscribed_data_set.json_is_default()
+    }
+}
+
+impl JsonDecode for DataSetReaderDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            enabled: dec.field(m, "Enabled")?,
+            publisher_id: dec.field(m, "PublisherId")?,
+            writer_group_id: dec.field(m, "WriterGroupId")?,
+            data_set_writer_id: dec.field(m, "DataSetWriterId")?,
+            data_set_meta_data: dec.field(m, "DataSetMetaData")?,
+            data_set_field_content_mask: dec.field(m, "DataSetFieldContentMask")?,
+            message_receive_timeout: dec.field(m, "MessageReceiveTimeout")?,
+            key_frame_count: dec.field(m, "KeyFrameCount")?,
+            header_layout_uri: dec.field(m, "HeaderLayoutUri")?,
+            security_mode: dec.field(m, "SecurityMode")?,
+            security_group_id: dec.field(m, "SecurityGroupId")?,
+            security_key_services: dec.field(m, "SecurityKeyServices")?,
+            data_set_reader_properties: dec.field(m, "DataSetReaderProperties")?,
+            transport_settings: dec.field(m, "TransportSettings")?,
+            message_settings: dec.field(m, "MessageSettings")?,
+            subscribed_data_set: dec.field(m, "SubscribedDataSet")?,
+        })
+    }
+}
+
 impl UaStructure for DataSetReaderDataType {
     const TYPE_NAME: &'static str = "DataSetReaderDataType";
     fn data_type_id() -> NodeId {
@@ -8458,6 +12473,15 @@ impl UaStructure for DataSetReaderDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15703)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16286))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8480,6 +12504,28 @@ impl BinaryDecode for DataSetReaderTransportDataType {
     }
 }
 
+impl JsonFields for DataSetReaderTransportDataType {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for DataSetReaderTransportDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for DataSetReaderTransportDataType {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for DataSetReaderTransportDataType {
     const TYPE_NAME: &'static str = "DataSetReaderTransportDataType";
     fn data_type_id() -> NodeId {
@@ -8487,6 +12533,15 @@ impl UaStructure for DataSetReaderTransportDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15705)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16287))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8509,6 +12564,28 @@ impl BinaryDecode for DataSetReaderMessageDataType {
     }
 }
 
+impl JsonFields for DataSetReaderMessageDataType {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for DataSetReaderMessageDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for DataSetReaderMessageDataType {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for DataSetReaderMessageDataType {
     const TYPE_NAME: &'static str = "DataSetReaderMessageDataType";
     fn data_type_id() -> NodeId {
@@ -8516,6 +12593,15 @@ impl UaStructure for DataSetReaderMessageDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15706)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16288))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8538,6 +12624,28 @@ impl BinaryDecode for SubscribedDataSetDataType {
     }
 }
 
+impl JsonFields for SubscribedDataSetDataType {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for SubscribedDataSetDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for SubscribedDataSetDataType {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for SubscribedDataSetDataType {
     const TYPE_NAME: &'static str = "SubscribedDataSetDataType";
     fn data_type_id() -> NodeId {
@@ -8545,6 +12653,15 @@ impl UaStructure for SubscribedDataSetDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15707)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16308))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8572,6 +12689,31 @@ impl BinaryDecode for TargetVariablesDataType {
     }
 }
 
+impl JsonFields for TargetVariablesDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("TargetVariables", &self.target_variables)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for TargetVariablesDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.target_variables.json_is_default()
+    }
+}
+
+impl JsonDecode for TargetVariablesDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            target_variables: dec.field(m, "TargetVariables")?,
+        })
+    }
+}
+
 impl UaStructure for TargetVariablesDataType {
     const TYPE_NAME: &'static str = "TargetVariablesDataType";
     fn data_type_id() -> NodeId {
@@ -8579,6 +12721,15 @@ impl UaStructure for TargetVariablesDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15712)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16310))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8630,6 +12781,49 @@ impl BinaryDecode for FieldTargetDataType {
     }
 }
 
+impl JsonFields for FieldTargetDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("DataSetFieldId", &self.data_set_field_id)?;
+        enc.field("ReceiverIndexRange", &self.receiver_index_range)?;
+        enc.field("TargetNodeId", &self.target_node_id)?;
+        enc.field("AttributeId", &self.attribute_id)?;
+        enc.field("WriteIndexRange", &self.write_index_range)?;
+        enc.field("OverrideValueHandling", &self.override_value_handling)?;
+        enc.field("OverrideValue", &self.override_value)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for FieldTargetDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.data_set_field_id.json_is_default()
+            && self.receiver_index_range.json_is_default()
+            && self.target_node_id.json_is_default()
+            && self.attribute_id.json_is_default()
+            && self.write_index_range.json_is_default()
+            && self.override_value_handling.json_is_default()
+            && self.override_value.json_is_default()
+    }
+}
+
+impl JsonDecode for FieldTargetDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            data_set_field_id: dec.field(m, "DataSetFieldId")?,
+            receiver_index_range: dec.field(m, "ReceiverIndexRange")?,
+            target_node_id: dec.field(m, "TargetNodeId")?,
+            attribute_id: dec.field(m, "AttributeId")?,
+            write_index_range: dec.field(m, "WriteIndexRange")?,
+            override_value_handling: dec.field(m, "OverrideValueHandling")?,
+            override_value: dec.field(m, "OverrideValue")?,
+        })
+    }
+}
+
 impl UaStructure for FieldTargetDataType {
     const TYPE_NAME: &'static str = "FieldTargetDataType";
     fn data_type_id() -> NodeId {
@@ -8637,6 +12831,15 @@ impl UaStructure for FieldTargetDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 14848)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15061))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8667,6 +12870,33 @@ impl BinaryDecode for SubscribedDataSetMirrorDataType {
     }
 }
 
+impl JsonFields for SubscribedDataSetMirrorDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ParentNodeName", &self.parent_node_name)?;
+        enc.field("RolePermissions", &self.role_permissions)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SubscribedDataSetMirrorDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.parent_node_name.json_is_default() && self.role_permissions.json_is_default()
+    }
+}
+
+impl JsonDecode for SubscribedDataSetMirrorDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            parent_node_name: dec.field(m, "ParentNodeName")?,
+            role_permissions: dec.field(m, "RolePermissions")?,
+        })
+    }
+}
+
 impl UaStructure for SubscribedDataSetMirrorDataType {
     const TYPE_NAME: &'static str = "SubscribedDataSetMirrorDataType";
     fn data_type_id() -> NodeId {
@@ -8674,6 +12904,15 @@ impl UaStructure for SubscribedDataSetMirrorDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15713)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16311))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8707,6 +12946,37 @@ impl BinaryDecode for PubSubConfigurationDataType {
     }
 }
 
+impl JsonFields for PubSubConfigurationDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("PublishedDataSets", &self.published_data_sets)?;
+        enc.field("Connections", &self.connections)?;
+        enc.field("Enabled", &self.enabled)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PubSubConfigurationDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.published_data_sets.json_is_default()
+            && self.connections.json_is_default()
+            && self.enabled.json_is_default()
+    }
+}
+
+impl JsonDecode for PubSubConfigurationDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            published_data_sets: dec.field(m, "PublishedDataSets")?,
+            connections: dec.field(m, "Connections")?,
+            enabled: dec.field(m, "Enabled")?,
+        })
+    }
+}
+
 impl UaStructure for PubSubConfigurationDataType {
     const TYPE_NAME: &'static str = "PubSubConfigurationDataType";
     fn data_type_id() -> NodeId {
@@ -8714,6 +12984,15 @@ impl UaStructure for PubSubConfigurationDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 21154)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 21202))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8741,6 +13020,31 @@ impl BinaryDecode for StandaloneSubscribedDataSetRefDataType {
     }
 }
 
+impl JsonFields for StandaloneSubscribedDataSetRefDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("DataSetName", &self.data_set_name)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for StandaloneSubscribedDataSetRefDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.data_set_name.json_is_default()
+    }
+}
+
+impl JsonDecode for StandaloneSubscribedDataSetRefDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            data_set_name: dec.field(m, "DataSetName")?,
+        })
+    }
+}
+
 impl UaStructure for StandaloneSubscribedDataSetRefDataType {
     const TYPE_NAME: &'static str = "StandaloneSubscribedDataSetRefDataType";
     fn data_type_id() -> NodeId {
@@ -8748,6 +13052,15 @@ impl UaStructure for StandaloneSubscribedDataSetRefDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23851)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 23987))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8787,6 +13100,40 @@ impl BinaryDecode for StandaloneSubscribedDataSetDataType {
     }
 }
 
+impl JsonFields for StandaloneSubscribedDataSetDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("DataSetFolder", &self.data_set_folder)?;
+        enc.field("DataSetMetaData", &self.data_set_meta_data)?;
+        enc.field("SubscribedDataSet", &self.subscribed_data_set)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for StandaloneSubscribedDataSetDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.data_set_folder.json_is_default()
+            && self.data_set_meta_data.json_is_default()
+            && self.subscribed_data_set.json_is_default()
+    }
+}
+
+impl JsonDecode for StandaloneSubscribedDataSetDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            data_set_folder: dec.field(m, "DataSetFolder")?,
+            data_set_meta_data: dec.field(m, "DataSetMetaData")?,
+            subscribed_data_set: dec.field(m, "SubscribedDataSet")?,
+        })
+    }
+}
+
 impl UaStructure for StandaloneSubscribedDataSetDataType {
     const TYPE_NAME: &'static str = "StandaloneSubscribedDataSetDataType";
     fn data_type_id() -> NodeId {
@@ -8794,6 +13141,15 @@ impl UaStructure for StandaloneSubscribedDataSetDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23852)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 23988))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8853,6 +13209,55 @@ impl BinaryDecode for SecurityGroupDataType {
     }
 }
 
+impl JsonFields for SecurityGroupDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("SecurityGroupFolder", &self.security_group_folder)?;
+        enc.field("KeyLifetime", &self.key_lifetime)?;
+        enc.field("SecurityPolicyUri", &self.security_policy_uri)?;
+        enc.field("MaxFutureKeyCount", &self.max_future_key_count)?;
+        enc.field("MaxPastKeyCount", &self.max_past_key_count)?;
+        enc.field("SecurityGroupId", &self.security_group_id)?;
+        enc.field("RolePermissions", &self.role_permissions)?;
+        enc.field("GroupProperties", &self.group_properties)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SecurityGroupDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.security_group_folder.json_is_default()
+            && self.key_lifetime.json_is_default()
+            && self.security_policy_uri.json_is_default()
+            && self.max_future_key_count.json_is_default()
+            && self.max_past_key_count.json_is_default()
+            && self.security_group_id.json_is_default()
+            && self.role_permissions.json_is_default()
+            && self.group_properties.json_is_default()
+    }
+}
+
+impl JsonDecode for SecurityGroupDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            security_group_folder: dec.field(m, "SecurityGroupFolder")?,
+            key_lifetime: dec.field(m, "KeyLifetime")?,
+            security_policy_uri: dec.field(m, "SecurityPolicyUri")?,
+            max_future_key_count: dec.field(m, "MaxFutureKeyCount")?,
+            max_past_key_count: dec.field(m, "MaxPastKeyCount")?,
+            security_group_id: dec.field(m, "SecurityGroupId")?,
+            role_permissions: dec.field(m, "RolePermissions")?,
+            group_properties: dec.field(m, "GroupProperties")?,
+        })
+    }
+}
+
 impl UaStructure for SecurityGroupDataType {
     const TYPE_NAME: &'static str = "SecurityGroupDataType";
     fn data_type_id() -> NodeId {
@@ -8860,6 +13265,15 @@ impl UaStructure for SecurityGroupDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23853)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 23989))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8919,6 +13333,55 @@ impl BinaryDecode for PubSubKeyPushTargetDataType {
     }
 }
 
+impl JsonFields for PubSubKeyPushTargetDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ApplicationUri", &self.application_uri)?;
+        enc.field("PushTargetFolder", &self.push_target_folder)?;
+        enc.field("EndpointUrl", &self.endpoint_url)?;
+        enc.field("SecurityPolicyUri", &self.security_policy_uri)?;
+        enc.field("UserTokenType", &self.user_token_type)?;
+        enc.field("RequestedKeyCount", &self.requested_key_count)?;
+        enc.field("RetryInterval", &self.retry_interval)?;
+        enc.field("PushTargetProperties", &self.push_target_properties)?;
+        enc.field("SecurityGroups", &self.security_groups)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PubSubKeyPushTargetDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.application_uri.json_is_default()
+            && self.push_target_folder.json_is_default()
+            && self.endpoint_url.json_is_default()
+            && self.security_policy_uri.json_is_default()
+            && self.user_token_type.json_is_default()
+            && self.requested_key_count.json_is_default()
+            && self.retry_interval.json_is_default()
+            && self.push_target_properties.json_is_default()
+            && self.security_groups.json_is_default()
+    }
+}
+
+impl JsonDecode for PubSubKeyPushTargetDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            application_uri: dec.field(m, "ApplicationUri")?,
+            push_target_folder: dec.field(m, "PushTargetFolder")?,
+            endpoint_url: dec.field(m, "EndpointUrl")?,
+            security_policy_uri: dec.field(m, "SecurityPolicyUri")?,
+            user_token_type: dec.field(m, "UserTokenType")?,
+            requested_key_count: dec.field(m, "RequestedKeyCount")?,
+            retry_interval: dec.field(m, "RetryInterval")?,
+            push_target_properties: dec.field(m, "PushTargetProperties")?,
+            security_groups: dec.field(m, "SecurityGroups")?,
+        })
+    }
+}
+
 impl UaStructure for PubSubKeyPushTargetDataType {
     const TYPE_NAME: &'static str = "PubSubKeyPushTargetDataType";
     fn data_type_id() -> NodeId {
@@ -8926,6 +13389,15 @@ impl UaStructure for PubSubKeyPushTargetDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 25530)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 25562))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -8989,6 +13461,58 @@ impl BinaryDecode for PubSubConfiguration2DataType {
     }
 }
 
+impl JsonFields for PubSubConfiguration2DataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("PublishedDataSets", &self.published_data_sets)?;
+        enc.field("Connections", &self.connections)?;
+        enc.field("Enabled", &self.enabled)?;
+        enc.field("SubscribedDataSets", &self.subscribed_data_sets)?;
+        enc.field("DataSetClasses", &self.data_set_classes)?;
+        enc.field("DefaultSecurityKeyServices", &self.default_security_key_services)?;
+        enc.field("SecurityGroups", &self.security_groups)?;
+        enc.field("PubSubKeyPushTargets", &self.pub_sub_key_push_targets)?;
+        enc.field("ConfigurationVersion", &self.configuration_version)?;
+        enc.field("ConfigurationProperties", &self.configuration_properties)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PubSubConfiguration2DataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.published_data_sets.json_is_default()
+            && self.connections.json_is_default()
+            && self.enabled.json_is_default()
+            && self.subscribed_data_sets.json_is_default()
+            && self.data_set_classes.json_is_default()
+            && self.default_security_key_services.json_is_default()
+            && self.security_groups.json_is_default()
+            && self.pub_sub_key_push_targets.json_is_default()
+            && self.configuration_version.json_is_default()
+            && self.configuration_properties.json_is_default()
+    }
+}
+
+impl JsonDecode for PubSubConfiguration2DataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            published_data_sets: dec.field(m, "PublishedDataSets")?,
+            connections: dec.field(m, "Connections")?,
+            enabled: dec.field(m, "Enabled")?,
+            subscribed_data_sets: dec.field(m, "SubscribedDataSets")?,
+            data_set_classes: dec.field(m, "DataSetClasses")?,
+            default_security_key_services: dec.field(m, "DefaultSecurityKeyServices")?,
+            security_groups: dec.field(m, "SecurityGroups")?,
+            pub_sub_key_push_targets: dec.field(m, "PubSubKeyPushTargets")?,
+            configuration_version: dec.field(m, "ConfigurationVersion")?,
+            configuration_properties: dec.field(m, "ConfigurationProperties")?,
+        })
+    }
+}
+
 impl UaStructure for PubSubConfiguration2DataType {
     const TYPE_NAME: &'static str = "PubSubConfiguration2DataType";
     fn data_type_id() -> NodeId {
@@ -8996,6 +13520,15 @@ impl UaStructure for PubSubConfiguration2DataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23854)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 23990))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9039,6 +13572,43 @@ impl BinaryDecode for UadpWriterGroupMessageDataType {
     }
 }
 
+impl JsonFields for UadpWriterGroupMessageDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("GroupVersion", &self.group_version)?;
+        enc.field("DataSetOrdering", &self.data_set_ordering)?;
+        enc.field("NetworkMessageContentMask", &self.network_message_content_mask)?;
+        enc.field("SamplingOffset", &self.sampling_offset)?;
+        enc.field("PublishingOffset", &self.publishing_offset)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for UadpWriterGroupMessageDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.group_version.json_is_default()
+            && self.data_set_ordering.json_is_default()
+            && self.network_message_content_mask.json_is_default()
+            && self.sampling_offset.json_is_default()
+            && self.publishing_offset.json_is_default()
+    }
+}
+
+impl JsonDecode for UadpWriterGroupMessageDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            group_version: dec.field(m, "GroupVersion")?,
+            data_set_ordering: dec.field(m, "DataSetOrdering")?,
+            network_message_content_mask: dec.field(m, "NetworkMessageContentMask")?,
+            sampling_offset: dec.field(m, "SamplingOffset")?,
+            publishing_offset: dec.field(m, "PublishingOffset")?,
+        })
+    }
+}
+
 impl UaStructure for UadpWriterGroupMessageDataType {
     const TYPE_NAME: &'static str = "UadpWriterGroupMessageDataType";
     fn data_type_id() -> NodeId {
@@ -9046,6 +13616,15 @@ impl UaStructure for UadpWriterGroupMessageDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15715)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16323))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9085,6 +13664,40 @@ impl BinaryDecode for UadpDataSetWriterMessageDataType {
     }
 }
 
+impl JsonFields for UadpDataSetWriterMessageDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("DataSetMessageContentMask", &self.data_set_message_content_mask)?;
+        enc.field("ConfiguredSize", &self.configured_size)?;
+        enc.field("NetworkMessageNumber", &self.network_message_number)?;
+        enc.field("DataSetOffset", &self.data_set_offset)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for UadpDataSetWriterMessageDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.data_set_message_content_mask.json_is_default()
+            && self.configured_size.json_is_default()
+            && self.network_message_number.json_is_default()
+            && self.data_set_offset.json_is_default()
+    }
+}
+
+impl JsonDecode for UadpDataSetWriterMessageDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            data_set_message_content_mask: dec.field(m, "DataSetMessageContentMask")?,
+            configured_size: dec.field(m, "ConfiguredSize")?,
+            network_message_number: dec.field(m, "NetworkMessageNumber")?,
+            data_set_offset: dec.field(m, "DataSetOffset")?,
+        })
+    }
+}
+
 impl UaStructure for UadpDataSetWriterMessageDataType {
     const TYPE_NAME: &'static str = "UadpDataSetWriterMessageDataType";
     fn data_type_id() -> NodeId {
@@ -9092,6 +13705,15 @@ impl UaStructure for UadpDataSetWriterMessageDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15717)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16391))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9151,6 +13773,55 @@ impl BinaryDecode for UadpDataSetReaderMessageDataType {
     }
 }
 
+impl JsonFields for UadpDataSetReaderMessageDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("GroupVersion", &self.group_version)?;
+        enc.field("NetworkMessageNumber", &self.network_message_number)?;
+        enc.field("DataSetOffset", &self.data_set_offset)?;
+        enc.field("DataSetClassId", &self.data_set_class_id)?;
+        enc.field("NetworkMessageContentMask", &self.network_message_content_mask)?;
+        enc.field("DataSetMessageContentMask", &self.data_set_message_content_mask)?;
+        enc.field("PublishingInterval", &self.publishing_interval)?;
+        enc.field("ReceiveOffset", &self.receive_offset)?;
+        enc.field("ProcessingOffset", &self.processing_offset)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for UadpDataSetReaderMessageDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.group_version.json_is_default()
+            && self.network_message_number.json_is_default()
+            && self.data_set_offset.json_is_default()
+            && self.data_set_class_id.json_is_default()
+            && self.network_message_content_mask.json_is_default()
+            && self.data_set_message_content_mask.json_is_default()
+            && self.publishing_interval.json_is_default()
+            && self.receive_offset.json_is_default()
+            && self.processing_offset.json_is_default()
+    }
+}
+
+impl JsonDecode for UadpDataSetReaderMessageDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            group_version: dec.field(m, "GroupVersion")?,
+            network_message_number: dec.field(m, "NetworkMessageNumber")?,
+            data_set_offset: dec.field(m, "DataSetOffset")?,
+            data_set_class_id: dec.field(m, "DataSetClassId")?,
+            network_message_content_mask: dec.field(m, "NetworkMessageContentMask")?,
+            data_set_message_content_mask: dec.field(m, "DataSetMessageContentMask")?,
+            publishing_interval: dec.field(m, "PublishingInterval")?,
+            receive_offset: dec.field(m, "ReceiveOffset")?,
+            processing_offset: dec.field(m, "ProcessingOffset")?,
+        })
+    }
+}
+
 impl UaStructure for UadpDataSetReaderMessageDataType {
     const TYPE_NAME: &'static str = "UadpDataSetReaderMessageDataType";
     fn data_type_id() -> NodeId {
@@ -9158,6 +13829,15 @@ impl UaStructure for UadpDataSetReaderMessageDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15718)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16392))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9185,6 +13865,31 @@ impl BinaryDecode for JsonWriterGroupMessageDataType {
     }
 }
 
+impl JsonFields for JsonWriterGroupMessageDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NetworkMessageContentMask", &self.network_message_content_mask)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for JsonWriterGroupMessageDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.network_message_content_mask.json_is_default()
+    }
+}
+
+impl JsonDecode for JsonWriterGroupMessageDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            network_message_content_mask: dec.field(m, "NetworkMessageContentMask")?,
+        })
+    }
+}
+
 impl UaStructure for JsonWriterGroupMessageDataType {
     const TYPE_NAME: &'static str = "JsonWriterGroupMessageDataType";
     fn data_type_id() -> NodeId {
@@ -9192,6 +13897,15 @@ impl UaStructure for JsonWriterGroupMessageDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15719)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16393))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9219,6 +13933,31 @@ impl BinaryDecode for JsonDataSetWriterMessageDataType {
     }
 }
 
+impl JsonFields for JsonDataSetWriterMessageDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("DataSetMessageContentMask", &self.data_set_message_content_mask)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for JsonDataSetWriterMessageDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.data_set_message_content_mask.json_is_default()
+    }
+}
+
+impl JsonDecode for JsonDataSetWriterMessageDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            data_set_message_content_mask: dec.field(m, "DataSetMessageContentMask")?,
+        })
+    }
+}
+
 impl UaStructure for JsonDataSetWriterMessageDataType {
     const TYPE_NAME: &'static str = "JsonDataSetWriterMessageDataType";
     fn data_type_id() -> NodeId {
@@ -9226,6 +13965,15 @@ impl UaStructure for JsonDataSetWriterMessageDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15724)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16394))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9256,6 +14004,34 @@ impl BinaryDecode for JsonDataSetReaderMessageDataType {
     }
 }
 
+impl JsonFields for JsonDataSetReaderMessageDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NetworkMessageContentMask", &self.network_message_content_mask)?;
+        enc.field("DataSetMessageContentMask", &self.data_set_message_content_mask)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for JsonDataSetReaderMessageDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.network_message_content_mask.json_is_default()
+            && self.data_set_message_content_mask.json_is_default()
+    }
+}
+
+impl JsonDecode for JsonDataSetReaderMessageDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            network_message_content_mask: dec.field(m, "NetworkMessageContentMask")?,
+            data_set_message_content_mask: dec.field(m, "DataSetMessageContentMask")?,
+        })
+    }
+}
+
 impl UaStructure for JsonDataSetReaderMessageDataType {
     const TYPE_NAME: &'static str = "JsonDataSetReaderMessageDataType";
     fn data_type_id() -> NodeId {
@@ -9263,6 +14039,15 @@ impl UaStructure for JsonDataSetReaderMessageDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15725)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16404))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9285,6 +14070,28 @@ impl BinaryDecode for QosDataType {
     }
 }
 
+impl JsonFields for QosDataType {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for QosDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for QosDataType {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for QosDataType {
     const TYPE_NAME: &'static str = "QosDataType";
     fn data_type_id() -> NodeId {
@@ -9292,6 +14099,15 @@ impl UaStructure for QosDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23855)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 23991))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9314,6 +14130,28 @@ impl BinaryDecode for TransmitQosDataType {
     }
 }
 
+impl JsonFields for TransmitQosDataType {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for TransmitQosDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for TransmitQosDataType {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for TransmitQosDataType {
     const TYPE_NAME: &'static str = "TransmitQosDataType";
     fn data_type_id() -> NodeId {
@@ -9321,6 +14159,15 @@ impl UaStructure for TransmitQosDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23856)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 23992))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9348,6 +14195,31 @@ impl BinaryDecode for TransmitQosPriorityDataType {
     }
 }
 
+impl JsonFields for TransmitQosPriorityDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("PriorityLabel", &self.priority_label)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for TransmitQosPriorityDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.priority_label.json_is_default()
+    }
+}
+
+impl JsonDecode for TransmitQosPriorityDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            priority_label: dec.field(m, "PriorityLabel")?,
+        })
+    }
+}
+
 impl UaStructure for TransmitQosPriorityDataType {
     const TYPE_NAME: &'static str = "TransmitQosPriorityDataType";
     fn data_type_id() -> NodeId {
@@ -9355,6 +14227,15 @@ impl UaStructure for TransmitQosPriorityDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23857)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 23993))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9377,6 +14258,28 @@ impl BinaryDecode for ReceiveQosDataType {
     }
 }
 
+impl JsonFields for ReceiveQosDataType {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReceiveQosDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for ReceiveQosDataType {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for ReceiveQosDataType {
     const TYPE_NAME: &'static str = "ReceiveQosDataType";
     fn data_type_id() -> NodeId {
@@ -9384,6 +14287,15 @@ impl UaStructure for ReceiveQosDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23860)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 23996))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9411,6 +14323,31 @@ impl BinaryDecode for ReceiveQosPriorityDataType {
     }
 }
 
+impl JsonFields for ReceiveQosPriorityDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("PriorityLabel", &self.priority_label)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReceiveQosPriorityDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.priority_label.json_is_default()
+    }
+}
+
+impl JsonDecode for ReceiveQosPriorityDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            priority_label: dec.field(m, "PriorityLabel")?,
+        })
+    }
+}
+
 impl UaStructure for ReceiveQosPriorityDataType {
     const TYPE_NAME: &'static str = "ReceiveQosPriorityDataType";
     fn data_type_id() -> NodeId {
@@ -9418,6 +14355,15 @@ impl UaStructure for ReceiveQosPriorityDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23861)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 23997))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9445,6 +14391,31 @@ impl BinaryDecode for DatagramConnectionTransportDataType {
     }
 }
 
+impl JsonFields for DatagramConnectionTransportDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("DiscoveryAddress", &self.discovery_address)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DatagramConnectionTransportDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.discovery_address.json_is_default()
+    }
+}
+
+impl JsonDecode for DatagramConnectionTransportDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            discovery_address: dec.field(m, "DiscoveryAddress")?,
+        })
+    }
+}
+
 impl UaStructure for DatagramConnectionTransportDataType {
     const TYPE_NAME: &'static str = "DatagramConnectionTransportDataType";
     fn data_type_id() -> NodeId {
@@ -9452,6 +14423,15 @@ impl UaStructure for DatagramConnectionTransportDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 17468)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 17476))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9495,6 +14475,43 @@ impl BinaryDecode for DatagramConnectionTransport2DataType {
     }
 }
 
+impl JsonFields for DatagramConnectionTransport2DataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("DiscoveryAddress", &self.discovery_address)?;
+        enc.field("DiscoveryAnnounceRate", &self.discovery_announce_rate)?;
+        enc.field("DiscoveryMaxMessageSize", &self.discovery_max_message_size)?;
+        enc.field("QosCategory", &self.qos_category)?;
+        enc.field("DatagramQos", &self.datagram_qos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DatagramConnectionTransport2DataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.discovery_address.json_is_default()
+            && self.discovery_announce_rate.json_is_default()
+            && self.discovery_max_message_size.json_is_default()
+            && self.qos_category.json_is_default()
+            && self.datagram_qos.json_is_default()
+    }
+}
+
+impl JsonDecode for DatagramConnectionTransport2DataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            discovery_address: dec.field(m, "DiscoveryAddress")?,
+            discovery_announce_rate: dec.field(m, "DiscoveryAnnounceRate")?,
+            discovery_max_message_size: dec.field(m, "DiscoveryMaxMessageSize")?,
+            qos_category: dec.field(m, "QosCategory")?,
+            datagram_qos: dec.field(m, "DatagramQos")?,
+        })
+    }
+}
+
 impl UaStructure for DatagramConnectionTransport2DataType {
     const TYPE_NAME: &'static str = "DatagramConnectionTransport2DataType";
     fn data_type_id() -> NodeId {
@@ -9502,6 +14519,15 @@ impl UaStructure for DatagramConnectionTransport2DataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23864)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 24000))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9532,6 +14558,33 @@ impl BinaryDecode for DatagramWriterGroupTransportDataType {
     }
 }
 
+impl JsonFields for DatagramWriterGroupTransportDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MessageRepeatCount", &self.message_repeat_count)?;
+        enc.field("MessageRepeatDelay", &self.message_repeat_delay)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DatagramWriterGroupTransportDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.message_repeat_count.json_is_default() && self.message_repeat_delay.json_is_default()
+    }
+}
+
+impl JsonDecode for DatagramWriterGroupTransportDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            message_repeat_count: dec.field(m, "MessageRepeatCount")?,
+            message_repeat_delay: dec.field(m, "MessageRepeatDelay")?,
+        })
+    }
+}
+
 impl UaStructure for DatagramWriterGroupTransportDataType {
     const TYPE_NAME: &'static str = "DatagramWriterGroupTransportDataType";
     fn data_type_id() -> NodeId {
@@ -9539,6 +14592,15 @@ impl UaStructure for DatagramWriterGroupTransportDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 21155)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 21203))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9590,6 +14652,49 @@ impl BinaryDecode for DatagramWriterGroupTransport2DataType {
     }
 }
 
+impl JsonFields for DatagramWriterGroupTransport2DataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MessageRepeatCount", &self.message_repeat_count)?;
+        enc.field("MessageRepeatDelay", &self.message_repeat_delay)?;
+        enc.field("Address", &self.address)?;
+        enc.field("QosCategory", &self.qos_category)?;
+        enc.field("DatagramQos", &self.datagram_qos)?;
+        enc.field("DiscoveryAnnounceRate", &self.discovery_announce_rate)?;
+        enc.field("Topic", &self.topic)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DatagramWriterGroupTransport2DataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.message_repeat_count.json_is_default()
+            && self.message_repeat_delay.json_is_default()
+            && self.address.json_is_default()
+            && self.qos_category.json_is_default()
+            && self.datagram_qos.json_is_default()
+            && self.discovery_announce_rate.json_is_default()
+            && self.topic.json_is_default()
+    }
+}
+
+impl JsonDecode for DatagramWriterGroupTransport2DataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            message_repeat_count: dec.field(m, "MessageRepeatCount")?,
+            message_repeat_delay: dec.field(m, "MessageRepeatDelay")?,
+            address: dec.field(m, "Address")?,
+            qos_category: dec.field(m, "QosCategory")?,
+            datagram_qos: dec.field(m, "DatagramQos")?,
+            discovery_announce_rate: dec.field(m, "DiscoveryAnnounceRate")?,
+            topic: dec.field(m, "Topic")?,
+        })
+    }
+}
+
 impl UaStructure for DatagramWriterGroupTransport2DataType {
     const TYPE_NAME: &'static str = "DatagramWriterGroupTransport2DataType";
     fn data_type_id() -> NodeId {
@@ -9597,6 +14702,15 @@ impl UaStructure for DatagramWriterGroupTransport2DataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23865)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 24001))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9636,6 +14750,40 @@ impl BinaryDecode for DatagramDataSetReaderTransportDataType {
     }
 }
 
+impl JsonFields for DatagramDataSetReaderTransportDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Address", &self.address)?;
+        enc.field("QosCategory", &self.qos_category)?;
+        enc.field("DatagramQos", &self.datagram_qos)?;
+        enc.field("Topic", &self.topic)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DatagramDataSetReaderTransportDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.address.json_is_default()
+            && self.qos_category.json_is_default()
+            && self.datagram_qos.json_is_default()
+            && self.topic.json_is_default()
+    }
+}
+
+impl JsonDecode for DatagramDataSetReaderTransportDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            address: dec.field(m, "Address")?,
+            qos_category: dec.field(m, "QosCategory")?,
+            datagram_qos: dec.field(m, "DatagramQos")?,
+            topic: dec.field(m, "Topic")?,
+        })
+    }
+}
+
 impl UaStructure for DatagramDataSetReaderTransportDataType {
     const TYPE_NAME: &'static str = "DatagramDataSetReaderTransportDataType";
     fn data_type_id() -> NodeId {
@@ -9643,6 +14791,15 @@ impl UaStructure for DatagramDataSetReaderTransportDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23866)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 24002))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9686,6 +14843,43 @@ impl BinaryDecode for DtlsPubSubConnectionDataType {
     }
 }
 
+impl JsonFields for DtlsPubSubConnectionDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ClientCipherSuite", &self.client_cipher_suite)?;
+        enc.field("ServerCipherSuites", &self.server_cipher_suites)?;
+        enc.field("ZeroRTT", &self.zero_rtt)?;
+        enc.field("CertificateGroupId", &self.certificate_group_id)?;
+        enc.field("VerifyClientCertificate", &self.verify_client_certificate)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DtlsPubSubConnectionDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.client_cipher_suite.json_is_default()
+            && self.server_cipher_suites.json_is_default()
+            && self.zero_rtt.json_is_default()
+            && self.certificate_group_id.json_is_default()
+            && self.verify_client_certificate.json_is_default()
+    }
+}
+
+impl JsonDecode for DtlsPubSubConnectionDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            client_cipher_suite: dec.field(m, "ClientCipherSuite")?,
+            server_cipher_suites: dec.field(m, "ServerCipherSuites")?,
+            zero_rtt: dec.field(m, "ZeroRTT")?,
+            certificate_group_id: dec.field(m, "CertificateGroupId")?,
+            verify_client_certificate: dec.field(m, "VerifyClientCertificate")?,
+        })
+    }
+}
+
 impl UaStructure for DtlsPubSubConnectionDataType {
     const TYPE_NAME: &'static str = "DtlsPubSubConnectionDataType";
     fn data_type_id() -> NodeId {
@@ -9693,6 +14887,15 @@ impl UaStructure for DtlsPubSubConnectionDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 18930)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 18946))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9723,6 +14926,33 @@ impl BinaryDecode for BrokerConnectionTransportDataType {
     }
 }
 
+impl JsonFields for BrokerConnectionTransportDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResourceUri", &self.resource_uri)?;
+        enc.field("AuthenticationProfileUri", &self.authentication_profile_uri)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BrokerConnectionTransportDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.resource_uri.json_is_default() && self.authentication_profile_uri.json_is_default()
+    }
+}
+
+impl JsonDecode for BrokerConnectionTransportDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            resource_uri: dec.field(m, "ResourceUri")?,
+            authentication_profile_uri: dec.field(m, "AuthenticationProfileUri")?,
+        })
+    }
+}
+
 impl UaStructure for BrokerConnectionTransportDataType {
     const TYPE_NAME: &'static str = "BrokerConnectionTransportDataType";
     fn data_type_id() -> NodeId {
@@ -9730,6 +14960,15 @@ impl UaStructure for BrokerConnectionTransportDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15479)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15726))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9769,6 +15008,40 @@ impl BinaryDecode for BrokerWriterGroupTransportDataType {
     }
 }
 
+impl JsonFields for BrokerWriterGroupTransportDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("QueueName", &self.queue_name)?;
+        enc.field("ResourceUri", &self.resource_uri)?;
+        enc.field("AuthenticationProfileUri", &self.authentication_profile_uri)?;
+        enc.field("RequestedDeliveryGuarantee", &self.requested_delivery_guarantee)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BrokerWriterGroupTransportDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.queue_name.json_is_default()
+            && self.resource_uri.json_is_default()
+            && self.authentication_profile_uri.json_is_default()
+            && self.requested_delivery_guarantee.json_is_default()
+    }
+}
+
+impl JsonDecode for BrokerWriterGroupTransportDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            queue_name: dec.field(m, "QueueName")?,
+            resource_uri: dec.field(m, "ResourceUri")?,
+            authentication_profile_uri: dec.field(m, "AuthenticationProfileUri")?,
+            requested_delivery_guarantee: dec.field(m, "RequestedDeliveryGuarantee")?,
+        })
+    }
+}
+
 impl UaStructure for BrokerWriterGroupTransportDataType {
     const TYPE_NAME: &'static str = "BrokerWriterGroupTransportDataType";
     fn data_type_id() -> NodeId {
@@ -9776,6 +15049,15 @@ impl UaStructure for BrokerWriterGroupTransportDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15727)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16524))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9823,6 +15105,46 @@ impl BinaryDecode for BrokerDataSetWriterTransportDataType {
     }
 }
 
+impl JsonFields for BrokerDataSetWriterTransportDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("QueueName", &self.queue_name)?;
+        enc.field("ResourceUri", &self.resource_uri)?;
+        enc.field("AuthenticationProfileUri", &self.authentication_profile_uri)?;
+        enc.field("RequestedDeliveryGuarantee", &self.requested_delivery_guarantee)?;
+        enc.field("MetaDataQueueName", &self.meta_data_queue_name)?;
+        enc.field("MetaDataUpdateTime", &self.meta_data_update_time)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BrokerDataSetWriterTransportDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.queue_name.json_is_default()
+            && self.resource_uri.json_is_default()
+            && self.authentication_profile_uri.json_is_default()
+            && self.requested_delivery_guarantee.json_is_default()
+            && self.meta_data_queue_name.json_is_default()
+            && self.meta_data_update_time.json_is_default()
+    }
+}
+
+impl JsonDecode for BrokerDataSetWriterTransportDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            queue_name: dec.field(m, "QueueName")?,
+            resource_uri: dec.field(m, "ResourceUri")?,
+            authentication_profile_uri: dec.field(m, "AuthenticationProfileUri")?,
+            requested_delivery_guarantee: dec.field(m, "RequestedDeliveryGuarantee")?,
+            meta_data_queue_name: dec.field(m, "MetaDataQueueName")?,
+            meta_data_update_time: dec.field(m, "MetaDataUpdateTime")?,
+        })
+    }
+}
+
 impl UaStructure for BrokerDataSetWriterTransportDataType {
     const TYPE_NAME: &'static str = "BrokerDataSetWriterTransportDataType";
     fn data_type_id() -> NodeId {
@@ -9830,6 +15152,15 @@ impl UaStructure for BrokerDataSetWriterTransportDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15729)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16525))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9873,6 +15204,43 @@ impl BinaryDecode for BrokerDataSetReaderTransportDataType {
     }
 }
 
+impl JsonFields for BrokerDataSetReaderTransportDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("QueueName", &self.queue_name)?;
+        enc.field("ResourceUri", &self.resource_uri)?;
+        enc.field("AuthenticationProfileUri", &self.authentication_profile_uri)?;
+        enc.field("RequestedDeliveryGuarantee", &self.requested_delivery_guarantee)?;
+        enc.field("MetaDataQueueName", &self.meta_data_queue_name)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BrokerDataSetReaderTransportDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.queue_name.json_is_default()
+            && self.resource_uri.json_is_default()
+            && self.authentication_profile_uri.json_is_default()
+            && self.requested_delivery_guarantee.json_is_default()
+            && self.meta_data_queue_name.json_is_default()
+    }
+}
+
+impl JsonDecode for BrokerDataSetReaderTransportDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            queue_name: dec.field(m, "QueueName")?,
+            resource_uri: dec.field(m, "ResourceUri")?,
+            authentication_profile_uri: dec.field(m, "AuthenticationProfileUri")?,
+            requested_delivery_guarantee: dec.field(m, "RequestedDeliveryGuarantee")?,
+            meta_data_queue_name: dec.field(m, "MetaDataQueueName")?,
+        })
+    }
+}
+
 impl UaStructure for BrokerDataSetReaderTransportDataType {
     const TYPE_NAME: &'static str = "BrokerDataSetReaderTransportDataType";
     fn data_type_id() -> NodeId {
@@ -9880,6 +15248,15 @@ impl UaStructure for BrokerDataSetReaderTransportDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15733)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 16526))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9919,6 +15296,40 @@ impl BinaryDecode for PubSubConfigurationRefDataType {
     }
 }
 
+impl JsonFields for PubSubConfigurationRefDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ConfigurationMask", &self.configuration_mask)?;
+        enc.field("ElementIndex", &self.element_index)?;
+        enc.field("ConnectionIndex", &self.connection_index)?;
+        enc.field("GroupIndex", &self.group_index)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PubSubConfigurationRefDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.configuration_mask.json_is_default()
+            && self.element_index.json_is_default()
+            && self.connection_index.json_is_default()
+            && self.group_index.json_is_default()
+    }
+}
+
+impl JsonDecode for PubSubConfigurationRefDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            configuration_mask: dec.field(m, "ConfigurationMask")?,
+            element_index: dec.field(m, "ElementIndex")?,
+            connection_index: dec.field(m, "ConnectionIndex")?,
+            group_index: dec.field(m, "GroupIndex")?,
+        })
+    }
+}
+
 impl UaStructure for PubSubConfigurationRefDataType {
     const TYPE_NAME: &'static str = "PubSubConfigurationRefDataType";
     fn data_type_id() -> NodeId {
@@ -9926,6 +15337,15 @@ impl UaStructure for PubSubConfigurationRefDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 25531)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 25563))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -9959,6 +15379,37 @@ impl BinaryDecode for PubSubConfigurationValueDataType {
     }
 }
 
+impl JsonFields for PubSubConfigurationValueDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ConfigurationElement", &self.configuration_element)?;
+        enc.field("Name", &self.name)?;
+        enc.field("Identifier", &self.identifier)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PubSubConfigurationValueDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.configuration_element.json_is_default()
+            && self.name.json_is_default()
+            && self.identifier.json_is_default()
+    }
+}
+
+impl JsonDecode for PubSubConfigurationValueDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            configuration_element: dec.field(m, "ConfigurationElement")?,
+            name: dec.field(m, "Name")?,
+            identifier: dec.field(m, "Identifier")?,
+        })
+    }
+}
+
 impl UaStructure for PubSubConfigurationValueDataType {
     const TYPE_NAME: &'static str = "PubSubConfigurationValueDataType";
     fn data_type_id() -> NodeId {
@@ -9966,6 +15417,15 @@ impl UaStructure for PubSubConfigurationValueDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 25532)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 25564))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -10009,6 +15469,46 @@ impl BinaryDecode for JsonNetworkMessage {
             writer_group_name: dec.decode()?,
             data_set_class_id: dec.decode()?,
             messages: dec.decode()?,
+        })
+    }
+}
+
+impl JsonFields for JsonNetworkMessage {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MessageId", &self.message_id)?;
+        enc.field("MessageType", &self.message_type)?;
+        enc.field("PublisherId", &self.publisher_id)?;
+        enc.field("WriterGroupName", &self.writer_group_name)?;
+        enc.field("DataSetClassId", &self.data_set_class_id)?;
+        enc.field("Messages", &self.messages)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for JsonNetworkMessage {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.message_id.json_is_default()
+            && self.message_type.json_is_default()
+            && self.publisher_id.json_is_default()
+            && self.writer_group_name.json_is_default()
+            && self.data_set_class_id.json_is_default()
+            && self.messages.json_is_default()
+    }
+}
+
+impl JsonDecode for JsonNetworkMessage {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            message_id: dec.field(m, "MessageId")?,
+            message_type: dec.field(m, "MessageType")?,
+            publisher_id: dec.field(m, "PublisherId")?,
+            writer_group_name: dec.field(m, "WriterGroupName")?,
+            data_set_class_id: dec.field(m, "DataSetClassId")?,
+            messages: dec.field(m, "Messages")?,
         })
     }
 }
@@ -10077,6 +15577,61 @@ impl BinaryDecode for JsonDataSetMessage {
     }
 }
 
+impl JsonFields for JsonDataSetMessage {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("DataSetWriterId", &self.data_set_writer_id)?;
+        enc.field("DataSetWriterName", &self.data_set_writer_name)?;
+        enc.field("PublisherId", &self.publisher_id)?;
+        enc.field("WriterGroupName", &self.writer_group_name)?;
+        enc.field("SequenceNumber", &self.sequence_number)?;
+        enc.field("MetaDataVersion", &self.meta_data_version)?;
+        enc.field("MinorVersion", &self.minor_version)?;
+        enc.field("Timestamp", &self.timestamp)?;
+        enc.field("Status", &self.status)?;
+        enc.field("MessageType", &self.message_type)?;
+        enc.field("Payload", &self.payload)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for JsonDataSetMessage {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.data_set_writer_id.json_is_default()
+            && self.data_set_writer_name.json_is_default()
+            && self.publisher_id.json_is_default()
+            && self.writer_group_name.json_is_default()
+            && self.sequence_number.json_is_default()
+            && self.meta_data_version.json_is_default()
+            && self.minor_version.json_is_default()
+            && self.timestamp.json_is_default()
+            && self.status.json_is_default()
+            && self.message_type.json_is_default()
+            && self.payload.json_is_default()
+    }
+}
+
+impl JsonDecode for JsonDataSetMessage {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            data_set_writer_id: dec.field(m, "DataSetWriterId")?,
+            data_set_writer_name: dec.field(m, "DataSetWriterName")?,
+            publisher_id: dec.field(m, "PublisherId")?,
+            writer_group_name: dec.field(m, "WriterGroupName")?,
+            sequence_number: dec.field(m, "SequenceNumber")?,
+            meta_data_version: dec.field(m, "MetaDataVersion")?,
+            minor_version: dec.field(m, "MinorVersion")?,
+            timestamp: dec.field(m, "Timestamp")?,
+            status: dec.field(m, "Status")?,
+            message_type: dec.field(m, "MessageType")?,
+            payload: dec.field(m, "Payload")?,
+        })
+    }
+}
+
 /// Structure `JsonDataSetMetaDataMessage`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct JsonDataSetMetaDataMessage {
@@ -10129,6 +15684,52 @@ impl BinaryDecode for JsonDataSetMetaDataMessage {
     }
 }
 
+impl JsonFields for JsonDataSetMetaDataMessage {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MessageId", &self.message_id)?;
+        enc.field("MessageType", &self.message_type)?;
+        enc.field("PublisherId", &self.publisher_id)?;
+        enc.field("DataSetWriterId", &self.data_set_writer_id)?;
+        enc.field("WriterGroupName", &self.writer_group_name)?;
+        enc.field("DataSetWriterName", &self.data_set_writer_name)?;
+        enc.field("Timestamp", &self.timestamp)?;
+        enc.field("MetaData", &self.meta_data)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for JsonDataSetMetaDataMessage {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.message_id.json_is_default()
+            && self.message_type.json_is_default()
+            && self.publisher_id.json_is_default()
+            && self.data_set_writer_id.json_is_default()
+            && self.writer_group_name.json_is_default()
+            && self.data_set_writer_name.json_is_default()
+            && self.timestamp.json_is_default()
+            && self.meta_data.json_is_default()
+    }
+}
+
+impl JsonDecode for JsonDataSetMetaDataMessage {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            message_id: dec.field(m, "MessageId")?,
+            message_type: dec.field(m, "MessageType")?,
+            publisher_id: dec.field(m, "PublisherId")?,
+            data_set_writer_id: dec.field(m, "DataSetWriterId")?,
+            writer_group_name: dec.field(m, "WriterGroupName")?,
+            data_set_writer_name: dec.field(m, "DataSetWriterName")?,
+            timestamp: dec.field(m, "Timestamp")?,
+            meta_data: dec.field(m, "MetaData")?,
+        })
+    }
+}
+
 /// Structure `JsonApplicationDescriptionMessage`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct JsonApplicationDescriptionMessage {
@@ -10173,6 +15774,46 @@ impl BinaryDecode for JsonApplicationDescriptionMessage {
     }
 }
 
+impl JsonFields for JsonApplicationDescriptionMessage {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MessageId", &self.message_id)?;
+        enc.field("MessageType", &self.message_type)?;
+        enc.field("PublisherId", &self.publisher_id)?;
+        enc.field("Timestamp", &self.timestamp)?;
+        enc.field("Description", &self.description)?;
+        enc.field("ServerCapabilities", &self.server_capabilities)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for JsonApplicationDescriptionMessage {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.message_id.json_is_default()
+            && self.message_type.json_is_default()
+            && self.publisher_id.json_is_default()
+            && self.timestamp.json_is_default()
+            && self.description.json_is_default()
+            && self.server_capabilities.json_is_default()
+    }
+}
+
+impl JsonDecode for JsonApplicationDescriptionMessage {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            message_id: dec.field(m, "MessageId")?,
+            message_type: dec.field(m, "MessageType")?,
+            publisher_id: dec.field(m, "PublisherId")?,
+            timestamp: dec.field(m, "Timestamp")?,
+            description: dec.field(m, "Description")?,
+            server_capabilities: dec.field(m, "ServerCapabilities")?,
+        })
+    }
+}
+
 /// Structure `JsonServerEndpointsMessage`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct JsonServerEndpointsMessage {
@@ -10213,6 +15854,46 @@ impl BinaryDecode for JsonServerEndpointsMessage {
             timestamp: dec.decode()?,
             description: dec.decode()?,
             endpoints: dec.decode()?,
+        })
+    }
+}
+
+impl JsonFields for JsonServerEndpointsMessage {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MessageId", &self.message_id)?;
+        enc.field("MessageType", &self.message_type)?;
+        enc.field("PublisherId", &self.publisher_id)?;
+        enc.field("Timestamp", &self.timestamp)?;
+        enc.field("Description", &self.description)?;
+        enc.field("Endpoints", &self.endpoints)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for JsonServerEndpointsMessage {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.message_id.json_is_default()
+            && self.message_type.json_is_default()
+            && self.publisher_id.json_is_default()
+            && self.timestamp.json_is_default()
+            && self.description.json_is_default()
+            && self.endpoints.json_is_default()
+    }
+}
+
+impl JsonDecode for JsonServerEndpointsMessage {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            message_id: dec.field(m, "MessageId")?,
+            message_type: dec.field(m, "MessageType")?,
+            publisher_id: dec.field(m, "PublisherId")?,
+            timestamp: dec.field(m, "Timestamp")?,
+            description: dec.field(m, "Description")?,
+            endpoints: dec.field(m, "Endpoints")?,
         })
     }
 }
@@ -10265,6 +15946,49 @@ impl BinaryDecode for JsonStatusMessage {
     }
 }
 
+impl JsonFields for JsonStatusMessage {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MessageId", &self.message_id)?;
+        enc.field("MessageType", &self.message_type)?;
+        enc.field("PublisherId", &self.publisher_id)?;
+        enc.field("Timestamp", &self.timestamp)?;
+        enc.field("IsCyclic", &self.is_cyclic)?;
+        enc.field("Status", &self.status)?;
+        enc.field("NextReportTime", &self.next_report_time)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for JsonStatusMessage {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.message_id.json_is_default()
+            && self.message_type.json_is_default()
+            && self.publisher_id.json_is_default()
+            && self.timestamp.json_is_default()
+            && self.is_cyclic.json_is_default()
+            && self.status.json_is_default()
+            && self.next_report_time.json_is_default()
+    }
+}
+
+impl JsonDecode for JsonStatusMessage {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            message_id: dec.field(m, "MessageId")?,
+            message_type: dec.field(m, "MessageType")?,
+            publisher_id: dec.field(m, "PublisherId")?,
+            timestamp: dec.field(m, "Timestamp")?,
+            is_cyclic: dec.field(m, "IsCyclic")?,
+            status: dec.field(m, "Status")?,
+            next_report_time: dec.field(m, "NextReportTime")?,
+        })
+    }
+}
+
 /// Structure `JsonPubSubConnectionMessage`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct JsonPubSubConnectionMessage {
@@ -10301,6 +16025,43 @@ impl BinaryDecode for JsonPubSubConnectionMessage {
             publisher_id: dec.decode()?,
             timestamp: dec.decode()?,
             connection: dec.decode()?,
+        })
+    }
+}
+
+impl JsonFields for JsonPubSubConnectionMessage {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MessageId", &self.message_id)?;
+        enc.field("MessageType", &self.message_type)?;
+        enc.field("PublisherId", &self.publisher_id)?;
+        enc.field("Timestamp", &self.timestamp)?;
+        enc.field("Connection", &self.connection)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for JsonPubSubConnectionMessage {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.message_id.json_is_default()
+            && self.message_type.json_is_default()
+            && self.publisher_id.json_is_default()
+            && self.timestamp.json_is_default()
+            && self.connection.json_is_default()
+    }
+}
+
+impl JsonDecode for JsonPubSubConnectionMessage {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            message_id: dec.field(m, "MessageId")?,
+            message_type: dec.field(m, "MessageType")?,
+            publisher_id: dec.field(m, "PublisherId")?,
+            timestamp: dec.field(m, "Timestamp")?,
+            connection: dec.field(m, "Connection")?,
         })
     }
 }
@@ -10365,6 +16126,58 @@ impl BinaryDecode for JsonActionMetaDataMessage {
     }
 }
 
+impl JsonFields for JsonActionMetaDataMessage {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MessageId", &self.message_id)?;
+        enc.field("MessageType", &self.message_type)?;
+        enc.field("PublisherId", &self.publisher_id)?;
+        enc.field("DataSetWriterId", &self.data_set_writer_id)?;
+        enc.field("DataSetWriterName", &self.data_set_writer_name)?;
+        enc.field("Timestamp", &self.timestamp)?;
+        enc.field("ActionTargets", &self.action_targets)?;
+        enc.field("Request", &self.request)?;
+        enc.field("Response", &self.response)?;
+        enc.field("ActionMethods", &self.action_methods)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for JsonActionMetaDataMessage {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.message_id.json_is_default()
+            && self.message_type.json_is_default()
+            && self.publisher_id.json_is_default()
+            && self.data_set_writer_id.json_is_default()
+            && self.data_set_writer_name.json_is_default()
+            && self.timestamp.json_is_default()
+            && self.action_targets.json_is_default()
+            && self.request.json_is_default()
+            && self.response.json_is_default()
+            && self.action_methods.json_is_default()
+    }
+}
+
+impl JsonDecode for JsonActionMetaDataMessage {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            message_id: dec.field(m, "MessageId")?,
+            message_type: dec.field(m, "MessageType")?,
+            publisher_id: dec.field(m, "PublisherId")?,
+            data_set_writer_id: dec.field(m, "DataSetWriterId")?,
+            data_set_writer_name: dec.field(m, "DataSetWriterName")?,
+            timestamp: dec.field(m, "Timestamp")?,
+            action_targets: dec.field(m, "ActionTargets")?,
+            request: dec.field(m, "Request")?,
+            response: dec.field(m, "Response")?,
+            action_methods: dec.field(m, "ActionMethods")?,
+        })
+    }
+}
+
 /// Structure `JsonActionResponderMessage`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct JsonActionResponderMessage {
@@ -10401,6 +16214,43 @@ impl BinaryDecode for JsonActionResponderMessage {
             publisher_id: dec.decode()?,
             timestamp: dec.decode()?,
             connection: dec.decode()?,
+        })
+    }
+}
+
+impl JsonFields for JsonActionResponderMessage {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MessageId", &self.message_id)?;
+        enc.field("MessageType", &self.message_type)?;
+        enc.field("PublisherId", &self.publisher_id)?;
+        enc.field("Timestamp", &self.timestamp)?;
+        enc.field("Connection", &self.connection)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for JsonActionResponderMessage {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.message_id.json_is_default()
+            && self.message_type.json_is_default()
+            && self.publisher_id.json_is_default()
+            && self.timestamp.json_is_default()
+            && self.connection.json_is_default()
+    }
+}
+
+impl JsonDecode for JsonActionResponderMessage {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            message_id: dec.field(m, "MessageId")?,
+            message_type: dec.field(m, "MessageType")?,
+            publisher_id: dec.field(m, "PublisherId")?,
+            timestamp: dec.field(m, "Timestamp")?,
+            connection: dec.field(m, "Connection")?,
         })
     }
 }
@@ -10457,6 +16307,55 @@ impl BinaryDecode for JsonActionNetworkMessage {
             requestor_id: dec.decode()?,
             timeout_hint: dec.decode()?,
             messages: dec.decode()?,
+        })
+    }
+}
+
+impl JsonFields for JsonActionNetworkMessage {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MessageId", &self.message_id)?;
+        enc.field("MessageType", &self.message_type)?;
+        enc.field("PublisherId", &self.publisher_id)?;
+        enc.field("Timestamp", &self.timestamp)?;
+        enc.field("ResponseAddress", &self.response_address)?;
+        enc.field("CorrelationData", &self.correlation_data)?;
+        enc.field("RequestorId", &self.requestor_id)?;
+        enc.field("TimeoutHint", &self.timeout_hint)?;
+        enc.field("Messages", &self.messages)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for JsonActionNetworkMessage {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.message_id.json_is_default()
+            && self.message_type.json_is_default()
+            && self.publisher_id.json_is_default()
+            && self.timestamp.json_is_default()
+            && self.response_address.json_is_default()
+            && self.correlation_data.json_is_default()
+            && self.requestor_id.json_is_default()
+            && self.timeout_hint.json_is_default()
+            && self.messages.json_is_default()
+    }
+}
+
+impl JsonDecode for JsonActionNetworkMessage {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            message_id: dec.field(m, "MessageId")?,
+            message_type: dec.field(m, "MessageType")?,
+            publisher_id: dec.field(m, "PublisherId")?,
+            timestamp: dec.field(m, "Timestamp")?,
+            response_address: dec.field(m, "ResponseAddress")?,
+            correlation_data: dec.field(m, "CorrelationData")?,
+            requestor_id: dec.field(m, "RequestorId")?,
+            timeout_hint: dec.field(m, "TimeoutHint")?,
+            messages: dec.field(m, "Messages")?,
         })
     }
 }
@@ -10521,6 +16420,61 @@ impl BinaryDecode for JsonActionRequestMessage {
             request_id: dec.decode()?,
             action_state: dec.decode()?,
             payload: dec.decode()?,
+        })
+    }
+}
+
+impl JsonFields for JsonActionRequestMessage {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("DataSetWriterId", &self.data_set_writer_id)?;
+        enc.field("ActionTargetId", &self.action_target_id)?;
+        enc.field("DataSetWriterName", &self.data_set_writer_name)?;
+        enc.field("WriterGroupName", &self.writer_group_name)?;
+        enc.field("MetaDataVersion", &self.meta_data_version)?;
+        enc.field("MinorVersion", &self.minor_version)?;
+        enc.field("Timestamp", &self.timestamp)?;
+        enc.field("MessageType", &self.message_type)?;
+        enc.field("RequestId", &self.request_id)?;
+        enc.field("ActionState", &self.action_state)?;
+        enc.field("Payload", &self.payload)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for JsonActionRequestMessage {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.data_set_writer_id.json_is_default()
+            && self.action_target_id.json_is_default()
+            && self.data_set_writer_name.json_is_default()
+            && self.writer_group_name.json_is_default()
+            && self.meta_data_version.json_is_default()
+            && self.minor_version.json_is_default()
+            && self.timestamp.json_is_default()
+            && self.message_type.json_is_default()
+            && self.request_id.json_is_default()
+            && self.action_state.json_is_default()
+            && self.payload.json_is_default()
+    }
+}
+
+impl JsonDecode for JsonActionRequestMessage {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            data_set_writer_id: dec.field(m, "DataSetWriterId")?,
+            action_target_id: dec.field(m, "ActionTargetId")?,
+            data_set_writer_name: dec.field(m, "DataSetWriterName")?,
+            writer_group_name: dec.field(m, "WriterGroupName")?,
+            meta_data_version: dec.field(m, "MetaDataVersion")?,
+            minor_version: dec.field(m, "MinorVersion")?,
+            timestamp: dec.field(m, "Timestamp")?,
+            message_type: dec.field(m, "MessageType")?,
+            request_id: dec.field(m, "RequestId")?,
+            action_state: dec.field(m, "ActionState")?,
+            payload: dec.field(m, "Payload")?,
         })
     }
 }
@@ -10593,6 +16547,64 @@ impl BinaryDecode for JsonActionResponseMessage {
     }
 }
 
+impl JsonFields for JsonActionResponseMessage {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("DataSetWriterId", &self.data_set_writer_id)?;
+        enc.field("ActionTargetId", &self.action_target_id)?;
+        enc.field("DataSetWriterName", &self.data_set_writer_name)?;
+        enc.field("WriterGroupName", &self.writer_group_name)?;
+        enc.field("MetaDataVersion", &self.meta_data_version)?;
+        enc.field("MinorVersion", &self.minor_version)?;
+        enc.field("Timestamp", &self.timestamp)?;
+        enc.field("Status", &self.status)?;
+        enc.field("MessageType", &self.message_type)?;
+        enc.field("RequestId", &self.request_id)?;
+        enc.field("ActionState", &self.action_state)?;
+        enc.field("Payload", &self.payload)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for JsonActionResponseMessage {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.data_set_writer_id.json_is_default()
+            && self.action_target_id.json_is_default()
+            && self.data_set_writer_name.json_is_default()
+            && self.writer_group_name.json_is_default()
+            && self.meta_data_version.json_is_default()
+            && self.minor_version.json_is_default()
+            && self.timestamp.json_is_default()
+            && self.status.json_is_default()
+            && self.message_type.json_is_default()
+            && self.request_id.json_is_default()
+            && self.action_state.json_is_default()
+            && self.payload.json_is_default()
+    }
+}
+
+impl JsonDecode for JsonActionResponseMessage {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            data_set_writer_id: dec.field(m, "DataSetWriterId")?,
+            action_target_id: dec.field(m, "ActionTargetId")?,
+            data_set_writer_name: dec.field(m, "DataSetWriterName")?,
+            writer_group_name: dec.field(m, "WriterGroupName")?,
+            meta_data_version: dec.field(m, "MetaDataVersion")?,
+            minor_version: dec.field(m, "MinorVersion")?,
+            timestamp: dec.field(m, "Timestamp")?,
+            status: dec.field(m, "Status")?,
+            message_type: dec.field(m, "MessageType")?,
+            request_id: dec.field(m, "RequestId")?,
+            action_state: dec.field(m, "ActionState")?,
+            payload: dec.field(m, "Payload")?,
+        })
+    }
+}
+
 /// Structure `AliasNameDataType`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AliasNameDataType {
@@ -10620,6 +16632,33 @@ impl BinaryDecode for AliasNameDataType {
     }
 }
 
+impl JsonFields for AliasNameDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("AliasName", &self.alias_name)?;
+        enc.field("ReferencedNodes", &self.referenced_nodes)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AliasNameDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.alias_name.json_is_default() && self.referenced_nodes.json_is_default()
+    }
+}
+
+impl JsonDecode for AliasNameDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            alias_name: dec.field(m, "AliasName")?,
+            referenced_nodes: dec.field(m, "ReferencedNodes")?,
+        })
+    }
+}
+
 impl UaStructure for AliasNameDataType {
     const TYPE_NAME: &'static str = "AliasNameDataType";
     fn data_type_id() -> NodeId {
@@ -10627,6 +16666,15 @@ impl UaStructure for AliasNameDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23499)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 23511))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -10666,6 +16714,40 @@ impl BinaryDecode for AliasNameVerboseDataType {
     }
 }
 
+impl JsonFields for AliasNameVerboseDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("AliasName", &self.alias_name)?;
+        enc.field("ReferencedNodes", &self.referenced_nodes)?;
+        enc.field("ServerUris", &self.server_uris)?;
+        enc.field("AliasNameCategoryId", &self.alias_name_category_id)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AliasNameVerboseDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.alias_name.json_is_default()
+            && self.referenced_nodes.json_is_default()
+            && self.server_uris.json_is_default()
+            && self.alias_name_category_id.json_is_default()
+    }
+}
+
+impl JsonDecode for AliasNameVerboseDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            alias_name: dec.field(m, "AliasName")?,
+            referenced_nodes: dec.field(m, "ReferencedNodes")?,
+            server_uris: dec.field(m, "ServerUris")?,
+            alias_name_category_id: dec.field(m, "AliasNameCategoryId")?,
+        })
+    }
+}
+
 impl UaStructure for AliasNameVerboseDataType {
     const TYPE_NAME: &'static str = "AliasNameVerboseDataType";
     fn data_type_id() -> NodeId {
@@ -10673,6 +16755,15 @@ impl UaStructure for AliasNameVerboseDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 24262)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 24369))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -10703,6 +16794,33 @@ impl BinaryDecode for AliasCategoryUpdateDataType {
     }
 }
 
+impl JsonFields for AliasCategoryUpdateDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Category", &self.category)?;
+        enc.field("LastChange", &self.last_change)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AliasCategoryUpdateDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.category.json_is_default() && self.last_change.json_is_default()
+    }
+}
+
+impl JsonDecode for AliasCategoryUpdateDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            category: dec.field(m, "Category")?,
+            last_change: dec.field(m, "LastChange")?,
+        })
+    }
+}
+
 impl UaStructure for AliasCategoryUpdateDataType {
     const TYPE_NAME: &'static str = "AliasCategoryUpdateDataType";
     fn data_type_id() -> NodeId {
@@ -10710,6 +16828,15 @@ impl UaStructure for AliasCategoryUpdateDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 24338)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 24370))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -10740,6 +16867,33 @@ impl BinaryDecode for AliasUpdateDataType {
     }
 }
 
+impl JsonFields for AliasUpdateDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ApplicationUri", &self.application_uri)?;
+        enc.field("Categories", &self.categories)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AliasUpdateDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.application_uri.json_is_default() && self.categories.json_is_default()
+    }
+}
+
+impl JsonDecode for AliasUpdateDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            application_uri: dec.field(m, "ApplicationUri")?,
+            categories: dec.field(m, "Categories")?,
+        })
+    }
+}
+
 impl UaStructure for AliasUpdateDataType {
     const TYPE_NAME: &'static str = "AliasUpdateDataType";
     fn data_type_id() -> NodeId {
@@ -10747,6 +16901,15 @@ impl UaStructure for AliasUpdateDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 24339)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 24371))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -10780,6 +16943,37 @@ impl BinaryDecode for UserManagementDataType {
     }
 }
 
+impl JsonFields for UserManagementDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("UserName", &self.user_name)?;
+        enc.field("UserConfiguration", &self.user_configuration)?;
+        enc.field("Description", &self.description)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for UserManagementDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.user_name.json_is_default()
+            && self.user_configuration.json_is_default()
+            && self.description.json_is_default()
+    }
+}
+
+impl JsonDecode for UserManagementDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            user_name: dec.field(m, "UserName")?,
+            user_configuration: dec.field(m, "UserConfiguration")?,
+            description: dec.field(m, "Description")?,
+        })
+    }
+}
+
 impl UaStructure for UserManagementDataType {
     const TYPE_NAME: &'static str = "UserManagementDataType";
     fn data_type_id() -> NodeId {
@@ -10787,6 +16981,15 @@ impl UaStructure for UserManagementDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 24292)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 24300))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -10826,6 +17029,40 @@ impl BinaryDecode for PriorityMappingEntryType {
     }
 }
 
+impl JsonFields for PriorityMappingEntryType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MappingUri", &self.mapping_uri)?;
+        enc.field("PriorityLabel", &self.priority_label)?;
+        enc.field("PriorityValue_PCP", &self.priority_value_pcp)?;
+        enc.field("PriorityValue_DSCP", &self.priority_value_dscp)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PriorityMappingEntryType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.mapping_uri.json_is_default()
+            && self.priority_label.json_is_default()
+            && self.priority_value_pcp.json_is_default()
+            && self.priority_value_dscp.json_is_default()
+    }
+}
+
+impl JsonDecode for PriorityMappingEntryType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            mapping_uri: dec.field(m, "MappingUri")?,
+            priority_label: dec.field(m, "PriorityLabel")?,
+            priority_value_pcp: dec.field(m, "PriorityValue_PCP")?,
+            priority_value_dscp: dec.field(m, "PriorityValue_DSCP")?,
+        })
+    }
+}
+
 impl UaStructure for PriorityMappingEntryType {
     const TYPE_NAME: &'static str = "PriorityMappingEntryType";
     fn data_type_id() -> NodeId {
@@ -10833,6 +17070,15 @@ impl UaStructure for PriorityMappingEntryType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 25239)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 25247))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -10880,6 +17126,46 @@ impl BinaryDecode for LldpManagementAddressTxPortType {
     }
 }
 
+impl JsonFields for LldpManagementAddressTxPortType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("AddressSubtype", &self.address_subtype)?;
+        enc.field("ManAddress", &self.man_address)?;
+        enc.field("TxEnable", &self.tx_enable)?;
+        enc.field("AddrLen", &self.addr_len)?;
+        enc.field("IfSubtype", &self.if_subtype)?;
+        enc.field("IfId", &self.if_id)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for LldpManagementAddressTxPortType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.address_subtype.json_is_default()
+            && self.man_address.json_is_default()
+            && self.tx_enable.json_is_default()
+            && self.addr_len.json_is_default()
+            && self.if_subtype.json_is_default()
+            && self.if_id.json_is_default()
+    }
+}
+
+impl JsonDecode for LldpManagementAddressTxPortType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            address_subtype: dec.field(m, "AddressSubtype")?,
+            man_address: dec.field(m, "ManAddress")?,
+            tx_enable: dec.field(m, "TxEnable")?,
+            addr_len: dec.field(m, "AddrLen")?,
+            if_subtype: dec.field(m, "IfSubtype")?,
+            if_id: dec.field(m, "IfId")?,
+        })
+    }
+}
+
 impl UaStructure for LldpManagementAddressTxPortType {
     const TYPE_NAME: &'static str = "LldpManagementAddressTxPortType";
     fn data_type_id() -> NodeId {
@@ -10887,6 +17173,15 @@ impl UaStructure for LldpManagementAddressTxPortType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 19079)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19299))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -10926,6 +17221,40 @@ impl BinaryDecode for LldpManagementAddressType {
     }
 }
 
+impl JsonFields for LldpManagementAddressType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("AddressSubtype", &self.address_subtype)?;
+        enc.field("Address", &self.address)?;
+        enc.field("IfSubtype", &self.if_subtype)?;
+        enc.field("IfId", &self.if_id)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for LldpManagementAddressType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.address_subtype.json_is_default()
+            && self.address.json_is_default()
+            && self.if_subtype.json_is_default()
+            && self.if_id.json_is_default()
+    }
+}
+
+impl JsonDecode for LldpManagementAddressType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            address_subtype: dec.field(m, "AddressSubtype")?,
+            address: dec.field(m, "Address")?,
+            if_subtype: dec.field(m, "IfSubtype")?,
+            if_id: dec.field(m, "IfId")?,
+        })
+    }
+}
+
 impl UaStructure for LldpManagementAddressType {
     const TYPE_NAME: &'static str = "LldpManagementAddressType";
     fn data_type_id() -> NodeId {
@@ -10933,6 +17262,15 @@ impl UaStructure for LldpManagementAddressType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 19080)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19300))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -10963,6 +17301,33 @@ impl BinaryDecode for LldpTlvType {
     }
 }
 
+impl JsonFields for LldpTlvType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("TlvType", &self.tlv_type)?;
+        enc.field("TlvInfo", &self.tlv_info)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for LldpTlvType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.tlv_type.json_is_default() && self.tlv_info.json_is_default()
+    }
+}
+
+impl JsonDecode for LldpTlvType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            tlv_type: dec.field(m, "TlvType")?,
+            tlv_info: dec.field(m, "TlvInfo")?,
+        })
+    }
+}
+
 impl UaStructure for LldpTlvType {
     const TYPE_NAME: &'static str = "LldpTlvType";
     fn data_type_id() -> NodeId {
@@ -10970,6 +17335,15 @@ impl UaStructure for LldpTlvType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 19081)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19301))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11009,6 +17383,40 @@ impl BinaryDecode for ReferenceDescriptionDataType {
     }
 }
 
+impl JsonFields for ReferenceDescriptionDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SourceNode", &self.source_node)?;
+        enc.field("ReferenceType", &self.reference_type)?;
+        enc.field("IsForward", &self.is_forward)?;
+        enc.field("TargetNode", &self.target_node)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReferenceDescriptionDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.source_node.json_is_default()
+            && self.reference_type.json_is_default()
+            && self.is_forward.json_is_default()
+            && self.target_node.json_is_default()
+    }
+}
+
+impl JsonDecode for ReferenceDescriptionDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            source_node: dec.field(m, "SourceNode")?,
+            reference_type: dec.field(m, "ReferenceType")?,
+            is_forward: dec.field(m, "IsForward")?,
+            target_node: dec.field(m, "TargetNode")?,
+        })
+    }
+}
+
 impl UaStructure for ReferenceDescriptionDataType {
     const TYPE_NAME: &'static str = "ReferenceDescriptionDataType";
     fn data_type_id() -> NodeId {
@@ -11016,6 +17424,15 @@ impl UaStructure for ReferenceDescriptionDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 32661)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 32677))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11049,6 +17466,37 @@ impl BinaryDecode for ReferenceListEntryDataType {
     }
 }
 
+impl JsonFields for ReferenceListEntryDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ReferenceType", &self.reference_type)?;
+        enc.field("IsForward", &self.is_forward)?;
+        enc.field("TargetNode", &self.target_node)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReferenceListEntryDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.reference_type.json_is_default()
+            && self.is_forward.json_is_default()
+            && self.target_node.json_is_default()
+    }
+}
+
+impl JsonDecode for ReferenceListEntryDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            reference_type: dec.field(m, "ReferenceType")?,
+            is_forward: dec.field(m, "IsForward")?,
+            target_node: dec.field(m, "TargetNode")?,
+        })
+    }
+}
+
 impl UaStructure for ReferenceListEntryDataType {
     const TYPE_NAME: &'static str = "ReferenceListEntryDataType";
     fn data_type_id() -> NodeId {
@@ -11056,6 +17504,15 @@ impl UaStructure for ReferenceListEntryDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 32662)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 32678))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11111,6 +17568,52 @@ impl BinaryDecode for LogRecord {
     }
 }
 
+impl JsonFields for LogRecord {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Time", &self.time)?;
+        enc.field("Severity", &self.severity)?;
+        enc.field("EventType", &self.event_type)?;
+        enc.field("SourceNode", &self.source_node)?;
+        enc.field("SourceName", &self.source_name)?;
+        enc.field("Message", &self.message)?;
+        enc.field("TraceContext", &self.trace_context)?;
+        enc.field("AdditionalData", &self.additional_data)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for LogRecord {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.time.json_is_default()
+            && self.severity.json_is_default()
+            && self.event_type.json_is_default()
+            && self.source_node.json_is_default()
+            && self.source_name.json_is_default()
+            && self.message.json_is_default()
+            && self.trace_context.json_is_default()
+            && self.additional_data.json_is_default()
+    }
+}
+
+impl JsonDecode for LogRecord {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            time: dec.field(m, "Time")?,
+            severity: dec.field(m, "Severity")?,
+            event_type: dec.field(m, "EventType")?,
+            source_node: dec.field(m, "SourceNode")?,
+            source_name: dec.field(m, "SourceName")?,
+            message: dec.field(m, "Message")?,
+            trace_context: dec.field(m, "TraceContext")?,
+            additional_data: dec.field(m, "AdditionalData")?,
+        })
+    }
+}
+
 impl UaStructure for LogRecord {
     const TYPE_NAME: &'static str = "LogRecord";
     fn data_type_id() -> NodeId {
@@ -11118,6 +17621,15 @@ impl UaStructure for LogRecord {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 19379)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19387))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11145,6 +17657,31 @@ impl BinaryDecode for LogRecordsDataType {
     }
 }
 
+impl JsonFields for LogRecordsDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("LogRecordArray", &self.log_record_array)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for LogRecordsDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.log_record_array.json_is_default()
+    }
+}
+
+impl JsonDecode for LogRecordsDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            log_record_array: dec.field(m, "LogRecordArray")?,
+        })
+    }
+}
+
 impl UaStructure for LogRecordsDataType {
     const TYPE_NAME: &'static str = "LogRecordsDataType";
     fn data_type_id() -> NodeId {
@@ -11152,6 +17689,15 @@ impl UaStructure for LogRecordsDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 19753)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19803))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11182,6 +17728,33 @@ impl BinaryDecode for SpanContextDataType {
     }
 }
 
+impl JsonFields for SpanContextDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("TraceId", &self.trace_id)?;
+        enc.field("SpanId", &self.span_id)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SpanContextDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.trace_id.json_is_default() && self.span_id.json_is_default()
+    }
+}
+
+impl JsonDecode for SpanContextDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            trace_id: dec.field(m, "TraceId")?,
+            span_id: dec.field(m, "SpanId")?,
+        })
+    }
+}
+
 impl UaStructure for SpanContextDataType {
     const TYPE_NAME: &'static str = "SpanContextDataType";
     fn data_type_id() -> NodeId {
@@ -11189,6 +17762,15 @@ impl UaStructure for SpanContextDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 19754)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19804))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11228,6 +17810,40 @@ impl BinaryDecode for TraceContextDataType {
     }
 }
 
+impl JsonFields for TraceContextDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("TraceId", &self.trace_id)?;
+        enc.field("SpanId", &self.span_id)?;
+        enc.field("ParentSpanId", &self.parent_span_id)?;
+        enc.field("ParentIdentifier", &self.parent_identifier)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for TraceContextDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.trace_id.json_is_default()
+            && self.span_id.json_is_default()
+            && self.parent_span_id.json_is_default()
+            && self.parent_identifier.json_is_default()
+    }
+}
+
+impl JsonDecode for TraceContextDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            trace_id: dec.field(m, "TraceId")?,
+            span_id: dec.field(m, "SpanId")?,
+            parent_span_id: dec.field(m, "ParentSpanId")?,
+            parent_identifier: dec.field(m, "ParentIdentifier")?,
+        })
+    }
+}
+
 impl UaStructure for TraceContextDataType {
     const TYPE_NAME: &'static str = "TraceContextDataType";
     fn data_type_id() -> NodeId {
@@ -11235,6 +17851,15 @@ impl UaStructure for TraceContextDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 19755)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19805))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11265,6 +17890,33 @@ impl BinaryDecode for NameValuePair {
     }
 }
 
+impl JsonFields for NameValuePair {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("Value", &self.value)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for NameValuePair {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default() && self.value.json_is_default()
+    }
+}
+
+impl JsonDecode for NameValuePair {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            value: dec.field(m, "Value")?,
+        })
+    }
+}
+
 impl UaStructure for NameValuePair {
     const TYPE_NAME: &'static str = "NameValuePair";
     fn data_type_id() -> NodeId {
@@ -11272,6 +17924,15 @@ impl UaStructure for NameValuePair {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 19756)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 19806))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11302,6 +17963,33 @@ impl BinaryDecode for RolePermissionType {
     }
 }
 
+impl JsonFields for RolePermissionType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RoleId", &self.role_id)?;
+        enc.field("Permissions", &self.permissions)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for RolePermissionType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.role_id.json_is_default() && self.permissions.json_is_default()
+    }
+}
+
+impl JsonDecode for RolePermissionType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            role_id: dec.field(m, "RoleId")?,
+            permissions: dec.field(m, "Permissions")?,
+        })
+    }
+}
+
 impl UaStructure for RolePermissionType {
     const TYPE_NAME: &'static str = "RolePermissionType";
     fn data_type_id() -> NodeId {
@@ -11309,6 +17997,15 @@ impl UaStructure for RolePermissionType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 128)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15062))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11331,6 +18028,28 @@ impl BinaryDecode for DataTypeDefinition {
     }
 }
 
+impl JsonFields for DataTypeDefinition {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for DataTypeDefinition {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for DataTypeDefinition {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for DataTypeDefinition {
     const TYPE_NAME: &'static str = "DataTypeDefinition";
     fn data_type_id() -> NodeId {
@@ -11338,6 +18057,15 @@ impl UaStructure for DataTypeDefinition {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 121)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15063))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11389,6 +18117,49 @@ impl BinaryDecode for StructureField {
     }
 }
 
+impl JsonFields for StructureField {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("Description", &self.description)?;
+        enc.field("DataType", &self.data_type)?;
+        enc.field("ValueRank", &self.value_rank)?;
+        enc.field("ArrayDimensions", &self.array_dimensions)?;
+        enc.field("MaxStringLength", &self.max_string_length)?;
+        enc.field("IsOptional", &self.is_optional)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for StructureField {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.description.json_is_default()
+            && self.data_type.json_is_default()
+            && self.value_rank.json_is_default()
+            && self.array_dimensions.json_is_default()
+            && self.max_string_length.json_is_default()
+            && self.is_optional.json_is_default()
+    }
+}
+
+impl JsonDecode for StructureField {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            description: dec.field(m, "Description")?,
+            data_type: dec.field(m, "DataType")?,
+            value_rank: dec.field(m, "ValueRank")?,
+            array_dimensions: dec.field(m, "ArrayDimensions")?,
+            max_string_length: dec.field(m, "MaxStringLength")?,
+            is_optional: dec.field(m, "IsOptional")?,
+        })
+    }
+}
+
 impl UaStructure for StructureField {
     const TYPE_NAME: &'static str = "StructureField";
     fn data_type_id() -> NodeId {
@@ -11396,6 +18167,15 @@ impl UaStructure for StructureField {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 14844)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15065))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11435,6 +18215,40 @@ impl BinaryDecode for StructureDefinition {
     }
 }
 
+impl JsonFields for StructureDefinition {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("DefaultEncodingId", &self.default_encoding_id)?;
+        enc.field("BaseDataType", &self.base_data_type)?;
+        enc.field("StructureType", &self.structure_type)?;
+        enc.field("Fields", &self.fields)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for StructureDefinition {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.default_encoding_id.json_is_default()
+            && self.base_data_type.json_is_default()
+            && self.structure_type.json_is_default()
+            && self.fields.json_is_default()
+    }
+}
+
+impl JsonDecode for StructureDefinition {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            default_encoding_id: dec.field(m, "DefaultEncodingId")?,
+            base_data_type: dec.field(m, "BaseDataType")?,
+            structure_type: dec.field(m, "StructureType")?,
+            fields: dec.field(m, "Fields")?,
+        })
+    }
+}
+
 impl UaStructure for StructureDefinition {
     const TYPE_NAME: &'static str = "StructureDefinition";
     fn data_type_id() -> NodeId {
@@ -11442,6 +18256,15 @@ impl UaStructure for StructureDefinition {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 122)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15066))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11469,6 +18292,31 @@ impl BinaryDecode for EnumDefinition {
     }
 }
 
+impl JsonFields for EnumDefinition {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Fields", &self.fields)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for EnumDefinition {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.fields.json_is_default()
+    }
+}
+
+impl JsonDecode for EnumDefinition {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            fields: dec.field(m, "Fields")?,
+        })
+    }
+}
+
 impl UaStructure for EnumDefinition {
     const TYPE_NAME: &'static str = "EnumDefinition";
     fn data_type_id() -> NodeId {
@@ -11476,6 +18324,15 @@ impl UaStructure for EnumDefinition {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 123)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15067))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11519,6 +18376,43 @@ impl BinaryDecode for Argument {
     }
 }
 
+impl JsonFields for Argument {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Name", &self.name)?;
+        enc.field("DataType", &self.data_type)?;
+        enc.field("ValueRank", &self.value_rank)?;
+        enc.field("ArrayDimensions", &self.array_dimensions)?;
+        enc.field("Description", &self.description)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for Argument {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.name.json_is_default()
+            && self.data_type.json_is_default()
+            && self.value_rank.json_is_default()
+            && self.array_dimensions.json_is_default()
+            && self.description.json_is_default()
+    }
+}
+
+impl JsonDecode for Argument {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            name: dec.field(m, "Name")?,
+            data_type: dec.field(m, "DataType")?,
+            value_rank: dec.field(m, "ValueRank")?,
+            array_dimensions: dec.field(m, "ArrayDimensions")?,
+            description: dec.field(m, "Description")?,
+        })
+    }
+}
+
 impl UaStructure for Argument {
     const TYPE_NAME: &'static str = "Argument";
     fn data_type_id() -> NodeId {
@@ -11526,6 +18420,15 @@ impl UaStructure for Argument {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 298)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15081))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11559,6 +18462,37 @@ impl BinaryDecode for EnumValueType {
     }
 }
 
+impl JsonFields for EnumValueType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Value", &self.value)?;
+        enc.field("DisplayName", &self.display_name)?;
+        enc.field("Description", &self.description)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for EnumValueType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.value.json_is_default()
+            && self.display_name.json_is_default()
+            && self.description.json_is_default()
+    }
+}
+
+impl JsonDecode for EnumValueType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            value: dec.field(m, "Value")?,
+            display_name: dec.field(m, "DisplayName")?,
+            description: dec.field(m, "Description")?,
+        })
+    }
+}
+
 impl UaStructure for EnumValueType {
     const TYPE_NAME: &'static str = "EnumValueType";
     fn data_type_id() -> NodeId {
@@ -11566,6 +18500,15 @@ impl UaStructure for EnumValueType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 8251)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15082))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11605,6 +18548,40 @@ impl BinaryDecode for EnumField {
     }
 }
 
+impl JsonFields for EnumField {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Value", &self.value)?;
+        enc.field("DisplayName", &self.display_name)?;
+        enc.field("Description", &self.description)?;
+        enc.field("Name", &self.name)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for EnumField {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.value.json_is_default()
+            && self.display_name.json_is_default()
+            && self.description.json_is_default()
+            && self.name.json_is_default()
+    }
+}
+
+impl JsonDecode for EnumField {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            value: dec.field(m, "Value")?,
+            display_name: dec.field(m, "DisplayName")?,
+            description: dec.field(m, "Description")?,
+            name: dec.field(m, "Name")?,
+        })
+    }
+}
+
 impl UaStructure for EnumField {
     const TYPE_NAME: &'static str = "EnumField";
     fn data_type_id() -> NodeId {
@@ -11612,6 +18589,15 @@ impl UaStructure for EnumField {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 14845)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15083))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11642,6 +18628,33 @@ impl BinaryDecode for OptionSet {
     }
 }
 
+impl JsonFields for OptionSet {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Value", &self.value)?;
+        enc.field("ValidBits", &self.valid_bits)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for OptionSet {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.value.json_is_default() && self.valid_bits.json_is_default()
+    }
+}
+
+impl JsonDecode for OptionSet {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            value: dec.field(m, "Value")?,
+            valid_bits: dec.field(m, "ValidBits")?,
+        })
+    }
+}
+
 impl UaStructure for OptionSet {
     const TYPE_NAME: &'static str = "OptionSet";
     fn data_type_id() -> NodeId {
@@ -11649,6 +18662,15 @@ impl UaStructure for OptionSet {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 12765)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15084))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11679,6 +18701,33 @@ impl BinaryDecode for TimeZoneDataType {
     }
 }
 
+impl JsonFields for TimeZoneDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Offset", &self.offset)?;
+        enc.field("DaylightSavingInOffset", &self.daylight_saving_in_offset)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for TimeZoneDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.offset.json_is_default() && self.daylight_saving_in_offset.json_is_default()
+    }
+}
+
+impl JsonDecode for TimeZoneDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            offset: dec.field(m, "Offset")?,
+            daylight_saving_in_offset: dec.field(m, "DaylightSavingInOffset")?,
+        })
+    }
+}
+
 impl UaStructure for TimeZoneDataType {
     const TYPE_NAME: &'static str = "TimeZoneDataType";
     fn data_type_id() -> NodeId {
@@ -11686,6 +18735,15 @@ impl UaStructure for TimeZoneDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 8917)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15086))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11737,6 +18795,49 @@ impl BinaryDecode for ApplicationDescription {
     }
 }
 
+impl JsonFields for ApplicationDescription {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ApplicationUri", &self.application_uri)?;
+        enc.field("ProductUri", &self.product_uri)?;
+        enc.field("ApplicationName", &self.application_name)?;
+        enc.field("ApplicationType", &self.application_type)?;
+        enc.field("GatewayServerUri", &self.gateway_server_uri)?;
+        enc.field("DiscoveryProfileUri", &self.discovery_profile_uri)?;
+        enc.field("DiscoveryUrls", &self.discovery_urls)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ApplicationDescription {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.application_uri.json_is_default()
+            && self.product_uri.json_is_default()
+            && self.application_name.json_is_default()
+            && self.application_type.json_is_default()
+            && self.gateway_server_uri.json_is_default()
+            && self.discovery_profile_uri.json_is_default()
+            && self.discovery_urls.json_is_default()
+    }
+}
+
+impl JsonDecode for ApplicationDescription {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            application_uri: dec.field(m, "ApplicationUri")?,
+            product_uri: dec.field(m, "ProductUri")?,
+            application_name: dec.field(m, "ApplicationName")?,
+            application_type: dec.field(m, "ApplicationType")?,
+            gateway_server_uri: dec.field(m, "GatewayServerUri")?,
+            discovery_profile_uri: dec.field(m, "DiscoveryProfileUri")?,
+            discovery_urls: dec.field(m, "DiscoveryUrls")?,
+        })
+    }
+}
+
 impl UaStructure for ApplicationDescription {
     const TYPE_NAME: &'static str = "ApplicationDescription";
     fn data_type_id() -> NodeId {
@@ -11744,6 +18845,15 @@ impl UaStructure for ApplicationDescription {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 310)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15087))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11795,6 +18905,49 @@ impl BinaryDecode for RequestHeader {
     }
 }
 
+impl JsonFields for RequestHeader {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("AuthenticationToken", &self.authentication_token)?;
+        enc.field("Timestamp", &self.timestamp)?;
+        enc.field("RequestHandle", &self.request_handle)?;
+        enc.field("ReturnDiagnostics", &self.return_diagnostics)?;
+        enc.field("AuditEntryId", &self.audit_entry_id)?;
+        enc.field("TimeoutHint", &self.timeout_hint)?;
+        enc.field("AdditionalHeader", &self.additional_header)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for RequestHeader {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.authentication_token.json_is_default()
+            && self.timestamp.json_is_default()
+            && self.request_handle.json_is_default()
+            && self.return_diagnostics.json_is_default()
+            && self.audit_entry_id.json_is_default()
+            && self.timeout_hint.json_is_default()
+            && self.additional_header.json_is_default()
+    }
+}
+
+impl JsonDecode for RequestHeader {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            authentication_token: dec.field(m, "AuthenticationToken")?,
+            timestamp: dec.field(m, "Timestamp")?,
+            request_handle: dec.field(m, "RequestHandle")?,
+            return_diagnostics: dec.field(m, "ReturnDiagnostics")?,
+            audit_entry_id: dec.field(m, "AuditEntryId")?,
+            timeout_hint: dec.field(m, "TimeoutHint")?,
+            additional_header: dec.field(m, "AdditionalHeader")?,
+        })
+    }
+}
+
 impl UaStructure for RequestHeader {
     const TYPE_NAME: &'static str = "RequestHeader";
     fn data_type_id() -> NodeId {
@@ -11802,6 +18955,15 @@ impl UaStructure for RequestHeader {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 391)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15088))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11849,6 +19011,46 @@ impl BinaryDecode for ResponseHeader {
     }
 }
 
+impl JsonFields for ResponseHeader {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Timestamp", &self.timestamp)?;
+        enc.field("RequestHandle", &self.request_handle)?;
+        enc.field("ServiceResult", &self.service_result)?;
+        enc.field("ServiceDiagnostics", &self.service_diagnostics)?;
+        enc.field("StringTable", &self.string_table)?;
+        enc.field("AdditionalHeader", &self.additional_header)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ResponseHeader {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.timestamp.json_is_default()
+            && self.request_handle.json_is_default()
+            && self.service_result.json_is_default()
+            && self.service_diagnostics.json_is_default()
+            && self.string_table.json_is_default()
+            && self.additional_header.json_is_default()
+    }
+}
+
+impl JsonDecode for ResponseHeader {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            timestamp: dec.field(m, "Timestamp")?,
+            request_handle: dec.field(m, "RequestHandle")?,
+            service_result: dec.field(m, "ServiceResult")?,
+            service_diagnostics: dec.field(m, "ServiceDiagnostics")?,
+            string_table: dec.field(m, "StringTable")?,
+            additional_header: dec.field(m, "AdditionalHeader")?,
+        })
+    }
+}
+
 impl UaStructure for ResponseHeader {
     const TYPE_NAME: &'static str = "ResponseHeader";
     fn data_type_id() -> NodeId {
@@ -11856,6 +19058,15 @@ impl UaStructure for ResponseHeader {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 394)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15089))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11883,6 +19094,31 @@ impl BinaryDecode for ServiceFault {
     }
 }
 
+impl JsonFields for ServiceFault {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ServiceFault {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+    }
+}
+
+impl JsonDecode for ServiceFault {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+        })
+    }
+}
+
 impl UaStructure for ServiceFault {
     const TYPE_NAME: &'static str = "ServiceFault";
     fn data_type_id() -> NodeId {
@@ -11890,6 +19126,15 @@ impl UaStructure for ServiceFault {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 397)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15090))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11933,6 +19178,43 @@ impl BinaryDecode for SessionlessInvokeRequestType {
     }
 }
 
+impl JsonFields for SessionlessInvokeRequestType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("UrisVersion", &self.uris_version)?;
+        enc.field("NamespaceUris", &self.namespace_uris)?;
+        enc.field("ServerUris", &self.server_uris)?;
+        enc.field("LocaleIds", &self.locale_ids)?;
+        enc.field("ServiceId", &self.service_id)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SessionlessInvokeRequestType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.uris_version.json_is_default()
+            && self.namespace_uris.json_is_default()
+            && self.server_uris.json_is_default()
+            && self.locale_ids.json_is_default()
+            && self.service_id.json_is_default()
+    }
+}
+
+impl JsonDecode for SessionlessInvokeRequestType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            uris_version: dec.field(m, "UrisVersion")?,
+            namespace_uris: dec.field(m, "NamespaceUris")?,
+            server_uris: dec.field(m, "ServerUris")?,
+            locale_ids: dec.field(m, "LocaleIds")?,
+            service_id: dec.field(m, "ServiceId")?,
+        })
+    }
+}
+
 impl UaStructure for SessionlessInvokeRequestType {
     const TYPE_NAME: &'static str = "SessionlessInvokeRequestType";
     fn data_type_id() -> NodeId {
@@ -11940,6 +19222,15 @@ impl UaStructure for SessionlessInvokeRequestType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 15903)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15091))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -11973,6 +19264,37 @@ impl BinaryDecode for SessionlessInvokeResponseType {
     }
 }
 
+impl JsonFields for SessionlessInvokeResponseType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NamespaceUris", &self.namespace_uris)?;
+        enc.field("ServerUris", &self.server_uris)?;
+        enc.field("ServiceId", &self.service_id)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SessionlessInvokeResponseType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.namespace_uris.json_is_default()
+            && self.server_uris.json_is_default()
+            && self.service_id.json_is_default()
+    }
+}
+
+impl JsonDecode for SessionlessInvokeResponseType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            namespace_uris: dec.field(m, "NamespaceUris")?,
+            server_uris: dec.field(m, "ServerUris")?,
+            service_id: dec.field(m, "ServiceId")?,
+        })
+    }
+}
+
 impl UaStructure for SessionlessInvokeResponseType {
     const TYPE_NAME: &'static str = "SessionlessInvokeResponseType";
     fn data_type_id() -> NodeId {
@@ -11980,6 +19302,15 @@ impl UaStructure for SessionlessInvokeResponseType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 21001)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15092))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12019,6 +19350,40 @@ impl BinaryDecode for FindServersRequest {
     }
 }
 
+impl JsonFields for FindServersRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("EndpointUrl", &self.endpoint_url)?;
+        enc.field("LocaleIds", &self.locale_ids)?;
+        enc.field("ServerUris", &self.server_uris)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for FindServersRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.endpoint_url.json_is_default()
+            && self.locale_ids.json_is_default()
+            && self.server_uris.json_is_default()
+    }
+}
+
+impl JsonDecode for FindServersRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            endpoint_url: dec.field(m, "EndpointUrl")?,
+            locale_ids: dec.field(m, "LocaleIds")?,
+            server_uris: dec.field(m, "ServerUris")?,
+        })
+    }
+}
+
 impl UaStructure for FindServersRequest {
     const TYPE_NAME: &'static str = "FindServersRequest";
     fn data_type_id() -> NodeId {
@@ -12026,6 +19391,15 @@ impl UaStructure for FindServersRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 422)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15093))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12056,6 +19430,33 @@ impl BinaryDecode for FindServersResponse {
     }
 }
 
+impl JsonFields for FindServersResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Servers", &self.servers)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for FindServersResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default() && self.servers.json_is_default()
+    }
+}
+
+impl JsonDecode for FindServersResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            servers: dec.field(m, "Servers")?,
+        })
+    }
+}
+
 impl UaStructure for FindServersResponse {
     const TYPE_NAME: &'static str = "FindServersResponse";
     fn data_type_id() -> NodeId {
@@ -12063,6 +19464,15 @@ impl UaStructure for FindServersResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 425)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15094))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12102,6 +19512,40 @@ impl BinaryDecode for ServerOnNetwork {
     }
 }
 
+impl JsonFields for ServerOnNetwork {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RecordId", &self.record_id)?;
+        enc.field("ServerName", &self.server_name)?;
+        enc.field("DiscoveryUrl", &self.discovery_url)?;
+        enc.field("ServerCapabilities", &self.server_capabilities)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ServerOnNetwork {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.record_id.json_is_default()
+            && self.server_name.json_is_default()
+            && self.discovery_url.json_is_default()
+            && self.server_capabilities.json_is_default()
+    }
+}
+
+impl JsonDecode for ServerOnNetwork {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            record_id: dec.field(m, "RecordId")?,
+            server_name: dec.field(m, "ServerName")?,
+            discovery_url: dec.field(m, "DiscoveryUrl")?,
+            server_capabilities: dec.field(m, "ServerCapabilities")?,
+        })
+    }
+}
+
 impl UaStructure for ServerOnNetwork {
     const TYPE_NAME: &'static str = "ServerOnNetwork";
     fn data_type_id() -> NodeId {
@@ -12109,6 +19553,15 @@ impl UaStructure for ServerOnNetwork {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 12207)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15095))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12148,6 +19601,40 @@ impl BinaryDecode for FindServersOnNetworkRequest {
     }
 }
 
+impl JsonFields for FindServersOnNetworkRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("StartingRecordId", &self.starting_record_id)?;
+        enc.field("MaxRecordsToReturn", &self.max_records_to_return)?;
+        enc.field("ServerCapabilityFilter", &self.server_capability_filter)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for FindServersOnNetworkRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.starting_record_id.json_is_default()
+            && self.max_records_to_return.json_is_default()
+            && self.server_capability_filter.json_is_default()
+    }
+}
+
+impl JsonDecode for FindServersOnNetworkRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            starting_record_id: dec.field(m, "StartingRecordId")?,
+            max_records_to_return: dec.field(m, "MaxRecordsToReturn")?,
+            server_capability_filter: dec.field(m, "ServerCapabilityFilter")?,
+        })
+    }
+}
+
 impl UaStructure for FindServersOnNetworkRequest {
     const TYPE_NAME: &'static str = "FindServersOnNetworkRequest";
     fn data_type_id() -> NodeId {
@@ -12155,6 +19642,15 @@ impl UaStructure for FindServersOnNetworkRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 12208)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15096))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12188,6 +19684,37 @@ impl BinaryDecode for FindServersOnNetworkResponse {
     }
 }
 
+impl JsonFields for FindServersOnNetworkResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("LastCounterResetTime", &self.last_counter_reset_time)?;
+        enc.field("Servers", &self.servers)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for FindServersOnNetworkResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.last_counter_reset_time.json_is_default()
+            && self.servers.json_is_default()
+    }
+}
+
+impl JsonDecode for FindServersOnNetworkResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            last_counter_reset_time: dec.field(m, "LastCounterResetTime")?,
+            servers: dec.field(m, "Servers")?,
+        })
+    }
+}
+
 impl UaStructure for FindServersOnNetworkResponse {
     const TYPE_NAME: &'static str = "FindServersOnNetworkResponse";
     fn data_type_id() -> NodeId {
@@ -12195,6 +19722,15 @@ impl UaStructure for FindServersOnNetworkResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 12209)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15097))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12238,6 +19774,43 @@ impl BinaryDecode for UserTokenPolicy {
     }
 }
 
+impl JsonFields for UserTokenPolicy {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("PolicyId", &self.policy_id)?;
+        enc.field("TokenType", &self.token_type)?;
+        enc.field("IssuedTokenType", &self.issued_token_type)?;
+        enc.field("IssuerEndpointUrl", &self.issuer_endpoint_url)?;
+        enc.field("SecurityPolicyUri", &self.security_policy_uri)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for UserTokenPolicy {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.policy_id.json_is_default()
+            && self.token_type.json_is_default()
+            && self.issued_token_type.json_is_default()
+            && self.issuer_endpoint_url.json_is_default()
+            && self.security_policy_uri.json_is_default()
+    }
+}
+
+impl JsonDecode for UserTokenPolicy {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            policy_id: dec.field(m, "PolicyId")?,
+            token_type: dec.field(m, "TokenType")?,
+            issued_token_type: dec.field(m, "IssuedTokenType")?,
+            issuer_endpoint_url: dec.field(m, "IssuerEndpointUrl")?,
+            security_policy_uri: dec.field(m, "SecurityPolicyUri")?,
+        })
+    }
+}
+
 impl UaStructure for UserTokenPolicy {
     const TYPE_NAME: &'static str = "UserTokenPolicy";
     fn data_type_id() -> NodeId {
@@ -12245,6 +19818,15 @@ impl UaStructure for UserTokenPolicy {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 306)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15098))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12300,6 +19882,52 @@ impl BinaryDecode for EndpointDescription {
     }
 }
 
+impl JsonFields for EndpointDescription {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("EndpointUrl", &self.endpoint_url)?;
+        enc.field("Server", &self.server)?;
+        enc.field("ServerCertificate", &self.server_certificate)?;
+        enc.field("SecurityMode", &self.security_mode)?;
+        enc.field("SecurityPolicyUri", &self.security_policy_uri)?;
+        enc.field("UserIdentityTokens", &self.user_identity_tokens)?;
+        enc.field("TransportProfileUri", &self.transport_profile_uri)?;
+        enc.field("SecurityLevel", &self.security_level)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for EndpointDescription {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.endpoint_url.json_is_default()
+            && self.server.json_is_default()
+            && self.server_certificate.json_is_default()
+            && self.security_mode.json_is_default()
+            && self.security_policy_uri.json_is_default()
+            && self.user_identity_tokens.json_is_default()
+            && self.transport_profile_uri.json_is_default()
+            && self.security_level.json_is_default()
+    }
+}
+
+impl JsonDecode for EndpointDescription {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            endpoint_url: dec.field(m, "EndpointUrl")?,
+            server: dec.field(m, "Server")?,
+            server_certificate: dec.field(m, "ServerCertificate")?,
+            security_mode: dec.field(m, "SecurityMode")?,
+            security_policy_uri: dec.field(m, "SecurityPolicyUri")?,
+            user_identity_tokens: dec.field(m, "UserIdentityTokens")?,
+            transport_profile_uri: dec.field(m, "TransportProfileUri")?,
+            security_level: dec.field(m, "SecurityLevel")?,
+        })
+    }
+}
+
 impl UaStructure for EndpointDescription {
     const TYPE_NAME: &'static str = "EndpointDescription";
     fn data_type_id() -> NodeId {
@@ -12307,6 +19935,15 @@ impl UaStructure for EndpointDescription {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 314)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15099))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12346,6 +19983,40 @@ impl BinaryDecode for GetEndpointsRequest {
     }
 }
 
+impl JsonFields for GetEndpointsRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("EndpointUrl", &self.endpoint_url)?;
+        enc.field("LocaleIds", &self.locale_ids)?;
+        enc.field("ProfileUris", &self.profile_uris)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for GetEndpointsRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.endpoint_url.json_is_default()
+            && self.locale_ids.json_is_default()
+            && self.profile_uris.json_is_default()
+    }
+}
+
+impl JsonDecode for GetEndpointsRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            endpoint_url: dec.field(m, "EndpointUrl")?,
+            locale_ids: dec.field(m, "LocaleIds")?,
+            profile_uris: dec.field(m, "ProfileUris")?,
+        })
+    }
+}
+
 impl UaStructure for GetEndpointsRequest {
     const TYPE_NAME: &'static str = "GetEndpointsRequest";
     fn data_type_id() -> NodeId {
@@ -12353,6 +20024,15 @@ impl UaStructure for GetEndpointsRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 428)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15100))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12383,6 +20063,33 @@ impl BinaryDecode for GetEndpointsResponse {
     }
 }
 
+impl JsonFields for GetEndpointsResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Endpoints", &self.endpoints)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for GetEndpointsResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default() && self.endpoints.json_is_default()
+    }
+}
+
+impl JsonDecode for GetEndpointsResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            endpoints: dec.field(m, "Endpoints")?,
+        })
+    }
+}
+
 impl UaStructure for GetEndpointsResponse {
     const TYPE_NAME: &'static str = "GetEndpointsResponse";
     fn data_type_id() -> NodeId {
@@ -12390,6 +20097,15 @@ impl UaStructure for GetEndpointsResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 431)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15101))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12445,6 +20161,52 @@ impl BinaryDecode for RegisteredServer {
     }
 }
 
+impl JsonFields for RegisteredServer {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ServerUri", &self.server_uri)?;
+        enc.field("ProductUri", &self.product_uri)?;
+        enc.field("ServerNames", &self.server_names)?;
+        enc.field("ServerType", &self.server_type)?;
+        enc.field("GatewayServerUri", &self.gateway_server_uri)?;
+        enc.field("DiscoveryUrls", &self.discovery_urls)?;
+        enc.field("SemaphoreFilePath", &self.semaphore_file_path)?;
+        enc.field("IsOnline", &self.is_online)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for RegisteredServer {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.server_uri.json_is_default()
+            && self.product_uri.json_is_default()
+            && self.server_names.json_is_default()
+            && self.server_type.json_is_default()
+            && self.gateway_server_uri.json_is_default()
+            && self.discovery_urls.json_is_default()
+            && self.semaphore_file_path.json_is_default()
+            && self.is_online.json_is_default()
+    }
+}
+
+impl JsonDecode for RegisteredServer {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            server_uri: dec.field(m, "ServerUri")?,
+            product_uri: dec.field(m, "ProductUri")?,
+            server_names: dec.field(m, "ServerNames")?,
+            server_type: dec.field(m, "ServerType")?,
+            gateway_server_uri: dec.field(m, "GatewayServerUri")?,
+            discovery_urls: dec.field(m, "DiscoveryUrls")?,
+            semaphore_file_path: dec.field(m, "SemaphoreFilePath")?,
+            is_online: dec.field(m, "IsOnline")?,
+        })
+    }
+}
+
 impl UaStructure for RegisteredServer {
     const TYPE_NAME: &'static str = "RegisteredServer";
     fn data_type_id() -> NodeId {
@@ -12452,6 +20214,15 @@ impl UaStructure for RegisteredServer {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 434)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15102))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12482,6 +20253,33 @@ impl BinaryDecode for RegisterServerRequest {
     }
 }
 
+impl JsonFields for RegisterServerRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("Server", &self.server)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for RegisterServerRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default() && self.server.json_is_default()
+    }
+}
+
+impl JsonDecode for RegisterServerRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            server: dec.field(m, "Server")?,
+        })
+    }
+}
+
 impl UaStructure for RegisterServerRequest {
     const TYPE_NAME: &'static str = "RegisterServerRequest";
     fn data_type_id() -> NodeId {
@@ -12489,6 +20287,15 @@ impl UaStructure for RegisterServerRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 437)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15103))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12516,6 +20323,31 @@ impl BinaryDecode for RegisterServerResponse {
     }
 }
 
+impl JsonFields for RegisterServerResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for RegisterServerResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+    }
+}
+
+impl JsonDecode for RegisterServerResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+        })
+    }
+}
+
 impl UaStructure for RegisterServerResponse {
     const TYPE_NAME: &'static str = "RegisterServerResponse";
     fn data_type_id() -> NodeId {
@@ -12523,6 +20355,15 @@ impl UaStructure for RegisterServerResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 440)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15104))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12545,6 +20386,28 @@ impl BinaryDecode for DiscoveryConfiguration {
     }
 }
 
+impl JsonFields for DiscoveryConfiguration {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for DiscoveryConfiguration {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for DiscoveryConfiguration {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for DiscoveryConfiguration {
     const TYPE_NAME: &'static str = "DiscoveryConfiguration";
     fn data_type_id() -> NodeId {
@@ -12552,6 +20415,15 @@ impl UaStructure for DiscoveryConfiguration {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 12900)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15105))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12582,6 +20454,33 @@ impl BinaryDecode for MdnsDiscoveryConfiguration {
     }
 }
 
+impl JsonFields for MdnsDiscoveryConfiguration {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MdnsServerName", &self.mdns_server_name)?;
+        enc.field("ServerCapabilities", &self.server_capabilities)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for MdnsDiscoveryConfiguration {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.mdns_server_name.json_is_default() && self.server_capabilities.json_is_default()
+    }
+}
+
+impl JsonDecode for MdnsDiscoveryConfiguration {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            mdns_server_name: dec.field(m, "MdnsServerName")?,
+            server_capabilities: dec.field(m, "ServerCapabilities")?,
+        })
+    }
+}
+
 impl UaStructure for MdnsDiscoveryConfiguration {
     const TYPE_NAME: &'static str = "MdnsDiscoveryConfiguration";
     fn data_type_id() -> NodeId {
@@ -12589,6 +20488,15 @@ impl UaStructure for MdnsDiscoveryConfiguration {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 12901)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15106))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12622,6 +20530,37 @@ impl BinaryDecode for RegisterServer2Request {
     }
 }
 
+impl JsonFields for RegisterServer2Request {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("Server", &self.server)?;
+        enc.field("DiscoveryConfiguration", &self.discovery_configuration)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for RegisterServer2Request {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.server.json_is_default()
+            && self.discovery_configuration.json_is_default()
+    }
+}
+
+impl JsonDecode for RegisterServer2Request {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            server: dec.field(m, "Server")?,
+            discovery_configuration: dec.field(m, "DiscoveryConfiguration")?,
+        })
+    }
+}
+
 impl UaStructure for RegisterServer2Request {
     const TYPE_NAME: &'static str = "RegisterServer2Request";
     fn data_type_id() -> NodeId {
@@ -12629,6 +20568,15 @@ impl UaStructure for RegisterServer2Request {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 12211)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15107))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12664,6 +20612,37 @@ impl BinaryDecode for RegisterServer2Response {
     }
 }
 
+impl JsonFields for RegisterServer2Response {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("ConfigurationResults", &self.configuration_results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for RegisterServer2Response {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.configuration_results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for RegisterServer2Response {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            configuration_results: dec.field(m, "ConfigurationResults")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for RegisterServer2Response {
     const TYPE_NAME: &'static str = "RegisterServer2Response";
     fn data_type_id() -> NodeId {
@@ -12671,6 +20650,15 @@ impl UaStructure for RegisterServer2Response {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 12212)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15130))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12710,6 +20698,40 @@ impl BinaryDecode for ChannelSecurityToken {
     }
 }
 
+impl JsonFields for ChannelSecurityToken {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ChannelId", &self.channel_id)?;
+        enc.field("TokenId", &self.token_id)?;
+        enc.field("CreatedAt", &self.created_at)?;
+        enc.field("RevisedLifetime", &self.revised_lifetime)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ChannelSecurityToken {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.channel_id.json_is_default()
+            && self.token_id.json_is_default()
+            && self.created_at.json_is_default()
+            && self.revised_lifetime.json_is_default()
+    }
+}
+
+impl JsonDecode for ChannelSecurityToken {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            channel_id: dec.field(m, "ChannelId")?,
+            token_id: dec.field(m, "TokenId")?,
+            created_at: dec.field(m, "CreatedAt")?,
+            revised_lifetime: dec.field(m, "RevisedLifetime")?,
+        })
+    }
+}
+
 impl UaStructure for ChannelSecurityToken {
     const TYPE_NAME: &'static str = "ChannelSecurityToken";
     fn data_type_id() -> NodeId {
@@ -12717,6 +20739,15 @@ impl UaStructure for ChannelSecurityToken {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 443)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15131))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12764,6 +20795,46 @@ impl BinaryDecode for OpenSecureChannelRequest {
     }
 }
 
+impl JsonFields for OpenSecureChannelRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("ClientProtocolVersion", &self.client_protocol_version)?;
+        enc.field("RequestType", &self.request_type)?;
+        enc.field("SecurityMode", &self.security_mode)?;
+        enc.field("ClientNonce", &self.client_nonce)?;
+        enc.field("RequestedLifetime", &self.requested_lifetime)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for OpenSecureChannelRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.client_protocol_version.json_is_default()
+            && self.request_type.json_is_default()
+            && self.security_mode.json_is_default()
+            && self.client_nonce.json_is_default()
+            && self.requested_lifetime.json_is_default()
+    }
+}
+
+impl JsonDecode for OpenSecureChannelRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            client_protocol_version: dec.field(m, "ClientProtocolVersion")?,
+            request_type: dec.field(m, "RequestType")?,
+            security_mode: dec.field(m, "SecurityMode")?,
+            client_nonce: dec.field(m, "ClientNonce")?,
+            requested_lifetime: dec.field(m, "RequestedLifetime")?,
+        })
+    }
+}
+
 impl UaStructure for OpenSecureChannelRequest {
     const TYPE_NAME: &'static str = "OpenSecureChannelRequest";
     fn data_type_id() -> NodeId {
@@ -12771,6 +20842,15 @@ impl UaStructure for OpenSecureChannelRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 446)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15132))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12810,6 +20890,40 @@ impl BinaryDecode for OpenSecureChannelResponse {
     }
 }
 
+impl JsonFields for OpenSecureChannelResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("ServerProtocolVersion", &self.server_protocol_version)?;
+        enc.field("SecurityToken", &self.security_token)?;
+        enc.field("ServerNonce", &self.server_nonce)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for OpenSecureChannelResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.server_protocol_version.json_is_default()
+            && self.security_token.json_is_default()
+            && self.server_nonce.json_is_default()
+    }
+}
+
+impl JsonDecode for OpenSecureChannelResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            server_protocol_version: dec.field(m, "ServerProtocolVersion")?,
+            security_token: dec.field(m, "SecurityToken")?,
+            server_nonce: dec.field(m, "ServerNonce")?,
+        })
+    }
+}
+
 impl UaStructure for OpenSecureChannelResponse {
     const TYPE_NAME: &'static str = "OpenSecureChannelResponse";
     fn data_type_id() -> NodeId {
@@ -12817,6 +20931,15 @@ impl UaStructure for OpenSecureChannelResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 449)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15133))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12844,6 +20967,31 @@ impl BinaryDecode for CloseSecureChannelRequest {
     }
 }
 
+impl JsonFields for CloseSecureChannelRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CloseSecureChannelRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+    }
+}
+
+impl JsonDecode for CloseSecureChannelRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+        })
+    }
+}
+
 impl UaStructure for CloseSecureChannelRequest {
     const TYPE_NAME: &'static str = "CloseSecureChannelRequest";
     fn data_type_id() -> NodeId {
@@ -12851,6 +20999,15 @@ impl UaStructure for CloseSecureChannelRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 452)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15134))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12878,6 +21035,31 @@ impl BinaryDecode for CloseSecureChannelResponse {
     }
 }
 
+impl JsonFields for CloseSecureChannelResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CloseSecureChannelResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+    }
+}
+
+impl JsonDecode for CloseSecureChannelResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+        })
+    }
+}
+
 impl UaStructure for CloseSecureChannelResponse {
     const TYPE_NAME: &'static str = "CloseSecureChannelResponse";
     fn data_type_id() -> NodeId {
@@ -12885,6 +21067,15 @@ impl UaStructure for CloseSecureChannelResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 455)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15135))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12915,6 +21106,33 @@ impl BinaryDecode for SignedSoftwareCertificate {
     }
 }
 
+impl JsonFields for SignedSoftwareCertificate {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("CertificateData", &self.certificate_data)?;
+        enc.field("Signature", &self.signature)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SignedSoftwareCertificate {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.certificate_data.json_is_default() && self.signature.json_is_default()
+    }
+}
+
+impl JsonDecode for SignedSoftwareCertificate {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            certificate_data: dec.field(m, "CertificateData")?,
+            signature: dec.field(m, "Signature")?,
+        })
+    }
+}
+
 impl UaStructure for SignedSoftwareCertificate {
     const TYPE_NAME: &'static str = "SignedSoftwareCertificate";
     fn data_type_id() -> NodeId {
@@ -12922,6 +21140,15 @@ impl UaStructure for SignedSoftwareCertificate {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 346)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15136))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -12952,6 +21179,33 @@ impl BinaryDecode for SignatureData {
     }
 }
 
+impl JsonFields for SignatureData {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Algorithm", &self.algorithm)?;
+        enc.field("Signature", &self.signature)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SignatureData {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.algorithm.json_is_default() && self.signature.json_is_default()
+    }
+}
+
+impl JsonDecode for SignatureData {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            algorithm: dec.field(m, "Algorithm")?,
+            signature: dec.field(m, "Signature")?,
+        })
+    }
+}
+
 impl UaStructure for SignatureData {
     const TYPE_NAME: &'static str = "SignatureData";
     fn data_type_id() -> NodeId {
@@ -12959,6 +21213,15 @@ impl UaStructure for SignatureData {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 458)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15137))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13018,6 +21281,55 @@ impl BinaryDecode for CreateSessionRequest {
     }
 }
 
+impl JsonFields for CreateSessionRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("ClientDescription", &self.client_description)?;
+        enc.field("ServerUri", &self.server_uri)?;
+        enc.field("EndpointUrl", &self.endpoint_url)?;
+        enc.field("SessionName", &self.session_name)?;
+        enc.field("ClientNonce", &self.client_nonce)?;
+        enc.field("ClientCertificate", &self.client_certificate)?;
+        enc.field("RequestedSessionTimeout", &self.requested_session_timeout)?;
+        enc.field("MaxResponseMessageSize", &self.max_response_message_size)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CreateSessionRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.client_description.json_is_default()
+            && self.server_uri.json_is_default()
+            && self.endpoint_url.json_is_default()
+            && self.session_name.json_is_default()
+            && self.client_nonce.json_is_default()
+            && self.client_certificate.json_is_default()
+            && self.requested_session_timeout.json_is_default()
+            && self.max_response_message_size.json_is_default()
+    }
+}
+
+impl JsonDecode for CreateSessionRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            client_description: dec.field(m, "ClientDescription")?,
+            server_uri: dec.field(m, "ServerUri")?,
+            endpoint_url: dec.field(m, "EndpointUrl")?,
+            session_name: dec.field(m, "SessionName")?,
+            client_nonce: dec.field(m, "ClientNonce")?,
+            client_certificate: dec.field(m, "ClientCertificate")?,
+            requested_session_timeout: dec.field(m, "RequestedSessionTimeout")?,
+            max_response_message_size: dec.field(m, "MaxResponseMessageSize")?,
+        })
+    }
+}
+
 impl UaStructure for CreateSessionRequest {
     const TYPE_NAME: &'static str = "CreateSessionRequest";
     fn data_type_id() -> NodeId {
@@ -13025,6 +21337,15 @@ impl UaStructure for CreateSessionRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 461)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15138))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13088,6 +21409,58 @@ impl BinaryDecode for CreateSessionResponse {
     }
 }
 
+impl JsonFields for CreateSessionResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("SessionId", &self.session_id)?;
+        enc.field("AuthenticationToken", &self.authentication_token)?;
+        enc.field("RevisedSessionTimeout", &self.revised_session_timeout)?;
+        enc.field("ServerNonce", &self.server_nonce)?;
+        enc.field("ServerCertificate", &self.server_certificate)?;
+        enc.field("ServerEndpoints", &self.server_endpoints)?;
+        enc.field("ServerSoftwareCertificates", &self.server_software_certificates)?;
+        enc.field("ServerSignature", &self.server_signature)?;
+        enc.field("MaxRequestMessageSize", &self.max_request_message_size)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CreateSessionResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.session_id.json_is_default()
+            && self.authentication_token.json_is_default()
+            && self.revised_session_timeout.json_is_default()
+            && self.server_nonce.json_is_default()
+            && self.server_certificate.json_is_default()
+            && self.server_endpoints.json_is_default()
+            && self.server_software_certificates.json_is_default()
+            && self.server_signature.json_is_default()
+            && self.max_request_message_size.json_is_default()
+    }
+}
+
+impl JsonDecode for CreateSessionResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            session_id: dec.field(m, "SessionId")?,
+            authentication_token: dec.field(m, "AuthenticationToken")?,
+            revised_session_timeout: dec.field(m, "RevisedSessionTimeout")?,
+            server_nonce: dec.field(m, "ServerNonce")?,
+            server_certificate: dec.field(m, "ServerCertificate")?,
+            server_endpoints: dec.field(m, "ServerEndpoints")?,
+            server_software_certificates: dec.field(m, "ServerSoftwareCertificates")?,
+            server_signature: dec.field(m, "ServerSignature")?,
+            max_request_message_size: dec.field(m, "MaxRequestMessageSize")?,
+        })
+    }
+}
+
 impl UaStructure for CreateSessionResponse {
     const TYPE_NAME: &'static str = "CreateSessionResponse";
     fn data_type_id() -> NodeId {
@@ -13095,6 +21468,15 @@ impl UaStructure for CreateSessionResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 464)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15139))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13122,6 +21504,31 @@ impl BinaryDecode for UserIdentityToken {
     }
 }
 
+impl JsonFields for UserIdentityToken {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("PolicyId", &self.policy_id)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for UserIdentityToken {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.policy_id.json_is_default()
+    }
+}
+
+impl JsonDecode for UserIdentityToken {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            policy_id: dec.field(m, "PolicyId")?,
+        })
+    }
+}
+
 impl UaStructure for UserIdentityToken {
     const TYPE_NAME: &'static str = "UserIdentityToken";
     fn data_type_id() -> NodeId {
@@ -13129,6 +21536,15 @@ impl UaStructure for UserIdentityToken {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 318)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15140))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13156,6 +21572,31 @@ impl BinaryDecode for AnonymousIdentityToken {
     }
 }
 
+impl JsonFields for AnonymousIdentityToken {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("PolicyId", &self.policy_id)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AnonymousIdentityToken {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.policy_id.json_is_default()
+    }
+}
+
+impl JsonDecode for AnonymousIdentityToken {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            policy_id: dec.field(m, "PolicyId")?,
+        })
+    }
+}
+
 impl UaStructure for AnonymousIdentityToken {
     const TYPE_NAME: &'static str = "AnonymousIdentityToken";
     fn data_type_id() -> NodeId {
@@ -13163,6 +21604,15 @@ impl UaStructure for AnonymousIdentityToken {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 321)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15141))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13202,6 +21652,40 @@ impl BinaryDecode for UserNameIdentityToken {
     }
 }
 
+impl JsonFields for UserNameIdentityToken {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("PolicyId", &self.policy_id)?;
+        enc.field("UserName", &self.user_name)?;
+        enc.field("Password", &self.password)?;
+        enc.field("EncryptionAlgorithm", &self.encryption_algorithm)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for UserNameIdentityToken {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.policy_id.json_is_default()
+            && self.user_name.json_is_default()
+            && self.password.json_is_default()
+            && self.encryption_algorithm.json_is_default()
+    }
+}
+
+impl JsonDecode for UserNameIdentityToken {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            policy_id: dec.field(m, "PolicyId")?,
+            user_name: dec.field(m, "UserName")?,
+            password: dec.field(m, "Password")?,
+            encryption_algorithm: dec.field(m, "EncryptionAlgorithm")?,
+        })
+    }
+}
+
 impl UaStructure for UserNameIdentityToken {
     const TYPE_NAME: &'static str = "UserNameIdentityToken";
     fn data_type_id() -> NodeId {
@@ -13209,6 +21693,15 @@ impl UaStructure for UserNameIdentityToken {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 324)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15142))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13239,6 +21732,33 @@ impl BinaryDecode for X509IdentityToken {
     }
 }
 
+impl JsonFields for X509IdentityToken {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("PolicyId", &self.policy_id)?;
+        enc.field("CertificateData", &self.certificate_data)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for X509IdentityToken {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.policy_id.json_is_default() && self.certificate_data.json_is_default()
+    }
+}
+
+impl JsonDecode for X509IdentityToken {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            policy_id: dec.field(m, "PolicyId")?,
+            certificate_data: dec.field(m, "CertificateData")?,
+        })
+    }
+}
+
 impl UaStructure for X509IdentityToken {
     const TYPE_NAME: &'static str = "X509IdentityToken";
     fn data_type_id() -> NodeId {
@@ -13246,6 +21766,15 @@ impl UaStructure for X509IdentityToken {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 327)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15143))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13279,6 +21808,37 @@ impl BinaryDecode for IssuedIdentityToken {
     }
 }
 
+impl JsonFields for IssuedIdentityToken {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("PolicyId", &self.policy_id)?;
+        enc.field("TokenData", &self.token_data)?;
+        enc.field("EncryptionAlgorithm", &self.encryption_algorithm)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for IssuedIdentityToken {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.policy_id.json_is_default()
+            && self.token_data.json_is_default()
+            && self.encryption_algorithm.json_is_default()
+    }
+}
+
+impl JsonDecode for IssuedIdentityToken {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            policy_id: dec.field(m, "PolicyId")?,
+            token_data: dec.field(m, "TokenData")?,
+            encryption_algorithm: dec.field(m, "EncryptionAlgorithm")?,
+        })
+    }
+}
+
 impl UaStructure for IssuedIdentityToken {
     const TYPE_NAME: &'static str = "IssuedIdentityToken";
     fn data_type_id() -> NodeId {
@@ -13286,6 +21846,15 @@ impl UaStructure for IssuedIdentityToken {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 940)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15144))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13333,6 +21902,46 @@ impl BinaryDecode for ActivateSessionRequest {
     }
 }
 
+impl JsonFields for ActivateSessionRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("ClientSignature", &self.client_signature)?;
+        enc.field("ClientSoftwareCertificates", &self.client_software_certificates)?;
+        enc.field("LocaleIds", &self.locale_ids)?;
+        enc.field("UserIdentityToken", &self.user_identity_token)?;
+        enc.field("UserTokenSignature", &self.user_token_signature)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ActivateSessionRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.client_signature.json_is_default()
+            && self.client_software_certificates.json_is_default()
+            && self.locale_ids.json_is_default()
+            && self.user_identity_token.json_is_default()
+            && self.user_token_signature.json_is_default()
+    }
+}
+
+impl JsonDecode for ActivateSessionRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            client_signature: dec.field(m, "ClientSignature")?,
+            client_software_certificates: dec.field(m, "ClientSoftwareCertificates")?,
+            locale_ids: dec.field(m, "LocaleIds")?,
+            user_identity_token: dec.field(m, "UserIdentityToken")?,
+            user_token_signature: dec.field(m, "UserTokenSignature")?,
+        })
+    }
+}
+
 impl UaStructure for ActivateSessionRequest {
     const TYPE_NAME: &'static str = "ActivateSessionRequest";
     fn data_type_id() -> NodeId {
@@ -13340,6 +21949,15 @@ impl UaStructure for ActivateSessionRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 467)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15145))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13379,6 +21997,40 @@ impl BinaryDecode for ActivateSessionResponse {
     }
 }
 
+impl JsonFields for ActivateSessionResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("ServerNonce", &self.server_nonce)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ActivateSessionResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.server_nonce.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for ActivateSessionResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            server_nonce: dec.field(m, "ServerNonce")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for ActivateSessionResponse {
     const TYPE_NAME: &'static str = "ActivateSessionResponse";
     fn data_type_id() -> NodeId {
@@ -13386,6 +22038,15 @@ impl UaStructure for ActivateSessionResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 470)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15146))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13416,6 +22077,33 @@ impl BinaryDecode for CloseSessionRequest {
     }
 }
 
+impl JsonFields for CloseSessionRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("DeleteSubscriptions", &self.delete_subscriptions)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CloseSessionRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default() && self.delete_subscriptions.json_is_default()
+    }
+}
+
+impl JsonDecode for CloseSessionRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            delete_subscriptions: dec.field(m, "DeleteSubscriptions")?,
+        })
+    }
+}
+
 impl UaStructure for CloseSessionRequest {
     const TYPE_NAME: &'static str = "CloseSessionRequest";
     fn data_type_id() -> NodeId {
@@ -13423,6 +22111,15 @@ impl UaStructure for CloseSessionRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 473)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15147))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13450,6 +22147,31 @@ impl BinaryDecode for CloseSessionResponse {
     }
 }
 
+impl JsonFields for CloseSessionResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CloseSessionResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+    }
+}
+
+impl JsonDecode for CloseSessionResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+        })
+    }
+}
+
 impl UaStructure for CloseSessionResponse {
     const TYPE_NAME: &'static str = "CloseSessionResponse";
     fn data_type_id() -> NodeId {
@@ -13457,6 +22179,15 @@ impl UaStructure for CloseSessionResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 476)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15148))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13487,6 +22218,33 @@ impl BinaryDecode for CancelRequest {
     }
 }
 
+impl JsonFields for CancelRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("RequestHandle", &self.request_handle)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CancelRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default() && self.request_handle.json_is_default()
+    }
+}
+
+impl JsonDecode for CancelRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            request_handle: dec.field(m, "RequestHandle")?,
+        })
+    }
+}
+
 impl UaStructure for CancelRequest {
     const TYPE_NAME: &'static str = "CancelRequest";
     fn data_type_id() -> NodeId {
@@ -13494,6 +22252,15 @@ impl UaStructure for CancelRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 479)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15149))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13524,6 +22291,33 @@ impl BinaryDecode for CancelResponse {
     }
 }
 
+impl JsonFields for CancelResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("CancelCount", &self.cancel_count)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CancelResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default() && self.cancel_count.json_is_default()
+    }
+}
+
+impl JsonDecode for CancelResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            cancel_count: dec.field(m, "CancelCount")?,
+        })
+    }
+}
+
 impl UaStructure for CancelResponse {
     const TYPE_NAME: &'static str = "CancelResponse";
     fn data_type_id() -> NodeId {
@@ -13531,6 +22325,15 @@ impl UaStructure for CancelResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 482)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15150))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13574,6 +22377,43 @@ impl BinaryDecode for NodeAttributes {
     }
 }
 
+impl JsonFields for NodeAttributes {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SpecifiedAttributes", &self.specified_attributes)?;
+        enc.field("DisplayName", &self.display_name)?;
+        enc.field("Description", &self.description)?;
+        enc.field("WriteMask", &self.write_mask)?;
+        enc.field("UserWriteMask", &self.user_write_mask)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for NodeAttributes {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.specified_attributes.json_is_default()
+            && self.display_name.json_is_default()
+            && self.description.json_is_default()
+            && self.write_mask.json_is_default()
+            && self.user_write_mask.json_is_default()
+    }
+}
+
+impl JsonDecode for NodeAttributes {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            specified_attributes: dec.field(m, "SpecifiedAttributes")?,
+            display_name: dec.field(m, "DisplayName")?,
+            description: dec.field(m, "Description")?,
+            write_mask: dec.field(m, "WriteMask")?,
+            user_write_mask: dec.field(m, "UserWriteMask")?,
+        })
+    }
+}
+
 impl UaStructure for NodeAttributes {
     const TYPE_NAME: &'static str = "NodeAttributes";
     fn data_type_id() -> NodeId {
@@ -13581,6 +22421,15 @@ impl UaStructure for NodeAttributes {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 351)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15151))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13628,6 +22477,46 @@ impl BinaryDecode for ObjectAttributes {
     }
 }
 
+impl JsonFields for ObjectAttributes {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SpecifiedAttributes", &self.specified_attributes)?;
+        enc.field("DisplayName", &self.display_name)?;
+        enc.field("Description", &self.description)?;
+        enc.field("WriteMask", &self.write_mask)?;
+        enc.field("UserWriteMask", &self.user_write_mask)?;
+        enc.field("EventNotifier", &self.event_notifier)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ObjectAttributes {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.specified_attributes.json_is_default()
+            && self.display_name.json_is_default()
+            && self.description.json_is_default()
+            && self.write_mask.json_is_default()
+            && self.user_write_mask.json_is_default()
+            && self.event_notifier.json_is_default()
+    }
+}
+
+impl JsonDecode for ObjectAttributes {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            specified_attributes: dec.field(m, "SpecifiedAttributes")?,
+            display_name: dec.field(m, "DisplayName")?,
+            description: dec.field(m, "Description")?,
+            write_mask: dec.field(m, "WriteMask")?,
+            user_write_mask: dec.field(m, "UserWriteMask")?,
+            event_notifier: dec.field(m, "EventNotifier")?,
+        })
+    }
+}
+
 impl UaStructure for ObjectAttributes {
     const TYPE_NAME: &'static str = "ObjectAttributes";
     fn data_type_id() -> NodeId {
@@ -13635,6 +22524,15 @@ impl UaStructure for ObjectAttributes {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 354)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15152))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13710,6 +22608,67 @@ impl BinaryDecode for VariableAttributes {
     }
 }
 
+impl JsonFields for VariableAttributes {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SpecifiedAttributes", &self.specified_attributes)?;
+        enc.field("DisplayName", &self.display_name)?;
+        enc.field("Description", &self.description)?;
+        enc.field("WriteMask", &self.write_mask)?;
+        enc.field("UserWriteMask", &self.user_write_mask)?;
+        enc.field("Value", &self.value)?;
+        enc.field("DataType", &self.data_type)?;
+        enc.field("ValueRank", &self.value_rank)?;
+        enc.field("ArrayDimensions", &self.array_dimensions)?;
+        enc.field("AccessLevel", &self.access_level)?;
+        enc.field("UserAccessLevel", &self.user_access_level)?;
+        enc.field("MinimumSamplingInterval", &self.minimum_sampling_interval)?;
+        enc.field("Historizing", &self.historizing)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for VariableAttributes {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.specified_attributes.json_is_default()
+            && self.display_name.json_is_default()
+            && self.description.json_is_default()
+            && self.write_mask.json_is_default()
+            && self.user_write_mask.json_is_default()
+            && self.value.json_is_default()
+            && self.data_type.json_is_default()
+            && self.value_rank.json_is_default()
+            && self.array_dimensions.json_is_default()
+            && self.access_level.json_is_default()
+            && self.user_access_level.json_is_default()
+            && self.minimum_sampling_interval.json_is_default()
+            && self.historizing.json_is_default()
+    }
+}
+
+impl JsonDecode for VariableAttributes {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            specified_attributes: dec.field(m, "SpecifiedAttributes")?,
+            display_name: dec.field(m, "DisplayName")?,
+            description: dec.field(m, "Description")?,
+            write_mask: dec.field(m, "WriteMask")?,
+            user_write_mask: dec.field(m, "UserWriteMask")?,
+            value: dec.field(m, "Value")?,
+            data_type: dec.field(m, "DataType")?,
+            value_rank: dec.field(m, "ValueRank")?,
+            array_dimensions: dec.field(m, "ArrayDimensions")?,
+            access_level: dec.field(m, "AccessLevel")?,
+            user_access_level: dec.field(m, "UserAccessLevel")?,
+            minimum_sampling_interval: dec.field(m, "MinimumSamplingInterval")?,
+            historizing: dec.field(m, "Historizing")?,
+        })
+    }
+}
+
 impl UaStructure for VariableAttributes {
     const TYPE_NAME: &'static str = "VariableAttributes";
     fn data_type_id() -> NodeId {
@@ -13717,6 +22676,15 @@ impl UaStructure for VariableAttributes {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 357)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15153))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13768,6 +22736,49 @@ impl BinaryDecode for MethodAttributes {
     }
 }
 
+impl JsonFields for MethodAttributes {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SpecifiedAttributes", &self.specified_attributes)?;
+        enc.field("DisplayName", &self.display_name)?;
+        enc.field("Description", &self.description)?;
+        enc.field("WriteMask", &self.write_mask)?;
+        enc.field("UserWriteMask", &self.user_write_mask)?;
+        enc.field("Executable", &self.executable)?;
+        enc.field("UserExecutable", &self.user_executable)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for MethodAttributes {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.specified_attributes.json_is_default()
+            && self.display_name.json_is_default()
+            && self.description.json_is_default()
+            && self.write_mask.json_is_default()
+            && self.user_write_mask.json_is_default()
+            && self.executable.json_is_default()
+            && self.user_executable.json_is_default()
+    }
+}
+
+impl JsonDecode for MethodAttributes {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            specified_attributes: dec.field(m, "SpecifiedAttributes")?,
+            display_name: dec.field(m, "DisplayName")?,
+            description: dec.field(m, "Description")?,
+            write_mask: dec.field(m, "WriteMask")?,
+            user_write_mask: dec.field(m, "UserWriteMask")?,
+            executable: dec.field(m, "Executable")?,
+            user_executable: dec.field(m, "UserExecutable")?,
+        })
+    }
+}
+
 impl UaStructure for MethodAttributes {
     const TYPE_NAME: &'static str = "MethodAttributes";
     fn data_type_id() -> NodeId {
@@ -13775,6 +22786,15 @@ impl UaStructure for MethodAttributes {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 360)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15157))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13822,6 +22842,46 @@ impl BinaryDecode for ObjectTypeAttributes {
     }
 }
 
+impl JsonFields for ObjectTypeAttributes {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SpecifiedAttributes", &self.specified_attributes)?;
+        enc.field("DisplayName", &self.display_name)?;
+        enc.field("Description", &self.description)?;
+        enc.field("WriteMask", &self.write_mask)?;
+        enc.field("UserWriteMask", &self.user_write_mask)?;
+        enc.field("IsAbstract", &self.is_abstract)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ObjectTypeAttributes {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.specified_attributes.json_is_default()
+            && self.display_name.json_is_default()
+            && self.description.json_is_default()
+            && self.write_mask.json_is_default()
+            && self.user_write_mask.json_is_default()
+            && self.is_abstract.json_is_default()
+    }
+}
+
+impl JsonDecode for ObjectTypeAttributes {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            specified_attributes: dec.field(m, "SpecifiedAttributes")?,
+            display_name: dec.field(m, "DisplayName")?,
+            description: dec.field(m, "Description")?,
+            write_mask: dec.field(m, "WriteMask")?,
+            user_write_mask: dec.field(m, "UserWriteMask")?,
+            is_abstract: dec.field(m, "IsAbstract")?,
+        })
+    }
+}
+
 impl UaStructure for ObjectTypeAttributes {
     const TYPE_NAME: &'static str = "ObjectTypeAttributes";
     fn data_type_id() -> NodeId {
@@ -13829,6 +22889,15 @@ impl UaStructure for ObjectTypeAttributes {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 363)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15158))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13892,6 +22961,58 @@ impl BinaryDecode for VariableTypeAttributes {
     }
 }
 
+impl JsonFields for VariableTypeAttributes {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SpecifiedAttributes", &self.specified_attributes)?;
+        enc.field("DisplayName", &self.display_name)?;
+        enc.field("Description", &self.description)?;
+        enc.field("WriteMask", &self.write_mask)?;
+        enc.field("UserWriteMask", &self.user_write_mask)?;
+        enc.field("Value", &self.value)?;
+        enc.field("DataType", &self.data_type)?;
+        enc.field("ValueRank", &self.value_rank)?;
+        enc.field("ArrayDimensions", &self.array_dimensions)?;
+        enc.field("IsAbstract", &self.is_abstract)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for VariableTypeAttributes {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.specified_attributes.json_is_default()
+            && self.display_name.json_is_default()
+            && self.description.json_is_default()
+            && self.write_mask.json_is_default()
+            && self.user_write_mask.json_is_default()
+            && self.value.json_is_default()
+            && self.data_type.json_is_default()
+            && self.value_rank.json_is_default()
+            && self.array_dimensions.json_is_default()
+            && self.is_abstract.json_is_default()
+    }
+}
+
+impl JsonDecode for VariableTypeAttributes {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            specified_attributes: dec.field(m, "SpecifiedAttributes")?,
+            display_name: dec.field(m, "DisplayName")?,
+            description: dec.field(m, "Description")?,
+            write_mask: dec.field(m, "WriteMask")?,
+            user_write_mask: dec.field(m, "UserWriteMask")?,
+            value: dec.field(m, "Value")?,
+            data_type: dec.field(m, "DataType")?,
+            value_rank: dec.field(m, "ValueRank")?,
+            array_dimensions: dec.field(m, "ArrayDimensions")?,
+            is_abstract: dec.field(m, "IsAbstract")?,
+        })
+    }
+}
+
 impl UaStructure for VariableTypeAttributes {
     const TYPE_NAME: &'static str = "VariableTypeAttributes";
     fn data_type_id() -> NodeId {
@@ -13899,6 +23020,15 @@ impl UaStructure for VariableTypeAttributes {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 366)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15159))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -13954,6 +23084,52 @@ impl BinaryDecode for ReferenceTypeAttributes {
     }
 }
 
+impl JsonFields for ReferenceTypeAttributes {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SpecifiedAttributes", &self.specified_attributes)?;
+        enc.field("DisplayName", &self.display_name)?;
+        enc.field("Description", &self.description)?;
+        enc.field("WriteMask", &self.write_mask)?;
+        enc.field("UserWriteMask", &self.user_write_mask)?;
+        enc.field("IsAbstract", &self.is_abstract)?;
+        enc.field("Symmetric", &self.symmetric)?;
+        enc.field("InverseName", &self.inverse_name)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReferenceTypeAttributes {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.specified_attributes.json_is_default()
+            && self.display_name.json_is_default()
+            && self.description.json_is_default()
+            && self.write_mask.json_is_default()
+            && self.user_write_mask.json_is_default()
+            && self.is_abstract.json_is_default()
+            && self.symmetric.json_is_default()
+            && self.inverse_name.json_is_default()
+    }
+}
+
+impl JsonDecode for ReferenceTypeAttributes {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            specified_attributes: dec.field(m, "SpecifiedAttributes")?,
+            display_name: dec.field(m, "DisplayName")?,
+            description: dec.field(m, "Description")?,
+            write_mask: dec.field(m, "WriteMask")?,
+            user_write_mask: dec.field(m, "UserWriteMask")?,
+            is_abstract: dec.field(m, "IsAbstract")?,
+            symmetric: dec.field(m, "Symmetric")?,
+            inverse_name: dec.field(m, "InverseName")?,
+        })
+    }
+}
+
 impl UaStructure for ReferenceTypeAttributes {
     const TYPE_NAME: &'static str = "ReferenceTypeAttributes";
     fn data_type_id() -> NodeId {
@@ -13961,6 +23137,15 @@ impl UaStructure for ReferenceTypeAttributes {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 369)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15160))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14008,6 +23193,46 @@ impl BinaryDecode for DataTypeAttributes {
     }
 }
 
+impl JsonFields for DataTypeAttributes {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SpecifiedAttributes", &self.specified_attributes)?;
+        enc.field("DisplayName", &self.display_name)?;
+        enc.field("Description", &self.description)?;
+        enc.field("WriteMask", &self.write_mask)?;
+        enc.field("UserWriteMask", &self.user_write_mask)?;
+        enc.field("IsAbstract", &self.is_abstract)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DataTypeAttributes {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.specified_attributes.json_is_default()
+            && self.display_name.json_is_default()
+            && self.description.json_is_default()
+            && self.write_mask.json_is_default()
+            && self.user_write_mask.json_is_default()
+            && self.is_abstract.json_is_default()
+    }
+}
+
+impl JsonDecode for DataTypeAttributes {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            specified_attributes: dec.field(m, "SpecifiedAttributes")?,
+            display_name: dec.field(m, "DisplayName")?,
+            description: dec.field(m, "Description")?,
+            write_mask: dec.field(m, "WriteMask")?,
+            user_write_mask: dec.field(m, "UserWriteMask")?,
+            is_abstract: dec.field(m, "IsAbstract")?,
+        })
+    }
+}
+
 impl UaStructure for DataTypeAttributes {
     const TYPE_NAME: &'static str = "DataTypeAttributes";
     fn data_type_id() -> NodeId {
@@ -14015,6 +23240,15 @@ impl UaStructure for DataTypeAttributes {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 372)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15161))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14066,6 +23300,49 @@ impl BinaryDecode for ViewAttributes {
     }
 }
 
+impl JsonFields for ViewAttributes {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SpecifiedAttributes", &self.specified_attributes)?;
+        enc.field("DisplayName", &self.display_name)?;
+        enc.field("Description", &self.description)?;
+        enc.field("WriteMask", &self.write_mask)?;
+        enc.field("UserWriteMask", &self.user_write_mask)?;
+        enc.field("ContainsNoLoops", &self.contains_no_loops)?;
+        enc.field("EventNotifier", &self.event_notifier)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ViewAttributes {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.specified_attributes.json_is_default()
+            && self.display_name.json_is_default()
+            && self.description.json_is_default()
+            && self.write_mask.json_is_default()
+            && self.user_write_mask.json_is_default()
+            && self.contains_no_loops.json_is_default()
+            && self.event_notifier.json_is_default()
+    }
+}
+
+impl JsonDecode for ViewAttributes {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            specified_attributes: dec.field(m, "SpecifiedAttributes")?,
+            display_name: dec.field(m, "DisplayName")?,
+            description: dec.field(m, "Description")?,
+            write_mask: dec.field(m, "WriteMask")?,
+            user_write_mask: dec.field(m, "UserWriteMask")?,
+            contains_no_loops: dec.field(m, "ContainsNoLoops")?,
+            event_notifier: dec.field(m, "EventNotifier")?,
+        })
+    }
+}
+
 impl UaStructure for ViewAttributes {
     const TYPE_NAME: &'static str = "ViewAttributes";
     fn data_type_id() -> NodeId {
@@ -14073,6 +23350,15 @@ impl UaStructure for ViewAttributes {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 375)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15162))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14103,6 +23389,33 @@ impl BinaryDecode for GenericAttributeValue {
     }
 }
 
+impl JsonFields for GenericAttributeValue {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("AttributeId", &self.attribute_id)?;
+        enc.field("Value", &self.value)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for GenericAttributeValue {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.attribute_id.json_is_default() && self.value.json_is_default()
+    }
+}
+
+impl JsonDecode for GenericAttributeValue {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            attribute_id: dec.field(m, "AttributeId")?,
+            value: dec.field(m, "Value")?,
+        })
+    }
+}
+
 impl UaStructure for GenericAttributeValue {
     const TYPE_NAME: &'static str = "GenericAttributeValue";
     fn data_type_id() -> NodeId {
@@ -14110,6 +23423,15 @@ impl UaStructure for GenericAttributeValue {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 17610)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15163))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14157,6 +23479,46 @@ impl BinaryDecode for GenericAttributes {
     }
 }
 
+impl JsonFields for GenericAttributes {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SpecifiedAttributes", &self.specified_attributes)?;
+        enc.field("DisplayName", &self.display_name)?;
+        enc.field("Description", &self.description)?;
+        enc.field("WriteMask", &self.write_mask)?;
+        enc.field("UserWriteMask", &self.user_write_mask)?;
+        enc.field("AttributeValues", &self.attribute_values)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for GenericAttributes {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.specified_attributes.json_is_default()
+            && self.display_name.json_is_default()
+            && self.description.json_is_default()
+            && self.write_mask.json_is_default()
+            && self.user_write_mask.json_is_default()
+            && self.attribute_values.json_is_default()
+    }
+}
+
+impl JsonDecode for GenericAttributes {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            specified_attributes: dec.field(m, "SpecifiedAttributes")?,
+            display_name: dec.field(m, "DisplayName")?,
+            description: dec.field(m, "Description")?,
+            write_mask: dec.field(m, "WriteMask")?,
+            user_write_mask: dec.field(m, "UserWriteMask")?,
+            attribute_values: dec.field(m, "AttributeValues")?,
+        })
+    }
+}
+
 impl UaStructure for GenericAttributes {
     const TYPE_NAME: &'static str = "GenericAttributes";
     fn data_type_id() -> NodeId {
@@ -14164,6 +23526,15 @@ impl UaStructure for GenericAttributes {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 17611)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15164))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14215,6 +23586,49 @@ impl BinaryDecode for AddNodesItem {
     }
 }
 
+impl JsonFields for AddNodesItem {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ParentNodeId", &self.parent_node_id)?;
+        enc.field("ReferenceTypeId", &self.reference_type_id)?;
+        enc.field("RequestedNewNodeId", &self.requested_new_node_id)?;
+        enc.field("BrowseName", &self.browse_name)?;
+        enc.field("NodeClass", &self.node_class)?;
+        enc.field("NodeAttributes", &self.node_attributes)?;
+        enc.field("TypeDefinition", &self.type_definition)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AddNodesItem {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.parent_node_id.json_is_default()
+            && self.reference_type_id.json_is_default()
+            && self.requested_new_node_id.json_is_default()
+            && self.browse_name.json_is_default()
+            && self.node_class.json_is_default()
+            && self.node_attributes.json_is_default()
+            && self.type_definition.json_is_default()
+    }
+}
+
+impl JsonDecode for AddNodesItem {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            parent_node_id: dec.field(m, "ParentNodeId")?,
+            reference_type_id: dec.field(m, "ReferenceTypeId")?,
+            requested_new_node_id: dec.field(m, "RequestedNewNodeId")?,
+            browse_name: dec.field(m, "BrowseName")?,
+            node_class: dec.field(m, "NodeClass")?,
+            node_attributes: dec.field(m, "NodeAttributes")?,
+            type_definition: dec.field(m, "TypeDefinition")?,
+        })
+    }
+}
+
 impl UaStructure for AddNodesItem {
     const TYPE_NAME: &'static str = "AddNodesItem";
     fn data_type_id() -> NodeId {
@@ -14222,6 +23636,15 @@ impl UaStructure for AddNodesItem {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 378)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15165))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14252,6 +23675,33 @@ impl BinaryDecode for AddNodesResult {
     }
 }
 
+impl JsonFields for AddNodesResult {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("StatusCode", &self.status_code)?;
+        enc.field("AddedNodeId", &self.added_node_id)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AddNodesResult {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.status_code.json_is_default() && self.added_node_id.json_is_default()
+    }
+}
+
+impl JsonDecode for AddNodesResult {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            status_code: dec.field(m, "StatusCode")?,
+            added_node_id: dec.field(m, "AddedNodeId")?,
+        })
+    }
+}
+
 impl UaStructure for AddNodesResult {
     const TYPE_NAME: &'static str = "AddNodesResult";
     fn data_type_id() -> NodeId {
@@ -14259,6 +23709,15 @@ impl UaStructure for AddNodesResult {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 485)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15166))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14289,6 +23748,33 @@ impl BinaryDecode for AddNodesRequest {
     }
 }
 
+impl JsonFields for AddNodesRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("NodesToAdd", &self.nodes_to_add)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AddNodesRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default() && self.nodes_to_add.json_is_default()
+    }
+}
+
+impl JsonDecode for AddNodesRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            nodes_to_add: dec.field(m, "NodesToAdd")?,
+        })
+    }
+}
+
 impl UaStructure for AddNodesRequest {
     const TYPE_NAME: &'static str = "AddNodesRequest";
     fn data_type_id() -> NodeId {
@@ -14296,6 +23782,15 @@ impl UaStructure for AddNodesRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 488)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15167))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14329,6 +23824,37 @@ impl BinaryDecode for AddNodesResponse {
     }
 }
 
+impl JsonFields for AddNodesResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AddNodesResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for AddNodesResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for AddNodesResponse {
     const TYPE_NAME: &'static str = "AddNodesResponse";
     fn data_type_id() -> NodeId {
@@ -14336,6 +23862,15 @@ impl UaStructure for AddNodesResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 491)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15168))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14383,6 +23918,46 @@ impl BinaryDecode for AddReferencesItem {
     }
 }
 
+impl JsonFields for AddReferencesItem {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SourceNodeId", &self.source_node_id)?;
+        enc.field("ReferenceTypeId", &self.reference_type_id)?;
+        enc.field("IsForward", &self.is_forward)?;
+        enc.field("TargetServerUri", &self.target_server_uri)?;
+        enc.field("TargetNodeId", &self.target_node_id)?;
+        enc.field("TargetNodeClass", &self.target_node_class)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AddReferencesItem {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.source_node_id.json_is_default()
+            && self.reference_type_id.json_is_default()
+            && self.is_forward.json_is_default()
+            && self.target_server_uri.json_is_default()
+            && self.target_node_id.json_is_default()
+            && self.target_node_class.json_is_default()
+    }
+}
+
+impl JsonDecode for AddReferencesItem {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            source_node_id: dec.field(m, "SourceNodeId")?,
+            reference_type_id: dec.field(m, "ReferenceTypeId")?,
+            is_forward: dec.field(m, "IsForward")?,
+            target_server_uri: dec.field(m, "TargetServerUri")?,
+            target_node_id: dec.field(m, "TargetNodeId")?,
+            target_node_class: dec.field(m, "TargetNodeClass")?,
+        })
+    }
+}
+
 impl UaStructure for AddReferencesItem {
     const TYPE_NAME: &'static str = "AddReferencesItem";
     fn data_type_id() -> NodeId {
@@ -14390,6 +23965,15 @@ impl UaStructure for AddReferencesItem {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 381)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15169))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14420,6 +24004,33 @@ impl BinaryDecode for AddReferencesRequest {
     }
 }
 
+impl JsonFields for AddReferencesRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("ReferencesToAdd", &self.references_to_add)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AddReferencesRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default() && self.references_to_add.json_is_default()
+    }
+}
+
+impl JsonDecode for AddReferencesRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            references_to_add: dec.field(m, "ReferencesToAdd")?,
+        })
+    }
+}
+
 impl UaStructure for AddReferencesRequest {
     const TYPE_NAME: &'static str = "AddReferencesRequest";
     fn data_type_id() -> NodeId {
@@ -14427,6 +24038,15 @@ impl UaStructure for AddReferencesRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 494)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15170))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14460,6 +24080,37 @@ impl BinaryDecode for AddReferencesResponse {
     }
 }
 
+impl JsonFields for AddReferencesResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AddReferencesResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for AddReferencesResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for AddReferencesResponse {
     const TYPE_NAME: &'static str = "AddReferencesResponse";
     fn data_type_id() -> NodeId {
@@ -14467,6 +24118,15 @@ impl UaStructure for AddReferencesResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 497)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15171))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14497,6 +24157,33 @@ impl BinaryDecode for DeleteNodesItem {
     }
 }
 
+impl JsonFields for DeleteNodesItem {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NodeId", &self.node_id)?;
+        enc.field("DeleteTargetReferences", &self.delete_target_references)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DeleteNodesItem {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.node_id.json_is_default() && self.delete_target_references.json_is_default()
+    }
+}
+
+impl JsonDecode for DeleteNodesItem {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            node_id: dec.field(m, "NodeId")?,
+            delete_target_references: dec.field(m, "DeleteTargetReferences")?,
+        })
+    }
+}
+
 impl UaStructure for DeleteNodesItem {
     const TYPE_NAME: &'static str = "DeleteNodesItem";
     fn data_type_id() -> NodeId {
@@ -14504,6 +24191,15 @@ impl UaStructure for DeleteNodesItem {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 384)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15172))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14534,6 +24230,33 @@ impl BinaryDecode for DeleteNodesRequest {
     }
 }
 
+impl JsonFields for DeleteNodesRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("NodesToDelete", &self.nodes_to_delete)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DeleteNodesRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default() && self.nodes_to_delete.json_is_default()
+    }
+}
+
+impl JsonDecode for DeleteNodesRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            nodes_to_delete: dec.field(m, "NodesToDelete")?,
+        })
+    }
+}
+
 impl UaStructure for DeleteNodesRequest {
     const TYPE_NAME: &'static str = "DeleteNodesRequest";
     fn data_type_id() -> NodeId {
@@ -14541,6 +24264,15 @@ impl UaStructure for DeleteNodesRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 500)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15173))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14574,6 +24306,37 @@ impl BinaryDecode for DeleteNodesResponse {
     }
 }
 
+impl JsonFields for DeleteNodesResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DeleteNodesResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for DeleteNodesResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for DeleteNodesResponse {
     const TYPE_NAME: &'static str = "DeleteNodesResponse";
     fn data_type_id() -> NodeId {
@@ -14581,6 +24344,15 @@ impl UaStructure for DeleteNodesResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 503)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15174))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14624,6 +24396,43 @@ impl BinaryDecode for DeleteReferencesItem {
     }
 }
 
+impl JsonFields for DeleteReferencesItem {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SourceNodeId", &self.source_node_id)?;
+        enc.field("ReferenceTypeId", &self.reference_type_id)?;
+        enc.field("IsForward", &self.is_forward)?;
+        enc.field("TargetNodeId", &self.target_node_id)?;
+        enc.field("DeleteBidirectional", &self.delete_bidirectional)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DeleteReferencesItem {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.source_node_id.json_is_default()
+            && self.reference_type_id.json_is_default()
+            && self.is_forward.json_is_default()
+            && self.target_node_id.json_is_default()
+            && self.delete_bidirectional.json_is_default()
+    }
+}
+
+impl JsonDecode for DeleteReferencesItem {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            source_node_id: dec.field(m, "SourceNodeId")?,
+            reference_type_id: dec.field(m, "ReferenceTypeId")?,
+            is_forward: dec.field(m, "IsForward")?,
+            target_node_id: dec.field(m, "TargetNodeId")?,
+            delete_bidirectional: dec.field(m, "DeleteBidirectional")?,
+        })
+    }
+}
+
 impl UaStructure for DeleteReferencesItem {
     const TYPE_NAME: &'static str = "DeleteReferencesItem";
     fn data_type_id() -> NodeId {
@@ -14631,6 +24440,15 @@ impl UaStructure for DeleteReferencesItem {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 387)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15175))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14661,6 +24479,33 @@ impl BinaryDecode for DeleteReferencesRequest {
     }
 }
 
+impl JsonFields for DeleteReferencesRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("ReferencesToDelete", &self.references_to_delete)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DeleteReferencesRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default() && self.references_to_delete.json_is_default()
+    }
+}
+
+impl JsonDecode for DeleteReferencesRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            references_to_delete: dec.field(m, "ReferencesToDelete")?,
+        })
+    }
+}
+
 impl UaStructure for DeleteReferencesRequest {
     const TYPE_NAME: &'static str = "DeleteReferencesRequest";
     fn data_type_id() -> NodeId {
@@ -14668,6 +24513,15 @@ impl UaStructure for DeleteReferencesRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 506)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15176))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14701,6 +24555,37 @@ impl BinaryDecode for DeleteReferencesResponse {
     }
 }
 
+impl JsonFields for DeleteReferencesResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DeleteReferencesResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for DeleteReferencesResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for DeleteReferencesResponse {
     const TYPE_NAME: &'static str = "DeleteReferencesResponse";
     fn data_type_id() -> NodeId {
@@ -14708,6 +24593,15 @@ impl UaStructure for DeleteReferencesResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 509)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15177))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14741,6 +24635,37 @@ impl BinaryDecode for ViewDescription {
     }
 }
 
+impl JsonFields for ViewDescription {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ViewId", &self.view_id)?;
+        enc.field("Timestamp", &self.timestamp)?;
+        enc.field("ViewVersion", &self.view_version)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ViewDescription {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.view_id.json_is_default()
+            && self.timestamp.json_is_default()
+            && self.view_version.json_is_default()
+    }
+}
+
+impl JsonDecode for ViewDescription {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            view_id: dec.field(m, "ViewId")?,
+            timestamp: dec.field(m, "Timestamp")?,
+            view_version: dec.field(m, "ViewVersion")?,
+        })
+    }
+}
+
 impl UaStructure for ViewDescription {
     const TYPE_NAME: &'static str = "ViewDescription";
     fn data_type_id() -> NodeId {
@@ -14748,6 +24673,15 @@ impl UaStructure for ViewDescription {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 513)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15179))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14795,6 +24729,46 @@ impl BinaryDecode for BrowseDescription {
     }
 }
 
+impl JsonFields for BrowseDescription {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NodeId", &self.node_id)?;
+        enc.field("BrowseDirection", &self.browse_direction)?;
+        enc.field("ReferenceTypeId", &self.reference_type_id)?;
+        enc.field("IncludeSubtypes", &self.include_subtypes)?;
+        enc.field("NodeClassMask", &self.node_class_mask)?;
+        enc.field("ResultMask", &self.result_mask)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BrowseDescription {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.node_id.json_is_default()
+            && self.browse_direction.json_is_default()
+            && self.reference_type_id.json_is_default()
+            && self.include_subtypes.json_is_default()
+            && self.node_class_mask.json_is_default()
+            && self.result_mask.json_is_default()
+    }
+}
+
+impl JsonDecode for BrowseDescription {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            node_id: dec.field(m, "NodeId")?,
+            browse_direction: dec.field(m, "BrowseDirection")?,
+            reference_type_id: dec.field(m, "ReferenceTypeId")?,
+            include_subtypes: dec.field(m, "IncludeSubtypes")?,
+            node_class_mask: dec.field(m, "NodeClassMask")?,
+            result_mask: dec.field(m, "ResultMask")?,
+        })
+    }
+}
+
 impl UaStructure for BrowseDescription {
     const TYPE_NAME: &'static str = "BrowseDescription";
     fn data_type_id() -> NodeId {
@@ -14802,6 +24776,15 @@ impl UaStructure for BrowseDescription {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 516)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15180))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14853,6 +24836,49 @@ impl BinaryDecode for ReferenceDescription {
     }
 }
 
+impl JsonFields for ReferenceDescription {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ReferenceTypeId", &self.reference_type_id)?;
+        enc.field("IsForward", &self.is_forward)?;
+        enc.field("NodeId", &self.node_id)?;
+        enc.field("BrowseName", &self.browse_name)?;
+        enc.field("DisplayName", &self.display_name)?;
+        enc.field("NodeClass", &self.node_class)?;
+        enc.field("TypeDefinition", &self.type_definition)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReferenceDescription {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.reference_type_id.json_is_default()
+            && self.is_forward.json_is_default()
+            && self.node_id.json_is_default()
+            && self.browse_name.json_is_default()
+            && self.display_name.json_is_default()
+            && self.node_class.json_is_default()
+            && self.type_definition.json_is_default()
+    }
+}
+
+impl JsonDecode for ReferenceDescription {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            reference_type_id: dec.field(m, "ReferenceTypeId")?,
+            is_forward: dec.field(m, "IsForward")?,
+            node_id: dec.field(m, "NodeId")?,
+            browse_name: dec.field(m, "BrowseName")?,
+            display_name: dec.field(m, "DisplayName")?,
+            node_class: dec.field(m, "NodeClass")?,
+            type_definition: dec.field(m, "TypeDefinition")?,
+        })
+    }
+}
+
 impl UaStructure for ReferenceDescription {
     const TYPE_NAME: &'static str = "ReferenceDescription";
     fn data_type_id() -> NodeId {
@@ -14860,6 +24886,15 @@ impl UaStructure for ReferenceDescription {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 520)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15182))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14893,6 +24928,37 @@ impl BinaryDecode for BrowseResult {
     }
 }
 
+impl JsonFields for BrowseResult {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("StatusCode", &self.status_code)?;
+        enc.field("ContinuationPoint", &self.continuation_point)?;
+        enc.field("References", &self.references)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BrowseResult {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.status_code.json_is_default()
+            && self.continuation_point.json_is_default()
+            && self.references.json_is_default()
+    }
+}
+
+impl JsonDecode for BrowseResult {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            status_code: dec.field(m, "StatusCode")?,
+            continuation_point: dec.field(m, "ContinuationPoint")?,
+            references: dec.field(m, "References")?,
+        })
+    }
+}
+
 impl UaStructure for BrowseResult {
     const TYPE_NAME: &'static str = "BrowseResult";
     fn data_type_id() -> NodeId {
@@ -14900,6 +24966,15 @@ impl UaStructure for BrowseResult {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 524)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15183))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14939,6 +25014,43 @@ impl BinaryDecode for BrowseRequest {
     }
 }
 
+impl JsonFields for BrowseRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("View", &self.view)?;
+        enc.field(
+            "RequestedMaxReferencesPerNode",
+            &self.requested_max_references_per_node,
+        )?;
+        enc.field("NodesToBrowse", &self.nodes_to_browse)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BrowseRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.view.json_is_default()
+            && self.requested_max_references_per_node.json_is_default()
+            && self.nodes_to_browse.json_is_default()
+    }
+}
+
+impl JsonDecode for BrowseRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            view: dec.field(m, "View")?,
+            requested_max_references_per_node: dec.field(m, "RequestedMaxReferencesPerNode")?,
+            nodes_to_browse: dec.field(m, "NodesToBrowse")?,
+        })
+    }
+}
+
 impl UaStructure for BrowseRequest {
     const TYPE_NAME: &'static str = "BrowseRequest";
     fn data_type_id() -> NodeId {
@@ -14946,6 +25058,15 @@ impl UaStructure for BrowseRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 527)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15184))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -14979,6 +25100,37 @@ impl BinaryDecode for BrowseResponse {
     }
 }
 
+impl JsonFields for BrowseResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BrowseResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for BrowseResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for BrowseResponse {
     const TYPE_NAME: &'static str = "BrowseResponse";
     fn data_type_id() -> NodeId {
@@ -14986,6 +25138,15 @@ impl UaStructure for BrowseResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 530)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15185))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15021,6 +25182,37 @@ impl BinaryDecode for BrowseNextRequest {
     }
 }
 
+impl JsonFields for BrowseNextRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("ReleaseContinuationPoints", &self.release_continuation_points)?;
+        enc.field("ContinuationPoints", &self.continuation_points)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BrowseNextRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.release_continuation_points.json_is_default()
+            && self.continuation_points.json_is_default()
+    }
+}
+
+impl JsonDecode for BrowseNextRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            release_continuation_points: dec.field(m, "ReleaseContinuationPoints")?,
+            continuation_points: dec.field(m, "ContinuationPoints")?,
+        })
+    }
+}
+
 impl UaStructure for BrowseNextRequest {
     const TYPE_NAME: &'static str = "BrowseNextRequest";
     fn data_type_id() -> NodeId {
@@ -15028,6 +25220,15 @@ impl UaStructure for BrowseNextRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 533)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15186))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15061,6 +25262,37 @@ impl BinaryDecode for BrowseNextResponse {
     }
 }
 
+impl JsonFields for BrowseNextResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BrowseNextResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for BrowseNextResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for BrowseNextResponse {
     const TYPE_NAME: &'static str = "BrowseNextResponse";
     fn data_type_id() -> NodeId {
@@ -15068,6 +25300,15 @@ impl UaStructure for BrowseNextResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 536)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15187))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15107,6 +25348,40 @@ impl BinaryDecode for RelativePathElement {
     }
 }
 
+impl JsonFields for RelativePathElement {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ReferenceTypeId", &self.reference_type_id)?;
+        enc.field("IsInverse", &self.is_inverse)?;
+        enc.field("IncludeSubtypes", &self.include_subtypes)?;
+        enc.field("TargetName", &self.target_name)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for RelativePathElement {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.reference_type_id.json_is_default()
+            && self.is_inverse.json_is_default()
+            && self.include_subtypes.json_is_default()
+            && self.target_name.json_is_default()
+    }
+}
+
+impl JsonDecode for RelativePathElement {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            reference_type_id: dec.field(m, "ReferenceTypeId")?,
+            is_inverse: dec.field(m, "IsInverse")?,
+            include_subtypes: dec.field(m, "IncludeSubtypes")?,
+            target_name: dec.field(m, "TargetName")?,
+        })
+    }
+}
+
 impl UaStructure for RelativePathElement {
     const TYPE_NAME: &'static str = "RelativePathElement";
     fn data_type_id() -> NodeId {
@@ -15114,6 +25389,15 @@ impl UaStructure for RelativePathElement {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 539)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15188))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15141,6 +25425,31 @@ impl BinaryDecode for RelativePath {
     }
 }
 
+impl JsonFields for RelativePath {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Elements", &self.elements)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for RelativePath {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.elements.json_is_default()
+    }
+}
+
+impl JsonDecode for RelativePath {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            elements: dec.field(m, "Elements")?,
+        })
+    }
+}
+
 impl UaStructure for RelativePath {
     const TYPE_NAME: &'static str = "RelativePath";
     fn data_type_id() -> NodeId {
@@ -15148,6 +25457,15 @@ impl UaStructure for RelativePath {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 542)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15189))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15178,6 +25496,33 @@ impl BinaryDecode for BrowsePath {
     }
 }
 
+impl JsonFields for BrowsePath {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("StartingNode", &self.starting_node)?;
+        enc.field("RelativePath", &self.relative_path)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BrowsePath {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.starting_node.json_is_default() && self.relative_path.json_is_default()
+    }
+}
+
+impl JsonDecode for BrowsePath {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            starting_node: dec.field(m, "StartingNode")?,
+            relative_path: dec.field(m, "RelativePath")?,
+        })
+    }
+}
+
 impl UaStructure for BrowsePath {
     const TYPE_NAME: &'static str = "BrowsePath";
     fn data_type_id() -> NodeId {
@@ -15185,6 +25530,15 @@ impl UaStructure for BrowsePath {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 545)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15190))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15215,6 +25569,33 @@ impl BinaryDecode for BrowsePathTarget {
     }
 }
 
+impl JsonFields for BrowsePathTarget {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("TargetId", &self.target_id)?;
+        enc.field("RemainingPathIndex", &self.remaining_path_index)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BrowsePathTarget {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.target_id.json_is_default() && self.remaining_path_index.json_is_default()
+    }
+}
+
+impl JsonDecode for BrowsePathTarget {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            target_id: dec.field(m, "TargetId")?,
+            remaining_path_index: dec.field(m, "RemainingPathIndex")?,
+        })
+    }
+}
+
 impl UaStructure for BrowsePathTarget {
     const TYPE_NAME: &'static str = "BrowsePathTarget";
     fn data_type_id() -> NodeId {
@@ -15222,6 +25603,15 @@ impl UaStructure for BrowsePathTarget {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 548)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15191))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15252,6 +25642,33 @@ impl BinaryDecode for BrowsePathResult {
     }
 }
 
+impl JsonFields for BrowsePathResult {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("StatusCode", &self.status_code)?;
+        enc.field("Targets", &self.targets)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BrowsePathResult {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.status_code.json_is_default() && self.targets.json_is_default()
+    }
+}
+
+impl JsonDecode for BrowsePathResult {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            status_code: dec.field(m, "StatusCode")?,
+            targets: dec.field(m, "Targets")?,
+        })
+    }
+}
+
 impl UaStructure for BrowsePathResult {
     const TYPE_NAME: &'static str = "BrowsePathResult";
     fn data_type_id() -> NodeId {
@@ -15259,6 +25676,15 @@ impl UaStructure for BrowsePathResult {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 551)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15192))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15289,6 +25715,33 @@ impl BinaryDecode for TranslateBrowsePathsToNodeIdsRequest {
     }
 }
 
+impl JsonFields for TranslateBrowsePathsToNodeIdsRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("BrowsePaths", &self.browse_paths)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for TranslateBrowsePathsToNodeIdsRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default() && self.browse_paths.json_is_default()
+    }
+}
+
+impl JsonDecode for TranslateBrowsePathsToNodeIdsRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            browse_paths: dec.field(m, "BrowsePaths")?,
+        })
+    }
+}
+
 impl UaStructure for TranslateBrowsePathsToNodeIdsRequest {
     const TYPE_NAME: &'static str = "TranslateBrowsePathsToNodeIdsRequest";
     fn data_type_id() -> NodeId {
@@ -15296,6 +25749,15 @@ impl UaStructure for TranslateBrowsePathsToNodeIdsRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 554)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15193))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15329,6 +25791,37 @@ impl BinaryDecode for TranslateBrowsePathsToNodeIdsResponse {
     }
 }
 
+impl JsonFields for TranslateBrowsePathsToNodeIdsResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for TranslateBrowsePathsToNodeIdsResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for TranslateBrowsePathsToNodeIdsResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for TranslateBrowsePathsToNodeIdsResponse {
     const TYPE_NAME: &'static str = "TranslateBrowsePathsToNodeIdsResponse";
     fn data_type_id() -> NodeId {
@@ -15336,6 +25829,15 @@ impl UaStructure for TranslateBrowsePathsToNodeIdsResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 557)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15194))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15366,6 +25868,33 @@ impl BinaryDecode for RegisterNodesRequest {
     }
 }
 
+impl JsonFields for RegisterNodesRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("NodesToRegister", &self.nodes_to_register)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for RegisterNodesRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default() && self.nodes_to_register.json_is_default()
+    }
+}
+
+impl JsonDecode for RegisterNodesRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            nodes_to_register: dec.field(m, "NodesToRegister")?,
+        })
+    }
+}
+
 impl UaStructure for RegisterNodesRequest {
     const TYPE_NAME: &'static str = "RegisterNodesRequest";
     fn data_type_id() -> NodeId {
@@ -15373,6 +25902,15 @@ impl UaStructure for RegisterNodesRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 560)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15195))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15403,6 +25941,33 @@ impl BinaryDecode for RegisterNodesResponse {
     }
 }
 
+impl JsonFields for RegisterNodesResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("RegisteredNodeIds", &self.registered_node_ids)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for RegisterNodesResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default() && self.registered_node_ids.json_is_default()
+    }
+}
+
+impl JsonDecode for RegisterNodesResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            registered_node_ids: dec.field(m, "RegisteredNodeIds")?,
+        })
+    }
+}
+
 impl UaStructure for RegisterNodesResponse {
     const TYPE_NAME: &'static str = "RegisterNodesResponse";
     fn data_type_id() -> NodeId {
@@ -15410,6 +25975,15 @@ impl UaStructure for RegisterNodesResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 563)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15196))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15440,6 +26014,33 @@ impl BinaryDecode for UnregisterNodesRequest {
     }
 }
 
+impl JsonFields for UnregisterNodesRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("NodesToUnregister", &self.nodes_to_unregister)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for UnregisterNodesRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default() && self.nodes_to_unregister.json_is_default()
+    }
+}
+
+impl JsonDecode for UnregisterNodesRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            nodes_to_unregister: dec.field(m, "NodesToUnregister")?,
+        })
+    }
+}
+
 impl UaStructure for UnregisterNodesRequest {
     const TYPE_NAME: &'static str = "UnregisterNodesRequest";
     fn data_type_id() -> NodeId {
@@ -15447,6 +26048,15 @@ impl UaStructure for UnregisterNodesRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 566)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15197))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15474,6 +26084,31 @@ impl BinaryDecode for UnregisterNodesResponse {
     }
 }
 
+impl JsonFields for UnregisterNodesResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for UnregisterNodesResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+    }
+}
+
+impl JsonDecode for UnregisterNodesResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+        })
+    }
+}
+
 impl UaStructure for UnregisterNodesResponse {
     const TYPE_NAME: &'static str = "UnregisterNodesResponse";
     fn data_type_id() -> NodeId {
@@ -15481,6 +26116,15 @@ impl UaStructure for UnregisterNodesResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 569)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15198))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15540,6 +26184,55 @@ impl BinaryDecode for EndpointConfiguration {
     }
 }
 
+impl JsonFields for EndpointConfiguration {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("OperationTimeout", &self.operation_timeout)?;
+        enc.field("UseBinaryEncoding", &self.use_binary_encoding)?;
+        enc.field("MaxStringLength", &self.max_string_length)?;
+        enc.field("MaxByteStringLength", &self.max_byte_string_length)?;
+        enc.field("MaxArrayLength", &self.max_array_length)?;
+        enc.field("MaxMessageSize", &self.max_message_size)?;
+        enc.field("MaxBufferSize", &self.max_buffer_size)?;
+        enc.field("ChannelLifetime", &self.channel_lifetime)?;
+        enc.field("SecurityTokenLifetime", &self.security_token_lifetime)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for EndpointConfiguration {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.operation_timeout.json_is_default()
+            && self.use_binary_encoding.json_is_default()
+            && self.max_string_length.json_is_default()
+            && self.max_byte_string_length.json_is_default()
+            && self.max_array_length.json_is_default()
+            && self.max_message_size.json_is_default()
+            && self.max_buffer_size.json_is_default()
+            && self.channel_lifetime.json_is_default()
+            && self.security_token_lifetime.json_is_default()
+    }
+}
+
+impl JsonDecode for EndpointConfiguration {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            operation_timeout: dec.field(m, "OperationTimeout")?,
+            use_binary_encoding: dec.field(m, "UseBinaryEncoding")?,
+            max_string_length: dec.field(m, "MaxStringLength")?,
+            max_byte_string_length: dec.field(m, "MaxByteStringLength")?,
+            max_array_length: dec.field(m, "MaxArrayLength")?,
+            max_message_size: dec.field(m, "MaxMessageSize")?,
+            max_buffer_size: dec.field(m, "MaxBufferSize")?,
+            channel_lifetime: dec.field(m, "ChannelLifetime")?,
+            security_token_lifetime: dec.field(m, "SecurityTokenLifetime")?,
+        })
+    }
+}
+
 impl UaStructure for EndpointConfiguration {
     const TYPE_NAME: &'static str = "EndpointConfiguration";
     fn data_type_id() -> NodeId {
@@ -15547,6 +26240,15 @@ impl UaStructure for EndpointConfiguration {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 333)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15199))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15580,6 +26282,37 @@ impl BinaryDecode for QueryDataDescription {
     }
 }
 
+impl JsonFields for QueryDataDescription {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RelativePath", &self.relative_path)?;
+        enc.field("AttributeId", &self.attribute_id)?;
+        enc.field("IndexRange", &self.index_range)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for QueryDataDescription {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.relative_path.json_is_default()
+            && self.attribute_id.json_is_default()
+            && self.index_range.json_is_default()
+    }
+}
+
+impl JsonDecode for QueryDataDescription {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            relative_path: dec.field(m, "RelativePath")?,
+            attribute_id: dec.field(m, "AttributeId")?,
+            index_range: dec.field(m, "IndexRange")?,
+        })
+    }
+}
+
 impl UaStructure for QueryDataDescription {
     const TYPE_NAME: &'static str = "QueryDataDescription";
     fn data_type_id() -> NodeId {
@@ -15587,6 +26320,15 @@ impl UaStructure for QueryDataDescription {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 572)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15200))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15622,6 +26364,37 @@ impl BinaryDecode for NodeTypeDescription {
     }
 }
 
+impl JsonFields for NodeTypeDescription {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("TypeDefinitionNode", &self.type_definition_node)?;
+        enc.field("IncludeSubTypes", &self.include_sub_types)?;
+        enc.field("DataToReturn", &self.data_to_return)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for NodeTypeDescription {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.type_definition_node.json_is_default()
+            && self.include_sub_types.json_is_default()
+            && self.data_to_return.json_is_default()
+    }
+}
+
+impl JsonDecode for NodeTypeDescription {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            type_definition_node: dec.field(m, "TypeDefinitionNode")?,
+            include_sub_types: dec.field(m, "IncludeSubTypes")?,
+            data_to_return: dec.field(m, "DataToReturn")?,
+        })
+    }
+}
+
 impl UaStructure for NodeTypeDescription {
     const TYPE_NAME: &'static str = "NodeTypeDescription";
     fn data_type_id() -> NodeId {
@@ -15629,6 +26402,15 @@ impl UaStructure for NodeTypeDescription {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 575)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15201))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15662,6 +26444,37 @@ impl BinaryDecode for QueryDataSet {
     }
 }
 
+impl JsonFields for QueryDataSet {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NodeId", &self.node_id)?;
+        enc.field("TypeDefinitionNode", &self.type_definition_node)?;
+        enc.field("Values", &self.values)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for QueryDataSet {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.node_id.json_is_default()
+            && self.type_definition_node.json_is_default()
+            && self.values.json_is_default()
+    }
+}
+
+impl JsonDecode for QueryDataSet {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            node_id: dec.field(m, "NodeId")?,
+            type_definition_node: dec.field(m, "TypeDefinitionNode")?,
+            values: dec.field(m, "Values")?,
+        })
+    }
+}
+
 impl UaStructure for QueryDataSet {
     const TYPE_NAME: &'static str = "QueryDataSet";
     fn data_type_id() -> NodeId {
@@ -15669,6 +26482,15 @@ impl UaStructure for QueryDataSet {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 579)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15202))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15708,6 +26530,40 @@ impl BinaryDecode for NodeReference {
     }
 }
 
+impl JsonFields for NodeReference {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NodeId", &self.node_id)?;
+        enc.field("ReferenceTypeId", &self.reference_type_id)?;
+        enc.field("IsForward", &self.is_forward)?;
+        enc.field("ReferencedNodeIds", &self.referenced_node_ids)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for NodeReference {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.node_id.json_is_default()
+            && self.reference_type_id.json_is_default()
+            && self.is_forward.json_is_default()
+            && self.referenced_node_ids.json_is_default()
+    }
+}
+
+impl JsonDecode for NodeReference {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            node_id: dec.field(m, "NodeId")?,
+            reference_type_id: dec.field(m, "ReferenceTypeId")?,
+            is_forward: dec.field(m, "IsForward")?,
+            referenced_node_ids: dec.field(m, "ReferencedNodeIds")?,
+        })
+    }
+}
+
 impl UaStructure for NodeReference {
     const TYPE_NAME: &'static str = "NodeReference";
     fn data_type_id() -> NodeId {
@@ -15715,6 +26571,15 @@ impl UaStructure for NodeReference {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 582)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15203))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15745,6 +26610,33 @@ impl BinaryDecode for ContentFilterElement {
     }
 }
 
+impl JsonFields for ContentFilterElement {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("FilterOperator", &self.filter_operator)?;
+        enc.field("FilterOperands", &self.filter_operands)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ContentFilterElement {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.filter_operator.json_is_default() && self.filter_operands.json_is_default()
+    }
+}
+
+impl JsonDecode for ContentFilterElement {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            filter_operator: dec.field(m, "FilterOperator")?,
+            filter_operands: dec.field(m, "FilterOperands")?,
+        })
+    }
+}
+
 impl UaStructure for ContentFilterElement {
     const TYPE_NAME: &'static str = "ContentFilterElement";
     fn data_type_id() -> NodeId {
@@ -15752,6 +26644,15 @@ impl UaStructure for ContentFilterElement {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 585)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15204))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15779,6 +26680,31 @@ impl BinaryDecode for ContentFilter {
     }
 }
 
+impl JsonFields for ContentFilter {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Elements", &self.elements)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ContentFilter {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.elements.json_is_default()
+    }
+}
+
+impl JsonDecode for ContentFilter {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            elements: dec.field(m, "Elements")?,
+        })
+    }
+}
+
 impl UaStructure for ContentFilter {
     const TYPE_NAME: &'static str = "ContentFilter";
     fn data_type_id() -> NodeId {
@@ -15786,6 +26712,15 @@ impl UaStructure for ContentFilter {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 588)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15205))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15808,6 +26743,28 @@ impl BinaryDecode for FilterOperand {
     }
 }
 
+impl JsonFields for FilterOperand {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for FilterOperand {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for FilterOperand {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for FilterOperand {
     const TYPE_NAME: &'static str = "FilterOperand";
     fn data_type_id() -> NodeId {
@@ -15815,6 +26772,15 @@ impl UaStructure for FilterOperand {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 591)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15206))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15840,6 +26806,31 @@ impl BinaryDecode for ElementOperand {
     }
 }
 
+impl JsonFields for ElementOperand {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Index", &self.index)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ElementOperand {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.index.json_is_default()
+    }
+}
+
+impl JsonDecode for ElementOperand {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            index: dec.field(m, "Index")?,
+        })
+    }
+}
+
 impl UaStructure for ElementOperand {
     const TYPE_NAME: &'static str = "ElementOperand";
     fn data_type_id() -> NodeId {
@@ -15847,6 +26838,15 @@ impl UaStructure for ElementOperand {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 594)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15207))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15872,6 +26872,31 @@ impl BinaryDecode for LiteralOperand {
     }
 }
 
+impl JsonFields for LiteralOperand {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Value", &self.value)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for LiteralOperand {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.value.json_is_default()
+    }
+}
+
+impl JsonDecode for LiteralOperand {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            value: dec.field(m, "Value")?,
+        })
+    }
+}
+
 impl UaStructure for LiteralOperand {
     const TYPE_NAME: &'static str = "LiteralOperand";
     fn data_type_id() -> NodeId {
@@ -15879,6 +26904,15 @@ impl UaStructure for LiteralOperand {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 597)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15208))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15922,6 +26956,43 @@ impl BinaryDecode for AttributeOperand {
     }
 }
 
+impl JsonFields for AttributeOperand {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NodeId", &self.node_id)?;
+        enc.field("Alias", &self.alias)?;
+        enc.field("BrowsePath", &self.browse_path)?;
+        enc.field("AttributeId", &self.attribute_id)?;
+        enc.field("IndexRange", &self.index_range)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AttributeOperand {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.node_id.json_is_default()
+            && self.alias.json_is_default()
+            && self.browse_path.json_is_default()
+            && self.attribute_id.json_is_default()
+            && self.index_range.json_is_default()
+    }
+}
+
+impl JsonDecode for AttributeOperand {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            node_id: dec.field(m, "NodeId")?,
+            alias: dec.field(m, "Alias")?,
+            browse_path: dec.field(m, "BrowsePath")?,
+            attribute_id: dec.field(m, "AttributeId")?,
+            index_range: dec.field(m, "IndexRange")?,
+        })
+    }
+}
+
 impl UaStructure for AttributeOperand {
     const TYPE_NAME: &'static str = "AttributeOperand";
     fn data_type_id() -> NodeId {
@@ -15929,6 +27000,15 @@ impl UaStructure for AttributeOperand {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 600)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15209))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -15968,6 +27048,40 @@ impl BinaryDecode for SimpleAttributeOperand {
     }
 }
 
+impl JsonFields for SimpleAttributeOperand {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("TypeDefinitionId", &self.type_definition_id)?;
+        enc.field("BrowsePath", &self.browse_path)?;
+        enc.field("AttributeId", &self.attribute_id)?;
+        enc.field("IndexRange", &self.index_range)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SimpleAttributeOperand {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.type_definition_id.json_is_default()
+            && self.browse_path.json_is_default()
+            && self.attribute_id.json_is_default()
+            && self.index_range.json_is_default()
+    }
+}
+
+impl JsonDecode for SimpleAttributeOperand {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            type_definition_id: dec.field(m, "TypeDefinitionId")?,
+            browse_path: dec.field(m, "BrowsePath")?,
+            attribute_id: dec.field(m, "AttributeId")?,
+            index_range: dec.field(m, "IndexRange")?,
+        })
+    }
+}
+
 impl UaStructure for SimpleAttributeOperand {
     const TYPE_NAME: &'static str = "SimpleAttributeOperand";
     fn data_type_id() -> NodeId {
@@ -15975,6 +27089,15 @@ impl UaStructure for SimpleAttributeOperand {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 603)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15210))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16010,6 +27133,37 @@ impl BinaryDecode for ContentFilterElementResult {
     }
 }
 
+impl JsonFields for ContentFilterElementResult {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("StatusCode", &self.status_code)?;
+        enc.field("OperandStatusCodes", &self.operand_status_codes)?;
+        enc.field("OperandDiagnosticInfos", &self.operand_diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ContentFilterElementResult {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.status_code.json_is_default()
+            && self.operand_status_codes.json_is_default()
+            && self.operand_diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for ContentFilterElementResult {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            status_code: dec.field(m, "StatusCode")?,
+            operand_status_codes: dec.field(m, "OperandStatusCodes")?,
+            operand_diagnostic_infos: dec.field(m, "OperandDiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for ContentFilterElementResult {
     const TYPE_NAME: &'static str = "ContentFilterElementResult";
     fn data_type_id() -> NodeId {
@@ -16017,6 +27171,15 @@ impl UaStructure for ContentFilterElementResult {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 606)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15211))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16047,6 +27210,33 @@ impl BinaryDecode for ContentFilterResult {
     }
 }
 
+impl JsonFields for ContentFilterResult {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ElementResults", &self.element_results)?;
+        enc.field("ElementDiagnosticInfos", &self.element_diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ContentFilterResult {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.element_results.json_is_default() && self.element_diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for ContentFilterResult {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            element_results: dec.field(m, "ElementResults")?,
+            element_diagnostic_infos: dec.field(m, "ElementDiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for ContentFilterResult {
     const TYPE_NAME: &'static str = "ContentFilterResult";
     fn data_type_id() -> NodeId {
@@ -16054,6 +27244,15 @@ impl UaStructure for ContentFilterResult {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 609)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15228))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16089,6 +27288,37 @@ impl BinaryDecode for ParsingResult {
     }
 }
 
+impl JsonFields for ParsingResult {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("StatusCode", &self.status_code)?;
+        enc.field("DataStatusCodes", &self.data_status_codes)?;
+        enc.field("DataDiagnosticInfos", &self.data_diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ParsingResult {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.status_code.json_is_default()
+            && self.data_status_codes.json_is_default()
+            && self.data_diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for ParsingResult {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            status_code: dec.field(m, "StatusCode")?,
+            data_status_codes: dec.field(m, "DataStatusCodes")?,
+            data_diagnostic_infos: dec.field(m, "DataDiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for ParsingResult {
     const TYPE_NAME: &'static str = "ParsingResult";
     fn data_type_id() -> NodeId {
@@ -16096,6 +27326,15 @@ impl UaStructure for ParsingResult {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 612)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15236))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16143,6 +27382,46 @@ impl BinaryDecode for QueryFirstRequest {
     }
 }
 
+impl JsonFields for QueryFirstRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("View", &self.view)?;
+        enc.field("NodeTypes", &self.node_types)?;
+        enc.field("Filter", &self.filter)?;
+        enc.field("MaxDataSetsToReturn", &self.max_data_sets_to_return)?;
+        enc.field("MaxReferencesToReturn", &self.max_references_to_return)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for QueryFirstRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.view.json_is_default()
+            && self.node_types.json_is_default()
+            && self.filter.json_is_default()
+            && self.max_data_sets_to_return.json_is_default()
+            && self.max_references_to_return.json_is_default()
+    }
+}
+
+impl JsonDecode for QueryFirstRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            view: dec.field(m, "View")?,
+            node_types: dec.field(m, "NodeTypes")?,
+            filter: dec.field(m, "Filter")?,
+            max_data_sets_to_return: dec.field(m, "MaxDataSetsToReturn")?,
+            max_references_to_return: dec.field(m, "MaxReferencesToReturn")?,
+        })
+    }
+}
+
 impl UaStructure for QueryFirstRequest {
     const TYPE_NAME: &'static str = "QueryFirstRequest";
     fn data_type_id() -> NodeId {
@@ -16150,6 +27429,15 @@ impl UaStructure for QueryFirstRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 615)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15244))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16197,6 +27485,46 @@ impl BinaryDecode for QueryFirstResponse {
     }
 }
 
+impl JsonFields for QueryFirstResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("QueryDataSets", &self.query_data_sets)?;
+        enc.field("ContinuationPoint", &self.continuation_point)?;
+        enc.field("ParsingResults", &self.parsing_results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        enc.field("FilterResult", &self.filter_result)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for QueryFirstResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.query_data_sets.json_is_default()
+            && self.continuation_point.json_is_default()
+            && self.parsing_results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+            && self.filter_result.json_is_default()
+    }
+}
+
+impl JsonDecode for QueryFirstResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            query_data_sets: dec.field(m, "QueryDataSets")?,
+            continuation_point: dec.field(m, "ContinuationPoint")?,
+            parsing_results: dec.field(m, "ParsingResults")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+            filter_result: dec.field(m, "FilterResult")?,
+        })
+    }
+}
+
 impl UaStructure for QueryFirstResponse {
     const TYPE_NAME: &'static str = "QueryFirstResponse";
     fn data_type_id() -> NodeId {
@@ -16204,6 +27532,15 @@ impl UaStructure for QueryFirstResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 618)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15252))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16239,6 +27576,37 @@ impl BinaryDecode for QueryNextRequest {
     }
 }
 
+impl JsonFields for QueryNextRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("ReleaseContinuationPoint", &self.release_continuation_point)?;
+        enc.field("ContinuationPoint", &self.continuation_point)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for QueryNextRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.release_continuation_point.json_is_default()
+            && self.continuation_point.json_is_default()
+    }
+}
+
+impl JsonDecode for QueryNextRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            release_continuation_point: dec.field(m, "ReleaseContinuationPoint")?,
+            continuation_point: dec.field(m, "ContinuationPoint")?,
+        })
+    }
+}
+
 impl UaStructure for QueryNextRequest {
     const TYPE_NAME: &'static str = "QueryNextRequest";
     fn data_type_id() -> NodeId {
@@ -16246,6 +27614,15 @@ impl UaStructure for QueryNextRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 621)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15254))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16281,6 +27658,37 @@ impl BinaryDecode for QueryNextResponse {
     }
 }
 
+impl JsonFields for QueryNextResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("QueryDataSets", &self.query_data_sets)?;
+        enc.field("RevisedContinuationPoint", &self.revised_continuation_point)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for QueryNextResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.query_data_sets.json_is_default()
+            && self.revised_continuation_point.json_is_default()
+    }
+}
+
+impl JsonDecode for QueryNextResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            query_data_sets: dec.field(m, "QueryDataSets")?,
+            revised_continuation_point: dec.field(m, "RevisedContinuationPoint")?,
+        })
+    }
+}
+
 impl UaStructure for QueryNextResponse {
     const TYPE_NAME: &'static str = "QueryNextResponse";
     fn data_type_id() -> NodeId {
@@ -16288,6 +27696,15 @@ impl UaStructure for QueryNextResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 624)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15255))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16327,6 +27744,40 @@ impl BinaryDecode for ReadValueId {
     }
 }
 
+impl JsonFields for ReadValueId {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NodeId", &self.node_id)?;
+        enc.field("AttributeId", &self.attribute_id)?;
+        enc.field("IndexRange", &self.index_range)?;
+        enc.field("DataEncoding", &self.data_encoding)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReadValueId {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.node_id.json_is_default()
+            && self.attribute_id.json_is_default()
+            && self.index_range.json_is_default()
+            && self.data_encoding.json_is_default()
+    }
+}
+
+impl JsonDecode for ReadValueId {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            node_id: dec.field(m, "NodeId")?,
+            attribute_id: dec.field(m, "AttributeId")?,
+            index_range: dec.field(m, "IndexRange")?,
+            data_encoding: dec.field(m, "DataEncoding")?,
+        })
+    }
+}
+
 impl UaStructure for ReadValueId {
     const TYPE_NAME: &'static str = "ReadValueId";
     fn data_type_id() -> NodeId {
@@ -16334,6 +27785,15 @@ impl UaStructure for ReadValueId {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 628)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15256))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16373,6 +27833,40 @@ impl BinaryDecode for ReadRequest {
     }
 }
 
+impl JsonFields for ReadRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("MaxAge", &self.max_age)?;
+        enc.field("TimestampsToReturn", &self.timestamps_to_return)?;
+        enc.field("NodesToRead", &self.nodes_to_read)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReadRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.max_age.json_is_default()
+            && self.timestamps_to_return.json_is_default()
+            && self.nodes_to_read.json_is_default()
+    }
+}
+
+impl JsonDecode for ReadRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            max_age: dec.field(m, "MaxAge")?,
+            timestamps_to_return: dec.field(m, "TimestampsToReturn")?,
+            nodes_to_read: dec.field(m, "NodesToRead")?,
+        })
+    }
+}
+
 impl UaStructure for ReadRequest {
     const TYPE_NAME: &'static str = "ReadRequest";
     fn data_type_id() -> NodeId {
@@ -16380,6 +27874,15 @@ impl UaStructure for ReadRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 631)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15257))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16413,6 +27916,37 @@ impl BinaryDecode for ReadResponse {
     }
 }
 
+impl JsonFields for ReadResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReadResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for ReadResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for ReadResponse {
     const TYPE_NAME: &'static str = "ReadResponse";
     fn data_type_id() -> NodeId {
@@ -16420,6 +27954,15 @@ impl UaStructure for ReadResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 634)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15258))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16459,6 +28002,40 @@ impl BinaryDecode for HistoryReadValueId {
     }
 }
 
+impl JsonFields for HistoryReadValueId {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NodeId", &self.node_id)?;
+        enc.field("IndexRange", &self.index_range)?;
+        enc.field("DataEncoding", &self.data_encoding)?;
+        enc.field("ContinuationPoint", &self.continuation_point)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for HistoryReadValueId {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.node_id.json_is_default()
+            && self.index_range.json_is_default()
+            && self.data_encoding.json_is_default()
+            && self.continuation_point.json_is_default()
+    }
+}
+
+impl JsonDecode for HistoryReadValueId {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            node_id: dec.field(m, "NodeId")?,
+            index_range: dec.field(m, "IndexRange")?,
+            data_encoding: dec.field(m, "DataEncoding")?,
+            continuation_point: dec.field(m, "ContinuationPoint")?,
+        })
+    }
+}
+
 impl UaStructure for HistoryReadValueId {
     const TYPE_NAME: &'static str = "HistoryReadValueId";
     fn data_type_id() -> NodeId {
@@ -16466,6 +28043,15 @@ impl UaStructure for HistoryReadValueId {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 637)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15259))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16499,6 +28085,37 @@ impl BinaryDecode for HistoryReadResult {
     }
 }
 
+impl JsonFields for HistoryReadResult {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("StatusCode", &self.status_code)?;
+        enc.field("ContinuationPoint", &self.continuation_point)?;
+        enc.field("HistoryData", &self.history_data)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for HistoryReadResult {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.status_code.json_is_default()
+            && self.continuation_point.json_is_default()
+            && self.history_data.json_is_default()
+    }
+}
+
+impl JsonDecode for HistoryReadResult {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            status_code: dec.field(m, "StatusCode")?,
+            continuation_point: dec.field(m, "ContinuationPoint")?,
+            history_data: dec.field(m, "HistoryData")?,
+        })
+    }
+}
+
 impl UaStructure for HistoryReadResult {
     const TYPE_NAME: &'static str = "HistoryReadResult";
     fn data_type_id() -> NodeId {
@@ -16506,6 +28123,15 @@ impl UaStructure for HistoryReadResult {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 640)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15260))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16528,6 +28154,28 @@ impl BinaryDecode for HistoryReadDetails {
     }
 }
 
+impl JsonFields for HistoryReadDetails {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for HistoryReadDetails {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for HistoryReadDetails {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for HistoryReadDetails {
     const TYPE_NAME: &'static str = "HistoryReadDetails";
     fn data_type_id() -> NodeId {
@@ -16535,6 +28183,15 @@ impl UaStructure for HistoryReadDetails {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 643)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15261))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16574,6 +28231,40 @@ impl BinaryDecode for ReadEventDetails {
     }
 }
 
+impl JsonFields for ReadEventDetails {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NumValuesPerNode", &self.num_values_per_node)?;
+        enc.field("StartTime", &self.start_time)?;
+        enc.field("EndTime", &self.end_time)?;
+        enc.field("Filter", &self.filter)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReadEventDetails {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.num_values_per_node.json_is_default()
+            && self.start_time.json_is_default()
+            && self.end_time.json_is_default()
+            && self.filter.json_is_default()
+    }
+}
+
+impl JsonDecode for ReadEventDetails {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            num_values_per_node: dec.field(m, "NumValuesPerNode")?,
+            start_time: dec.field(m, "StartTime")?,
+            end_time: dec.field(m, "EndTime")?,
+            filter: dec.field(m, "Filter")?,
+        })
+    }
+}
+
 impl UaStructure for ReadEventDetails {
     const TYPE_NAME: &'static str = "ReadEventDetails";
     fn data_type_id() -> NodeId {
@@ -16581,6 +28272,15 @@ impl UaStructure for ReadEventDetails {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 646)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15262))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16624,6 +28324,43 @@ impl BinaryDecode for ReadEventDetails2 {
     }
 }
 
+impl JsonFields for ReadEventDetails2 {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NumValuesPerNode", &self.num_values_per_node)?;
+        enc.field("StartTime", &self.start_time)?;
+        enc.field("EndTime", &self.end_time)?;
+        enc.field("Filter", &self.filter)?;
+        enc.field("ReadModified", &self.read_modified)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReadEventDetails2 {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.num_values_per_node.json_is_default()
+            && self.start_time.json_is_default()
+            && self.end_time.json_is_default()
+            && self.filter.json_is_default()
+            && self.read_modified.json_is_default()
+    }
+}
+
+impl JsonDecode for ReadEventDetails2 {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            num_values_per_node: dec.field(m, "NumValuesPerNode")?,
+            start_time: dec.field(m, "StartTime")?,
+            end_time: dec.field(m, "EndTime")?,
+            filter: dec.field(m, "Filter")?,
+            read_modified: dec.field(m, "ReadModified")?,
+        })
+    }
+}
+
 impl UaStructure for ReadEventDetails2 {
     const TYPE_NAME: &'static str = "ReadEventDetails2";
     fn data_type_id() -> NodeId {
@@ -16631,6 +28368,15 @@ impl UaStructure for ReadEventDetails2 {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 32800)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 32802))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16661,6 +28407,33 @@ impl BinaryDecode for SortRuleElement {
     }
 }
 
+impl JsonFields for SortRuleElement {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SortOrder", &self.sort_order)?;
+        enc.field("EventField", &self.event_field)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SortRuleElement {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.sort_order.json_is_default() && self.event_field.json_is_default()
+    }
+}
+
+impl JsonDecode for SortRuleElement {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            sort_order: dec.field(m, "SortOrder")?,
+            event_field: dec.field(m, "EventField")?,
+        })
+    }
+}
+
 impl UaStructure for SortRuleElement {
     const TYPE_NAME: &'static str = "SortRuleElement";
     fn data_type_id() -> NodeId {
@@ -16668,6 +28441,15 @@ impl UaStructure for SortRuleElement {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 18650)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 18654))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16711,6 +28493,43 @@ impl BinaryDecode for ReadEventDetailsSorted {
     }
 }
 
+impl JsonFields for ReadEventDetailsSorted {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NumValuesPerNode", &self.num_values_per_node)?;
+        enc.field("StartTime", &self.start_time)?;
+        enc.field("EndTime", &self.end_time)?;
+        enc.field("Filter", &self.filter)?;
+        enc.field("SortClause", &self.sort_clause)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReadEventDetailsSorted {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.num_values_per_node.json_is_default()
+            && self.start_time.json_is_default()
+            && self.end_time.json_is_default()
+            && self.filter.json_is_default()
+            && self.sort_clause.json_is_default()
+    }
+}
+
+impl JsonDecode for ReadEventDetailsSorted {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            num_values_per_node: dec.field(m, "NumValuesPerNode")?,
+            start_time: dec.field(m, "StartTime")?,
+            end_time: dec.field(m, "EndTime")?,
+            filter: dec.field(m, "Filter")?,
+            sort_clause: dec.field(m, "SortClause")?,
+        })
+    }
+}
+
 impl UaStructure for ReadEventDetailsSorted {
     const TYPE_NAME: &'static str = "ReadEventDetailsSorted";
     fn data_type_id() -> NodeId {
@@ -16718,6 +28537,15 @@ impl UaStructure for ReadEventDetailsSorted {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 18651)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 18655))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16761,6 +28589,43 @@ impl BinaryDecode for ReadRawModifiedDetails {
     }
 }
 
+impl JsonFields for ReadRawModifiedDetails {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("IsReadModified", &self.is_read_modified)?;
+        enc.field("StartTime", &self.start_time)?;
+        enc.field("EndTime", &self.end_time)?;
+        enc.field("NumValuesPerNode", &self.num_values_per_node)?;
+        enc.field("ReturnBounds", &self.return_bounds)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReadRawModifiedDetails {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.is_read_modified.json_is_default()
+            && self.start_time.json_is_default()
+            && self.end_time.json_is_default()
+            && self.num_values_per_node.json_is_default()
+            && self.return_bounds.json_is_default()
+    }
+}
+
+impl JsonDecode for ReadRawModifiedDetails {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            is_read_modified: dec.field(m, "IsReadModified")?,
+            start_time: dec.field(m, "StartTime")?,
+            end_time: dec.field(m, "EndTime")?,
+            num_values_per_node: dec.field(m, "NumValuesPerNode")?,
+            return_bounds: dec.field(m, "ReturnBounds")?,
+        })
+    }
+}
+
 impl UaStructure for ReadRawModifiedDetails {
     const TYPE_NAME: &'static str = "ReadRawModifiedDetails";
     fn data_type_id() -> NodeId {
@@ -16768,6 +28633,15 @@ impl UaStructure for ReadRawModifiedDetails {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 649)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15263))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16811,6 +28685,43 @@ impl BinaryDecode for ReadProcessedDetails {
     }
 }
 
+impl JsonFields for ReadProcessedDetails {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("StartTime", &self.start_time)?;
+        enc.field("EndTime", &self.end_time)?;
+        enc.field("ProcessingInterval", &self.processing_interval)?;
+        enc.field("AggregateType", &self.aggregate_type)?;
+        enc.field("AggregateConfiguration", &self.aggregate_configuration)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReadProcessedDetails {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.start_time.json_is_default()
+            && self.end_time.json_is_default()
+            && self.processing_interval.json_is_default()
+            && self.aggregate_type.json_is_default()
+            && self.aggregate_configuration.json_is_default()
+    }
+}
+
+impl JsonDecode for ReadProcessedDetails {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            start_time: dec.field(m, "StartTime")?,
+            end_time: dec.field(m, "EndTime")?,
+            processing_interval: dec.field(m, "ProcessingInterval")?,
+            aggregate_type: dec.field(m, "AggregateType")?,
+            aggregate_configuration: dec.field(m, "AggregateConfiguration")?,
+        })
+    }
+}
+
 impl UaStructure for ReadProcessedDetails {
     const TYPE_NAME: &'static str = "ReadProcessedDetails";
     fn data_type_id() -> NodeId {
@@ -16818,6 +28729,15 @@ impl UaStructure for ReadProcessedDetails {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 652)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15264))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16848,6 +28768,33 @@ impl BinaryDecode for ReadAtTimeDetails {
     }
 }
 
+impl JsonFields for ReadAtTimeDetails {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ReqTimes", &self.req_times)?;
+        enc.field("UseSimpleBounds", &self.use_simple_bounds)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReadAtTimeDetails {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.req_times.json_is_default() && self.use_simple_bounds.json_is_default()
+    }
+}
+
+impl JsonDecode for ReadAtTimeDetails {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            req_times: dec.field(m, "ReqTimes")?,
+            use_simple_bounds: dec.field(m, "UseSimpleBounds")?,
+        })
+    }
+}
+
 impl UaStructure for ReadAtTimeDetails {
     const TYPE_NAME: &'static str = "ReadAtTimeDetails";
     fn data_type_id() -> NodeId {
@@ -16855,6 +28802,15 @@ impl UaStructure for ReadAtTimeDetails {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 655)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15269))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16882,6 +28838,31 @@ impl BinaryDecode for ReadAnnotationDataDetails {
     }
 }
 
+impl JsonFields for ReadAnnotationDataDetails {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ReqTimes", &self.req_times)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ReadAnnotationDataDetails {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.req_times.json_is_default()
+    }
+}
+
+impl JsonDecode for ReadAnnotationDataDetails {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            req_times: dec.field(m, "ReqTimes")?,
+        })
+    }
+}
+
 impl UaStructure for ReadAnnotationDataDetails {
     const TYPE_NAME: &'static str = "ReadAnnotationDataDetails";
     fn data_type_id() -> NodeId {
@@ -16889,6 +28870,15 @@ impl UaStructure for ReadAnnotationDataDetails {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 23500)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 23512))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16916,6 +28906,31 @@ impl BinaryDecode for HistoryData {
     }
 }
 
+impl JsonFields for HistoryData {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("DataValues", &self.data_values)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for HistoryData {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.data_values.json_is_default()
+    }
+}
+
+impl JsonDecode for HistoryData {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            data_values: dec.field(m, "DataValues")?,
+        })
+    }
+}
+
 impl UaStructure for HistoryData {
     const TYPE_NAME: &'static str = "HistoryData";
     fn data_type_id() -> NodeId {
@@ -16923,6 +28938,15 @@ impl UaStructure for HistoryData {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 658)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15270))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16956,6 +28980,37 @@ impl BinaryDecode for ModificationInfo {
     }
 }
 
+impl JsonFields for ModificationInfo {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ModificationTime", &self.modification_time)?;
+        enc.field("UpdateType", &self.update_type)?;
+        enc.field("UserName", &self.user_name)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ModificationInfo {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.modification_time.json_is_default()
+            && self.update_type.json_is_default()
+            && self.user_name.json_is_default()
+    }
+}
+
+impl JsonDecode for ModificationInfo {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            modification_time: dec.field(m, "ModificationTime")?,
+            update_type: dec.field(m, "UpdateType")?,
+            user_name: dec.field(m, "UserName")?,
+        })
+    }
+}
+
 impl UaStructure for ModificationInfo {
     const TYPE_NAME: &'static str = "ModificationInfo";
     fn data_type_id() -> NodeId {
@@ -16963,6 +29018,15 @@ impl UaStructure for ModificationInfo {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 11226)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15271))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -16993,6 +29057,33 @@ impl BinaryDecode for HistoryModifiedData {
     }
 }
 
+impl JsonFields for HistoryModifiedData {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("DataValues", &self.data_values)?;
+        enc.field("ModificationInfos", &self.modification_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for HistoryModifiedData {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.data_values.json_is_default() && self.modification_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for HistoryModifiedData {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            data_values: dec.field(m, "DataValues")?,
+            modification_infos: dec.field(m, "ModificationInfos")?,
+        })
+    }
+}
+
 impl UaStructure for HistoryModifiedData {
     const TYPE_NAME: &'static str = "HistoryModifiedData";
     fn data_type_id() -> NodeId {
@@ -17000,6 +29091,15 @@ impl UaStructure for HistoryModifiedData {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 11227)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15272))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17027,6 +29127,31 @@ impl BinaryDecode for HistoryEvent {
     }
 }
 
+impl JsonFields for HistoryEvent {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Events", &self.events)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for HistoryEvent {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.events.json_is_default()
+    }
+}
+
+impl JsonDecode for HistoryEvent {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            events: dec.field(m, "Events")?,
+        })
+    }
+}
+
 impl UaStructure for HistoryEvent {
     const TYPE_NAME: &'static str = "HistoryEvent";
     fn data_type_id() -> NodeId {
@@ -17034,6 +29159,15 @@ impl UaStructure for HistoryEvent {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 661)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15273))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17064,6 +29198,33 @@ impl BinaryDecode for HistoryModifiedEvent {
     }
 }
 
+impl JsonFields for HistoryModifiedEvent {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Events", &self.events)?;
+        enc.field("ModificationInfos", &self.modification_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for HistoryModifiedEvent {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.events.json_is_default() && self.modification_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for HistoryModifiedEvent {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            events: dec.field(m, "Events")?,
+            modification_infos: dec.field(m, "ModificationInfos")?,
+        })
+    }
+}
+
 impl UaStructure for HistoryModifiedEvent {
     const TYPE_NAME: &'static str = "HistoryModifiedEvent";
     fn data_type_id() -> NodeId {
@@ -17071,6 +29232,15 @@ impl UaStructure for HistoryModifiedEvent {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 32825)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 32833))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17114,6 +29284,43 @@ impl BinaryDecode for HistoryReadRequest {
     }
 }
 
+impl JsonFields for HistoryReadRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("HistoryReadDetails", &self.history_read_details)?;
+        enc.field("TimestampsToReturn", &self.timestamps_to_return)?;
+        enc.field("ReleaseContinuationPoints", &self.release_continuation_points)?;
+        enc.field("NodesToRead", &self.nodes_to_read)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for HistoryReadRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.history_read_details.json_is_default()
+            && self.timestamps_to_return.json_is_default()
+            && self.release_continuation_points.json_is_default()
+            && self.nodes_to_read.json_is_default()
+    }
+}
+
+impl JsonDecode for HistoryReadRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            history_read_details: dec.field(m, "HistoryReadDetails")?,
+            timestamps_to_return: dec.field(m, "TimestampsToReturn")?,
+            release_continuation_points: dec.field(m, "ReleaseContinuationPoints")?,
+            nodes_to_read: dec.field(m, "NodesToRead")?,
+        })
+    }
+}
+
 impl UaStructure for HistoryReadRequest {
     const TYPE_NAME: &'static str = "HistoryReadRequest";
     fn data_type_id() -> NodeId {
@@ -17121,6 +29328,15 @@ impl UaStructure for HistoryReadRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 664)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15274))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17154,6 +29370,37 @@ impl BinaryDecode for HistoryReadResponse {
     }
 }
 
+impl JsonFields for HistoryReadResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for HistoryReadResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for HistoryReadResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for HistoryReadResponse {
     const TYPE_NAME: &'static str = "HistoryReadResponse";
     fn data_type_id() -> NodeId {
@@ -17161,6 +29408,15 @@ impl UaStructure for HistoryReadResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 667)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15275))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17200,6 +29456,40 @@ impl BinaryDecode for WriteValue {
     }
 }
 
+impl JsonFields for WriteValue {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NodeId", &self.node_id)?;
+        enc.field("AttributeId", &self.attribute_id)?;
+        enc.field("IndexRange", &self.index_range)?;
+        enc.field("Value", &self.value)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for WriteValue {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.node_id.json_is_default()
+            && self.attribute_id.json_is_default()
+            && self.index_range.json_is_default()
+            && self.value.json_is_default()
+    }
+}
+
+impl JsonDecode for WriteValue {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            node_id: dec.field(m, "NodeId")?,
+            attribute_id: dec.field(m, "AttributeId")?,
+            index_range: dec.field(m, "IndexRange")?,
+            value: dec.field(m, "Value")?,
+        })
+    }
+}
+
 impl UaStructure for WriteValue {
     const TYPE_NAME: &'static str = "WriteValue";
     fn data_type_id() -> NodeId {
@@ -17207,6 +29497,15 @@ impl UaStructure for WriteValue {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 670)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15276))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17237,6 +29536,33 @@ impl BinaryDecode for WriteRequest {
     }
 }
 
+impl JsonFields for WriteRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("NodesToWrite", &self.nodes_to_write)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for WriteRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default() && self.nodes_to_write.json_is_default()
+    }
+}
+
+impl JsonDecode for WriteRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            nodes_to_write: dec.field(m, "NodesToWrite")?,
+        })
+    }
+}
+
 impl UaStructure for WriteRequest {
     const TYPE_NAME: &'static str = "WriteRequest";
     fn data_type_id() -> NodeId {
@@ -17244,6 +29570,15 @@ impl UaStructure for WriteRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 673)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15277))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17277,6 +29612,37 @@ impl BinaryDecode for WriteResponse {
     }
 }
 
+impl JsonFields for WriteResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for WriteResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for WriteResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for WriteResponse {
     const TYPE_NAME: &'static str = "WriteResponse";
     fn data_type_id() -> NodeId {
@@ -17284,6 +29650,15 @@ impl UaStructure for WriteResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 676)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15278))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17306,6 +29681,28 @@ impl BinaryDecode for HistoryUpdateDetails {
     }
 }
 
+impl JsonFields for HistoryUpdateDetails {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for HistoryUpdateDetails {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for HistoryUpdateDetails {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for HistoryUpdateDetails {
     const TYPE_NAME: &'static str = "HistoryUpdateDetails";
     fn data_type_id() -> NodeId {
@@ -17313,6 +29710,15 @@ impl UaStructure for HistoryUpdateDetails {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 679)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15279))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17346,6 +29752,37 @@ impl BinaryDecode for UpdateDataDetails {
     }
 }
 
+impl JsonFields for UpdateDataDetails {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NodeId", &self.node_id)?;
+        enc.field("PerformInsertReplace", &self.perform_insert_replace)?;
+        enc.field("UpdateValues", &self.update_values)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for UpdateDataDetails {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.node_id.json_is_default()
+            && self.perform_insert_replace.json_is_default()
+            && self.update_values.json_is_default()
+    }
+}
+
+impl JsonDecode for UpdateDataDetails {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            node_id: dec.field(m, "NodeId")?,
+            perform_insert_replace: dec.field(m, "PerformInsertReplace")?,
+            update_values: dec.field(m, "UpdateValues")?,
+        })
+    }
+}
+
 impl UaStructure for UpdateDataDetails {
     const TYPE_NAME: &'static str = "UpdateDataDetails";
     fn data_type_id() -> NodeId {
@@ -17353,6 +29790,15 @@ impl UaStructure for UpdateDataDetails {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 682)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15280))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17386,6 +29832,37 @@ impl BinaryDecode for UpdateStructureDataDetails {
     }
 }
 
+impl JsonFields for UpdateStructureDataDetails {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NodeId", &self.node_id)?;
+        enc.field("PerformInsertReplace", &self.perform_insert_replace)?;
+        enc.field("UpdateValues", &self.update_values)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for UpdateStructureDataDetails {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.node_id.json_is_default()
+            && self.perform_insert_replace.json_is_default()
+            && self.update_values.json_is_default()
+    }
+}
+
+impl JsonDecode for UpdateStructureDataDetails {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            node_id: dec.field(m, "NodeId")?,
+            perform_insert_replace: dec.field(m, "PerformInsertReplace")?,
+            update_values: dec.field(m, "UpdateValues")?,
+        })
+    }
+}
+
 impl UaStructure for UpdateStructureDataDetails {
     const TYPE_NAME: &'static str = "UpdateStructureDataDetails";
     fn data_type_id() -> NodeId {
@@ -17393,6 +29870,15 @@ impl UaStructure for UpdateStructureDataDetails {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 11300)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15281))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17432,6 +29918,40 @@ impl BinaryDecode for UpdateEventDetails {
     }
 }
 
+impl JsonFields for UpdateEventDetails {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NodeId", &self.node_id)?;
+        enc.field("PerformInsertReplace", &self.perform_insert_replace)?;
+        enc.field("Filter", &self.filter)?;
+        enc.field("EventData", &self.event_data)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for UpdateEventDetails {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.node_id.json_is_default()
+            && self.perform_insert_replace.json_is_default()
+            && self.filter.json_is_default()
+            && self.event_data.json_is_default()
+    }
+}
+
+impl JsonDecode for UpdateEventDetails {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            node_id: dec.field(m, "NodeId")?,
+            perform_insert_replace: dec.field(m, "PerformInsertReplace")?,
+            filter: dec.field(m, "Filter")?,
+            event_data: dec.field(m, "EventData")?,
+        })
+    }
+}
+
 impl UaStructure for UpdateEventDetails {
     const TYPE_NAME: &'static str = "UpdateEventDetails";
     fn data_type_id() -> NodeId {
@@ -17439,6 +29959,15 @@ impl UaStructure for UpdateEventDetails {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 685)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15282))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17478,6 +30007,40 @@ impl BinaryDecode for DeleteRawModifiedDetails {
     }
 }
 
+impl JsonFields for DeleteRawModifiedDetails {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NodeId", &self.node_id)?;
+        enc.field("IsDeleteModified", &self.is_delete_modified)?;
+        enc.field("StartTime", &self.start_time)?;
+        enc.field("EndTime", &self.end_time)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DeleteRawModifiedDetails {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.node_id.json_is_default()
+            && self.is_delete_modified.json_is_default()
+            && self.start_time.json_is_default()
+            && self.end_time.json_is_default()
+    }
+}
+
+impl JsonDecode for DeleteRawModifiedDetails {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            node_id: dec.field(m, "NodeId")?,
+            is_delete_modified: dec.field(m, "IsDeleteModified")?,
+            start_time: dec.field(m, "StartTime")?,
+            end_time: dec.field(m, "EndTime")?,
+        })
+    }
+}
+
 impl UaStructure for DeleteRawModifiedDetails {
     const TYPE_NAME: &'static str = "DeleteRawModifiedDetails";
     fn data_type_id() -> NodeId {
@@ -17485,6 +30048,15 @@ impl UaStructure for DeleteRawModifiedDetails {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 688)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15283))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17515,6 +30087,33 @@ impl BinaryDecode for DeleteAtTimeDetails {
     }
 }
 
+impl JsonFields for DeleteAtTimeDetails {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NodeId", &self.node_id)?;
+        enc.field("ReqTimes", &self.req_times)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DeleteAtTimeDetails {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.node_id.json_is_default() && self.req_times.json_is_default()
+    }
+}
+
+impl JsonDecode for DeleteAtTimeDetails {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            node_id: dec.field(m, "NodeId")?,
+            req_times: dec.field(m, "ReqTimes")?,
+        })
+    }
+}
+
 impl UaStructure for DeleteAtTimeDetails {
     const TYPE_NAME: &'static str = "DeleteAtTimeDetails";
     fn data_type_id() -> NodeId {
@@ -17522,6 +30121,15 @@ impl UaStructure for DeleteAtTimeDetails {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 691)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15284))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17552,6 +30160,33 @@ impl BinaryDecode for DeleteEventDetails {
     }
 }
 
+impl JsonFields for DeleteEventDetails {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NodeId", &self.node_id)?;
+        enc.field("EventIds", &self.event_ids)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DeleteEventDetails {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.node_id.json_is_default() && self.event_ids.json_is_default()
+    }
+}
+
+impl JsonDecode for DeleteEventDetails {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            node_id: dec.field(m, "NodeId")?,
+            event_ids: dec.field(m, "EventIds")?,
+        })
+    }
+}
+
 impl UaStructure for DeleteEventDetails {
     const TYPE_NAME: &'static str = "DeleteEventDetails";
     fn data_type_id() -> NodeId {
@@ -17559,6 +30194,15 @@ impl UaStructure for DeleteEventDetails {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 694)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15285))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17592,6 +30236,37 @@ impl BinaryDecode for HistoryUpdateResult {
     }
 }
 
+impl JsonFields for HistoryUpdateResult {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("StatusCode", &self.status_code)?;
+        enc.field("OperationResults", &self.operation_results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for HistoryUpdateResult {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.status_code.json_is_default()
+            && self.operation_results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for HistoryUpdateResult {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            status_code: dec.field(m, "StatusCode")?,
+            operation_results: dec.field(m, "OperationResults")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for HistoryUpdateResult {
     const TYPE_NAME: &'static str = "HistoryUpdateResult";
     fn data_type_id() -> NodeId {
@@ -17599,6 +30274,15 @@ impl UaStructure for HistoryUpdateResult {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 697)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15286))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17629,6 +30313,33 @@ impl BinaryDecode for HistoryUpdateRequest {
     }
 }
 
+impl JsonFields for HistoryUpdateRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("HistoryUpdateDetails", &self.history_update_details)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for HistoryUpdateRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default() && self.history_update_details.json_is_default()
+    }
+}
+
+impl JsonDecode for HistoryUpdateRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            history_update_details: dec.field(m, "HistoryUpdateDetails")?,
+        })
+    }
+}
+
 impl UaStructure for HistoryUpdateRequest {
     const TYPE_NAME: &'static str = "HistoryUpdateRequest";
     fn data_type_id() -> NodeId {
@@ -17636,6 +30347,15 @@ impl UaStructure for HistoryUpdateRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 700)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15287))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17669,6 +30389,37 @@ impl BinaryDecode for HistoryUpdateResponse {
     }
 }
 
+impl JsonFields for HistoryUpdateResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for HistoryUpdateResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for HistoryUpdateResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for HistoryUpdateResponse {
     const TYPE_NAME: &'static str = "HistoryUpdateResponse";
     fn data_type_id() -> NodeId {
@@ -17676,6 +30427,15 @@ impl UaStructure for HistoryUpdateResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 703)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15288))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17709,6 +30469,37 @@ impl BinaryDecode for CallMethodRequest {
     }
 }
 
+impl JsonFields for CallMethodRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ObjectId", &self.object_id)?;
+        enc.field("MethodId", &self.method_id)?;
+        enc.field("InputArguments", &self.input_arguments)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CallMethodRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.object_id.json_is_default()
+            && self.method_id.json_is_default()
+            && self.input_arguments.json_is_default()
+    }
+}
+
+impl JsonDecode for CallMethodRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            object_id: dec.field(m, "ObjectId")?,
+            method_id: dec.field(m, "MethodId")?,
+            input_arguments: dec.field(m, "InputArguments")?,
+        })
+    }
+}
+
 impl UaStructure for CallMethodRequest {
     const TYPE_NAME: &'static str = "CallMethodRequest";
     fn data_type_id() -> NodeId {
@@ -17716,6 +30507,15 @@ impl UaStructure for CallMethodRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 706)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15289))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17755,6 +30555,43 @@ impl BinaryDecode for CallMethodResult {
     }
 }
 
+impl JsonFields for CallMethodResult {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("StatusCode", &self.status_code)?;
+        enc.field("InputArgumentResults", &self.input_argument_results)?;
+        enc.field(
+            "InputArgumentDiagnosticInfos",
+            &self.input_argument_diagnostic_infos,
+        )?;
+        enc.field("OutputArguments", &self.output_arguments)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CallMethodResult {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.status_code.json_is_default()
+            && self.input_argument_results.json_is_default()
+            && self.input_argument_diagnostic_infos.json_is_default()
+            && self.output_arguments.json_is_default()
+    }
+}
+
+impl JsonDecode for CallMethodResult {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            status_code: dec.field(m, "StatusCode")?,
+            input_argument_results: dec.field(m, "InputArgumentResults")?,
+            input_argument_diagnostic_infos: dec.field(m, "InputArgumentDiagnosticInfos")?,
+            output_arguments: dec.field(m, "OutputArguments")?,
+        })
+    }
+}
+
 impl UaStructure for CallMethodResult {
     const TYPE_NAME: &'static str = "CallMethodResult";
     fn data_type_id() -> NodeId {
@@ -17762,6 +30599,15 @@ impl UaStructure for CallMethodResult {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 709)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15290))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17792,6 +30638,33 @@ impl BinaryDecode for CallRequest {
     }
 }
 
+impl JsonFields for CallRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("MethodsToCall", &self.methods_to_call)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CallRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default() && self.methods_to_call.json_is_default()
+    }
+}
+
+impl JsonDecode for CallRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            methods_to_call: dec.field(m, "MethodsToCall")?,
+        })
+    }
+}
+
 impl UaStructure for CallRequest {
     const TYPE_NAME: &'static str = "CallRequest";
     fn data_type_id() -> NodeId {
@@ -17799,6 +30672,15 @@ impl UaStructure for CallRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 712)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15291))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17832,6 +30714,37 @@ impl BinaryDecode for CallResponse {
     }
 }
 
+impl JsonFields for CallResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CallResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for CallResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for CallResponse {
     const TYPE_NAME: &'static str = "CallResponse";
     fn data_type_id() -> NodeId {
@@ -17839,6 +30752,15 @@ impl UaStructure for CallResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 715)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15292))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17861,6 +30783,28 @@ impl BinaryDecode for MonitoringFilter {
     }
 }
 
+impl JsonFields for MonitoringFilter {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for MonitoringFilter {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for MonitoringFilter {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for MonitoringFilter {
     const TYPE_NAME: &'static str = "MonitoringFilter";
     fn data_type_id() -> NodeId {
@@ -17868,6 +30812,15 @@ impl UaStructure for MonitoringFilter {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 721)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15293))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17901,6 +30854,37 @@ impl BinaryDecode for DataChangeFilter {
     }
 }
 
+impl JsonFields for DataChangeFilter {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Trigger", &self.trigger)?;
+        enc.field("DeadbandType", &self.deadband_type)?;
+        enc.field("DeadbandValue", &self.deadband_value)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DataChangeFilter {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.trigger.json_is_default()
+            && self.deadband_type.json_is_default()
+            && self.deadband_value.json_is_default()
+    }
+}
+
+impl JsonDecode for DataChangeFilter {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            trigger: dec.field(m, "Trigger")?,
+            deadband_type: dec.field(m, "DeadbandType")?,
+            deadband_value: dec.field(m, "DeadbandValue")?,
+        })
+    }
+}
+
 impl UaStructure for DataChangeFilter {
     const TYPE_NAME: &'static str = "DataChangeFilter";
     fn data_type_id() -> NodeId {
@@ -17908,6 +30892,15 @@ impl UaStructure for DataChangeFilter {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 724)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15294))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17938,6 +30931,33 @@ impl BinaryDecode for EventFilter {
     }
 }
 
+impl JsonFields for EventFilter {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SelectClauses", &self.select_clauses)?;
+        enc.field("WhereClause", &self.where_clause)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for EventFilter {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.select_clauses.json_is_default() && self.where_clause.json_is_default()
+    }
+}
+
+impl JsonDecode for EventFilter {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            select_clauses: dec.field(m, "SelectClauses")?,
+            where_clause: dec.field(m, "WhereClause")?,
+        })
+    }
+}
+
 impl UaStructure for EventFilter {
     const TYPE_NAME: &'static str = "EventFilter";
     fn data_type_id() -> NodeId {
@@ -17945,6 +30965,15 @@ impl UaStructure for EventFilter {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 727)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15295))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -17988,6 +31017,46 @@ impl BinaryDecode for AggregateConfiguration {
     }
 }
 
+impl JsonFields for AggregateConfiguration {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field(
+            "UseServerCapabilitiesDefaults",
+            &self.use_server_capabilities_defaults,
+        )?;
+        enc.field("TreatUncertainAsBad", &self.treat_uncertain_as_bad)?;
+        enc.field("PercentDataBad", &self.percent_data_bad)?;
+        enc.field("PercentDataGood", &self.percent_data_good)?;
+        enc.field("UseSlopedExtrapolation", &self.use_sloped_extrapolation)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AggregateConfiguration {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.use_server_capabilities_defaults.json_is_default()
+            && self.treat_uncertain_as_bad.json_is_default()
+            && self.percent_data_bad.json_is_default()
+            && self.percent_data_good.json_is_default()
+            && self.use_sloped_extrapolation.json_is_default()
+    }
+}
+
+impl JsonDecode for AggregateConfiguration {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            use_server_capabilities_defaults: dec.field(m, "UseServerCapabilitiesDefaults")?,
+            treat_uncertain_as_bad: dec.field(m, "TreatUncertainAsBad")?,
+            percent_data_bad: dec.field(m, "PercentDataBad")?,
+            percent_data_good: dec.field(m, "PercentDataGood")?,
+            use_sloped_extrapolation: dec.field(m, "UseSlopedExtrapolation")?,
+        })
+    }
+}
+
 impl UaStructure for AggregateConfiguration {
     const TYPE_NAME: &'static str = "AggregateConfiguration";
     fn data_type_id() -> NodeId {
@@ -17995,6 +31064,15 @@ impl UaStructure for AggregateConfiguration {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 950)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15304))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18034,6 +31112,40 @@ impl BinaryDecode for AggregateFilter {
     }
 }
 
+impl JsonFields for AggregateFilter {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("StartTime", &self.start_time)?;
+        enc.field("AggregateType", &self.aggregate_type)?;
+        enc.field("ProcessingInterval", &self.processing_interval)?;
+        enc.field("AggregateConfiguration", &self.aggregate_configuration)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AggregateFilter {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.start_time.json_is_default()
+            && self.aggregate_type.json_is_default()
+            && self.processing_interval.json_is_default()
+            && self.aggregate_configuration.json_is_default()
+    }
+}
+
+impl JsonDecode for AggregateFilter {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            start_time: dec.field(m, "StartTime")?,
+            aggregate_type: dec.field(m, "AggregateType")?,
+            processing_interval: dec.field(m, "ProcessingInterval")?,
+            aggregate_configuration: dec.field(m, "AggregateConfiguration")?,
+        })
+    }
+}
+
 impl UaStructure for AggregateFilter {
     const TYPE_NAME: &'static str = "AggregateFilter";
     fn data_type_id() -> NodeId {
@@ -18041,6 +31153,15 @@ impl UaStructure for AggregateFilter {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 730)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15312))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18063,6 +31184,28 @@ impl BinaryDecode for MonitoringFilterResult {
     }
 }
 
+impl JsonFields for MonitoringFilterResult {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for MonitoringFilterResult {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for MonitoringFilterResult {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for MonitoringFilterResult {
     const TYPE_NAME: &'static str = "MonitoringFilterResult";
     fn data_type_id() -> NodeId {
@@ -18070,6 +31213,15 @@ impl UaStructure for MonitoringFilterResult {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 733)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15313))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18105,6 +31257,40 @@ impl BinaryDecode for EventFilterResult {
     }
 }
 
+impl JsonFields for EventFilterResult {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SelectClauseResults", &self.select_clause_results)?;
+        enc.field(
+            "SelectClauseDiagnosticInfos",
+            &self.select_clause_diagnostic_infos,
+        )?;
+        enc.field("WhereClauseResult", &self.where_clause_result)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for EventFilterResult {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.select_clause_results.json_is_default()
+            && self.select_clause_diagnostic_infos.json_is_default()
+            && self.where_clause_result.json_is_default()
+    }
+}
+
+impl JsonDecode for EventFilterResult {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            select_clause_results: dec.field(m, "SelectClauseResults")?,
+            select_clause_diagnostic_infos: dec.field(m, "SelectClauseDiagnosticInfos")?,
+            where_clause_result: dec.field(m, "WhereClauseResult")?,
+        })
+    }
+}
+
 impl UaStructure for EventFilterResult {
     const TYPE_NAME: &'static str = "EventFilterResult";
     fn data_type_id() -> NodeId {
@@ -18112,6 +31298,15 @@ impl UaStructure for EventFilterResult {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 736)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15314))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18147,6 +31342,40 @@ impl BinaryDecode for AggregateFilterResult {
     }
 }
 
+impl JsonFields for AggregateFilterResult {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RevisedStartTime", &self.revised_start_time)?;
+        enc.field("RevisedProcessingInterval", &self.revised_processing_interval)?;
+        enc.field(
+            "RevisedAggregateConfiguration",
+            &self.revised_aggregate_configuration,
+        )?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AggregateFilterResult {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.revised_start_time.json_is_default()
+            && self.revised_processing_interval.json_is_default()
+            && self.revised_aggregate_configuration.json_is_default()
+    }
+}
+
+impl JsonDecode for AggregateFilterResult {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            revised_start_time: dec.field(m, "RevisedStartTime")?,
+            revised_processing_interval: dec.field(m, "RevisedProcessingInterval")?,
+            revised_aggregate_configuration: dec.field(m, "RevisedAggregateConfiguration")?,
+        })
+    }
+}
+
 impl UaStructure for AggregateFilterResult {
     const TYPE_NAME: &'static str = "AggregateFilterResult";
     fn data_type_id() -> NodeId {
@@ -18154,6 +31383,15 @@ impl UaStructure for AggregateFilterResult {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 739)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15315))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18197,6 +31435,43 @@ impl BinaryDecode for MonitoringParameters {
     }
 }
 
+impl JsonFields for MonitoringParameters {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ClientHandle", &self.client_handle)?;
+        enc.field("SamplingInterval", &self.sampling_interval)?;
+        enc.field("Filter", &self.filter)?;
+        enc.field("QueueSize", &self.queue_size)?;
+        enc.field("DiscardOldest", &self.discard_oldest)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for MonitoringParameters {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.client_handle.json_is_default()
+            && self.sampling_interval.json_is_default()
+            && self.filter.json_is_default()
+            && self.queue_size.json_is_default()
+            && self.discard_oldest.json_is_default()
+    }
+}
+
+impl JsonDecode for MonitoringParameters {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            client_handle: dec.field(m, "ClientHandle")?,
+            sampling_interval: dec.field(m, "SamplingInterval")?,
+            filter: dec.field(m, "Filter")?,
+            queue_size: dec.field(m, "QueueSize")?,
+            discard_oldest: dec.field(m, "DiscardOldest")?,
+        })
+    }
+}
+
 impl UaStructure for MonitoringParameters {
     const TYPE_NAME: &'static str = "MonitoringParameters";
     fn data_type_id() -> NodeId {
@@ -18204,6 +31479,15 @@ impl UaStructure for MonitoringParameters {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 742)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15320))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18239,6 +31523,37 @@ impl BinaryDecode for MonitoredItemCreateRequest {
     }
 }
 
+impl JsonFields for MonitoredItemCreateRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ItemToMonitor", &self.item_to_monitor)?;
+        enc.field("MonitoringMode", &self.monitoring_mode)?;
+        enc.field("RequestedParameters", &self.requested_parameters)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for MonitoredItemCreateRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.item_to_monitor.json_is_default()
+            && self.monitoring_mode.json_is_default()
+            && self.requested_parameters.json_is_default()
+    }
+}
+
+impl JsonDecode for MonitoredItemCreateRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            item_to_monitor: dec.field(m, "ItemToMonitor")?,
+            monitoring_mode: dec.field(m, "MonitoringMode")?,
+            requested_parameters: dec.field(m, "RequestedParameters")?,
+        })
+    }
+}
+
 impl UaStructure for MonitoredItemCreateRequest {
     const TYPE_NAME: &'static str = "MonitoredItemCreateRequest";
     fn data_type_id() -> NodeId {
@@ -18246,6 +31561,15 @@ impl UaStructure for MonitoredItemCreateRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 745)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15321))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18289,6 +31613,43 @@ impl BinaryDecode for MonitoredItemCreateResult {
     }
 }
 
+impl JsonFields for MonitoredItemCreateResult {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("StatusCode", &self.status_code)?;
+        enc.field("MonitoredItemId", &self.monitored_item_id)?;
+        enc.field("RevisedSamplingInterval", &self.revised_sampling_interval)?;
+        enc.field("RevisedQueueSize", &self.revised_queue_size)?;
+        enc.field("FilterResult", &self.filter_result)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for MonitoredItemCreateResult {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.status_code.json_is_default()
+            && self.monitored_item_id.json_is_default()
+            && self.revised_sampling_interval.json_is_default()
+            && self.revised_queue_size.json_is_default()
+            && self.filter_result.json_is_default()
+    }
+}
+
+impl JsonDecode for MonitoredItemCreateResult {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            status_code: dec.field(m, "StatusCode")?,
+            monitored_item_id: dec.field(m, "MonitoredItemId")?,
+            revised_sampling_interval: dec.field(m, "RevisedSamplingInterval")?,
+            revised_queue_size: dec.field(m, "RevisedQueueSize")?,
+            filter_result: dec.field(m, "FilterResult")?,
+        })
+    }
+}
+
 impl UaStructure for MonitoredItemCreateResult {
     const TYPE_NAME: &'static str = "MonitoredItemCreateResult";
     fn data_type_id() -> NodeId {
@@ -18296,6 +31657,15 @@ impl UaStructure for MonitoredItemCreateResult {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 748)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15322))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18335,6 +31705,40 @@ impl BinaryDecode for CreateMonitoredItemsRequest {
     }
 }
 
+impl JsonFields for CreateMonitoredItemsRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("SubscriptionId", &self.subscription_id)?;
+        enc.field("TimestampsToReturn", &self.timestamps_to_return)?;
+        enc.field("ItemsToCreate", &self.items_to_create)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CreateMonitoredItemsRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.subscription_id.json_is_default()
+            && self.timestamps_to_return.json_is_default()
+            && self.items_to_create.json_is_default()
+    }
+}
+
+impl JsonDecode for CreateMonitoredItemsRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            subscription_id: dec.field(m, "SubscriptionId")?,
+            timestamps_to_return: dec.field(m, "TimestampsToReturn")?,
+            items_to_create: dec.field(m, "ItemsToCreate")?,
+        })
+    }
+}
+
 impl UaStructure for CreateMonitoredItemsRequest {
     const TYPE_NAME: &'static str = "CreateMonitoredItemsRequest";
     fn data_type_id() -> NodeId {
@@ -18342,6 +31746,15 @@ impl UaStructure for CreateMonitoredItemsRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 751)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15323))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18375,6 +31788,37 @@ impl BinaryDecode for CreateMonitoredItemsResponse {
     }
 }
 
+impl JsonFields for CreateMonitoredItemsResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CreateMonitoredItemsResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for CreateMonitoredItemsResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for CreateMonitoredItemsResponse {
     const TYPE_NAME: &'static str = "CreateMonitoredItemsResponse";
     fn data_type_id() -> NodeId {
@@ -18382,6 +31826,15 @@ impl UaStructure for CreateMonitoredItemsResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 754)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15324))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18412,6 +31865,33 @@ impl BinaryDecode for MonitoredItemModifyRequest {
     }
 }
 
+impl JsonFields for MonitoredItemModifyRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MonitoredItemId", &self.monitored_item_id)?;
+        enc.field("RequestedParameters", &self.requested_parameters)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for MonitoredItemModifyRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.monitored_item_id.json_is_default() && self.requested_parameters.json_is_default()
+    }
+}
+
+impl JsonDecode for MonitoredItemModifyRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            monitored_item_id: dec.field(m, "MonitoredItemId")?,
+            requested_parameters: dec.field(m, "RequestedParameters")?,
+        })
+    }
+}
+
 impl UaStructure for MonitoredItemModifyRequest {
     const TYPE_NAME: &'static str = "MonitoredItemModifyRequest";
     fn data_type_id() -> NodeId {
@@ -18419,6 +31899,15 @@ impl UaStructure for MonitoredItemModifyRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 757)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15325))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18458,6 +31947,40 @@ impl BinaryDecode for MonitoredItemModifyResult {
     }
 }
 
+impl JsonFields for MonitoredItemModifyResult {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("StatusCode", &self.status_code)?;
+        enc.field("RevisedSamplingInterval", &self.revised_sampling_interval)?;
+        enc.field("RevisedQueueSize", &self.revised_queue_size)?;
+        enc.field("FilterResult", &self.filter_result)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for MonitoredItemModifyResult {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.status_code.json_is_default()
+            && self.revised_sampling_interval.json_is_default()
+            && self.revised_queue_size.json_is_default()
+            && self.filter_result.json_is_default()
+    }
+}
+
+impl JsonDecode for MonitoredItemModifyResult {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            status_code: dec.field(m, "StatusCode")?,
+            revised_sampling_interval: dec.field(m, "RevisedSamplingInterval")?,
+            revised_queue_size: dec.field(m, "RevisedQueueSize")?,
+            filter_result: dec.field(m, "FilterResult")?,
+        })
+    }
+}
+
 impl UaStructure for MonitoredItemModifyResult {
     const TYPE_NAME: &'static str = "MonitoredItemModifyResult";
     fn data_type_id() -> NodeId {
@@ -18465,6 +31988,15 @@ impl UaStructure for MonitoredItemModifyResult {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 760)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15326))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18504,6 +32036,40 @@ impl BinaryDecode for ModifyMonitoredItemsRequest {
     }
 }
 
+impl JsonFields for ModifyMonitoredItemsRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("SubscriptionId", &self.subscription_id)?;
+        enc.field("TimestampsToReturn", &self.timestamps_to_return)?;
+        enc.field("ItemsToModify", &self.items_to_modify)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ModifyMonitoredItemsRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.subscription_id.json_is_default()
+            && self.timestamps_to_return.json_is_default()
+            && self.items_to_modify.json_is_default()
+    }
+}
+
+impl JsonDecode for ModifyMonitoredItemsRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            subscription_id: dec.field(m, "SubscriptionId")?,
+            timestamps_to_return: dec.field(m, "TimestampsToReturn")?,
+            items_to_modify: dec.field(m, "ItemsToModify")?,
+        })
+    }
+}
+
 impl UaStructure for ModifyMonitoredItemsRequest {
     const TYPE_NAME: &'static str = "ModifyMonitoredItemsRequest";
     fn data_type_id() -> NodeId {
@@ -18511,6 +32077,15 @@ impl UaStructure for ModifyMonitoredItemsRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 763)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15327))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18544,6 +32119,37 @@ impl BinaryDecode for ModifyMonitoredItemsResponse {
     }
 }
 
+impl JsonFields for ModifyMonitoredItemsResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ModifyMonitoredItemsResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for ModifyMonitoredItemsResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for ModifyMonitoredItemsResponse {
     const TYPE_NAME: &'static str = "ModifyMonitoredItemsResponse";
     fn data_type_id() -> NodeId {
@@ -18551,6 +32157,15 @@ impl UaStructure for ModifyMonitoredItemsResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 766)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15328))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18590,6 +32205,40 @@ impl BinaryDecode for SetMonitoringModeRequest {
     }
 }
 
+impl JsonFields for SetMonitoringModeRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("SubscriptionId", &self.subscription_id)?;
+        enc.field("MonitoringMode", &self.monitoring_mode)?;
+        enc.field("MonitoredItemIds", &self.monitored_item_ids)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SetMonitoringModeRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.subscription_id.json_is_default()
+            && self.monitoring_mode.json_is_default()
+            && self.monitored_item_ids.json_is_default()
+    }
+}
+
+impl JsonDecode for SetMonitoringModeRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            subscription_id: dec.field(m, "SubscriptionId")?,
+            monitoring_mode: dec.field(m, "MonitoringMode")?,
+            monitored_item_ids: dec.field(m, "MonitoredItemIds")?,
+        })
+    }
+}
+
 impl UaStructure for SetMonitoringModeRequest {
     const TYPE_NAME: &'static str = "SetMonitoringModeRequest";
     fn data_type_id() -> NodeId {
@@ -18597,6 +32246,15 @@ impl UaStructure for SetMonitoringModeRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 769)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15329))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18630,6 +32288,37 @@ impl BinaryDecode for SetMonitoringModeResponse {
     }
 }
 
+impl JsonFields for SetMonitoringModeResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SetMonitoringModeResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for SetMonitoringModeResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for SetMonitoringModeResponse {
     const TYPE_NAME: &'static str = "SetMonitoringModeResponse";
     fn data_type_id() -> NodeId {
@@ -18637,6 +32326,15 @@ impl UaStructure for SetMonitoringModeResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 772)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15331))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18680,6 +32378,43 @@ impl BinaryDecode for SetTriggeringRequest {
     }
 }
 
+impl JsonFields for SetTriggeringRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("SubscriptionId", &self.subscription_id)?;
+        enc.field("TriggeringItemId", &self.triggering_item_id)?;
+        enc.field("LinksToAdd", &self.links_to_add)?;
+        enc.field("LinksToRemove", &self.links_to_remove)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SetTriggeringRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.subscription_id.json_is_default()
+            && self.triggering_item_id.json_is_default()
+            && self.links_to_add.json_is_default()
+            && self.links_to_remove.json_is_default()
+    }
+}
+
+impl JsonDecode for SetTriggeringRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            subscription_id: dec.field(m, "SubscriptionId")?,
+            triggering_item_id: dec.field(m, "TriggeringItemId")?,
+            links_to_add: dec.field(m, "LinksToAdd")?,
+            links_to_remove: dec.field(m, "LinksToRemove")?,
+        })
+    }
+}
+
 impl UaStructure for SetTriggeringRequest {
     const TYPE_NAME: &'static str = "SetTriggeringRequest";
     fn data_type_id() -> NodeId {
@@ -18687,6 +32422,15 @@ impl UaStructure for SetTriggeringRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 775)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15332))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18730,6 +32474,43 @@ impl BinaryDecode for SetTriggeringResponse {
     }
 }
 
+impl JsonFields for SetTriggeringResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("AddResults", &self.add_results)?;
+        enc.field("AddDiagnosticInfos", &self.add_diagnostic_infos)?;
+        enc.field("RemoveResults", &self.remove_results)?;
+        enc.field("RemoveDiagnosticInfos", &self.remove_diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SetTriggeringResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.add_results.json_is_default()
+            && self.add_diagnostic_infos.json_is_default()
+            && self.remove_results.json_is_default()
+            && self.remove_diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for SetTriggeringResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            add_results: dec.field(m, "AddResults")?,
+            add_diagnostic_infos: dec.field(m, "AddDiagnosticInfos")?,
+            remove_results: dec.field(m, "RemoveResults")?,
+            remove_diagnostic_infos: dec.field(m, "RemoveDiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for SetTriggeringResponse {
     const TYPE_NAME: &'static str = "SetTriggeringResponse";
     fn data_type_id() -> NodeId {
@@ -18737,6 +32518,15 @@ impl UaStructure for SetTriggeringResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 778)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15333))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18770,6 +32560,37 @@ impl BinaryDecode for DeleteMonitoredItemsRequest {
     }
 }
 
+impl JsonFields for DeleteMonitoredItemsRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("SubscriptionId", &self.subscription_id)?;
+        enc.field("MonitoredItemIds", &self.monitored_item_ids)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DeleteMonitoredItemsRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.subscription_id.json_is_default()
+            && self.monitored_item_ids.json_is_default()
+    }
+}
+
+impl JsonDecode for DeleteMonitoredItemsRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            subscription_id: dec.field(m, "SubscriptionId")?,
+            monitored_item_ids: dec.field(m, "MonitoredItemIds")?,
+        })
+    }
+}
+
 impl UaStructure for DeleteMonitoredItemsRequest {
     const TYPE_NAME: &'static str = "DeleteMonitoredItemsRequest";
     fn data_type_id() -> NodeId {
@@ -18777,6 +32598,15 @@ impl UaStructure for DeleteMonitoredItemsRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 781)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15335))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18810,6 +32640,37 @@ impl BinaryDecode for DeleteMonitoredItemsResponse {
     }
 }
 
+impl JsonFields for DeleteMonitoredItemsResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DeleteMonitoredItemsResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for DeleteMonitoredItemsResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for DeleteMonitoredItemsResponse {
     const TYPE_NAME: &'static str = "DeleteMonitoredItemsResponse";
     fn data_type_id() -> NodeId {
@@ -18817,6 +32678,15 @@ impl UaStructure for DeleteMonitoredItemsResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 784)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15336))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18868,6 +32738,49 @@ impl BinaryDecode for CreateSubscriptionRequest {
     }
 }
 
+impl JsonFields for CreateSubscriptionRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("RequestedPublishingInterval", &self.requested_publishing_interval)?;
+        enc.field("RequestedLifetimeCount", &self.requested_lifetime_count)?;
+        enc.field("RequestedMaxKeepAliveCount", &self.requested_max_keep_alive_count)?;
+        enc.field("MaxNotificationsPerPublish", &self.max_notifications_per_publish)?;
+        enc.field("PublishingEnabled", &self.publishing_enabled)?;
+        enc.field("Priority", &self.priority)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CreateSubscriptionRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.requested_publishing_interval.json_is_default()
+            && self.requested_lifetime_count.json_is_default()
+            && self.requested_max_keep_alive_count.json_is_default()
+            && self.max_notifications_per_publish.json_is_default()
+            && self.publishing_enabled.json_is_default()
+            && self.priority.json_is_default()
+    }
+}
+
+impl JsonDecode for CreateSubscriptionRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            requested_publishing_interval: dec.field(m, "RequestedPublishingInterval")?,
+            requested_lifetime_count: dec.field(m, "RequestedLifetimeCount")?,
+            requested_max_keep_alive_count: dec.field(m, "RequestedMaxKeepAliveCount")?,
+            max_notifications_per_publish: dec.field(m, "MaxNotificationsPerPublish")?,
+            publishing_enabled: dec.field(m, "PublishingEnabled")?,
+            priority: dec.field(m, "Priority")?,
+        })
+    }
+}
+
 impl UaStructure for CreateSubscriptionRequest {
     const TYPE_NAME: &'static str = "CreateSubscriptionRequest";
     fn data_type_id() -> NodeId {
@@ -18875,6 +32788,15 @@ impl UaStructure for CreateSubscriptionRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 787)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15337))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18918,6 +32840,43 @@ impl BinaryDecode for CreateSubscriptionResponse {
     }
 }
 
+impl JsonFields for CreateSubscriptionResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("SubscriptionId", &self.subscription_id)?;
+        enc.field("RevisedPublishingInterval", &self.revised_publishing_interval)?;
+        enc.field("RevisedLifetimeCount", &self.revised_lifetime_count)?;
+        enc.field("RevisedMaxKeepAliveCount", &self.revised_max_keep_alive_count)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for CreateSubscriptionResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.subscription_id.json_is_default()
+            && self.revised_publishing_interval.json_is_default()
+            && self.revised_lifetime_count.json_is_default()
+            && self.revised_max_keep_alive_count.json_is_default()
+    }
+}
+
+impl JsonDecode for CreateSubscriptionResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            subscription_id: dec.field(m, "SubscriptionId")?,
+            revised_publishing_interval: dec.field(m, "RevisedPublishingInterval")?,
+            revised_lifetime_count: dec.field(m, "RevisedLifetimeCount")?,
+            revised_max_keep_alive_count: dec.field(m, "RevisedMaxKeepAliveCount")?,
+        })
+    }
+}
+
 impl UaStructure for CreateSubscriptionResponse {
     const TYPE_NAME: &'static str = "CreateSubscriptionResponse";
     fn data_type_id() -> NodeId {
@@ -18925,6 +32884,15 @@ impl UaStructure for CreateSubscriptionResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 790)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15338))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -18976,6 +32944,49 @@ impl BinaryDecode for ModifySubscriptionRequest {
     }
 }
 
+impl JsonFields for ModifySubscriptionRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("SubscriptionId", &self.subscription_id)?;
+        enc.field("RequestedPublishingInterval", &self.requested_publishing_interval)?;
+        enc.field("RequestedLifetimeCount", &self.requested_lifetime_count)?;
+        enc.field("RequestedMaxKeepAliveCount", &self.requested_max_keep_alive_count)?;
+        enc.field("MaxNotificationsPerPublish", &self.max_notifications_per_publish)?;
+        enc.field("Priority", &self.priority)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ModifySubscriptionRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.subscription_id.json_is_default()
+            && self.requested_publishing_interval.json_is_default()
+            && self.requested_lifetime_count.json_is_default()
+            && self.requested_max_keep_alive_count.json_is_default()
+            && self.max_notifications_per_publish.json_is_default()
+            && self.priority.json_is_default()
+    }
+}
+
+impl JsonDecode for ModifySubscriptionRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            subscription_id: dec.field(m, "SubscriptionId")?,
+            requested_publishing_interval: dec.field(m, "RequestedPublishingInterval")?,
+            requested_lifetime_count: dec.field(m, "RequestedLifetimeCount")?,
+            requested_max_keep_alive_count: dec.field(m, "RequestedMaxKeepAliveCount")?,
+            max_notifications_per_publish: dec.field(m, "MaxNotificationsPerPublish")?,
+            priority: dec.field(m, "Priority")?,
+        })
+    }
+}
+
 impl UaStructure for ModifySubscriptionRequest {
     const TYPE_NAME: &'static str = "ModifySubscriptionRequest";
     fn data_type_id() -> NodeId {
@@ -18983,6 +32994,15 @@ impl UaStructure for ModifySubscriptionRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 793)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15339))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19022,6 +33042,40 @@ impl BinaryDecode for ModifySubscriptionResponse {
     }
 }
 
+impl JsonFields for ModifySubscriptionResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("RevisedPublishingInterval", &self.revised_publishing_interval)?;
+        enc.field("RevisedLifetimeCount", &self.revised_lifetime_count)?;
+        enc.field("RevisedMaxKeepAliveCount", &self.revised_max_keep_alive_count)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ModifySubscriptionResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.revised_publishing_interval.json_is_default()
+            && self.revised_lifetime_count.json_is_default()
+            && self.revised_max_keep_alive_count.json_is_default()
+    }
+}
+
+impl JsonDecode for ModifySubscriptionResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            revised_publishing_interval: dec.field(m, "RevisedPublishingInterval")?,
+            revised_lifetime_count: dec.field(m, "RevisedLifetimeCount")?,
+            revised_max_keep_alive_count: dec.field(m, "RevisedMaxKeepAliveCount")?,
+        })
+    }
+}
+
 impl UaStructure for ModifySubscriptionResponse {
     const TYPE_NAME: &'static str = "ModifySubscriptionResponse";
     fn data_type_id() -> NodeId {
@@ -19029,6 +33083,15 @@ impl UaStructure for ModifySubscriptionResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 796)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15340))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19062,6 +33125,37 @@ impl BinaryDecode for SetPublishingModeRequest {
     }
 }
 
+impl JsonFields for SetPublishingModeRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("PublishingEnabled", &self.publishing_enabled)?;
+        enc.field("SubscriptionIds", &self.subscription_ids)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SetPublishingModeRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.publishing_enabled.json_is_default()
+            && self.subscription_ids.json_is_default()
+    }
+}
+
+impl JsonDecode for SetPublishingModeRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            publishing_enabled: dec.field(m, "PublishingEnabled")?,
+            subscription_ids: dec.field(m, "SubscriptionIds")?,
+        })
+    }
+}
+
 impl UaStructure for SetPublishingModeRequest {
     const TYPE_NAME: &'static str = "SetPublishingModeRequest";
     fn data_type_id() -> NodeId {
@@ -19069,6 +33163,15 @@ impl UaStructure for SetPublishingModeRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 799)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15341))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19102,6 +33205,37 @@ impl BinaryDecode for SetPublishingModeResponse {
     }
 }
 
+impl JsonFields for SetPublishingModeResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SetPublishingModeResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for SetPublishingModeResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for SetPublishingModeResponse {
     const TYPE_NAME: &'static str = "SetPublishingModeResponse";
     fn data_type_id() -> NodeId {
@@ -19109,6 +33243,15 @@ impl UaStructure for SetPublishingModeResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 802)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15342))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19142,6 +33285,37 @@ impl BinaryDecode for NotificationMessage {
     }
 }
 
+impl JsonFields for NotificationMessage {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SequenceNumber", &self.sequence_number)?;
+        enc.field("PublishTime", &self.publish_time)?;
+        enc.field("NotificationData", &self.notification_data)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for NotificationMessage {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.sequence_number.json_is_default()
+            && self.publish_time.json_is_default()
+            && self.notification_data.json_is_default()
+    }
+}
+
+impl JsonDecode for NotificationMessage {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            sequence_number: dec.field(m, "SequenceNumber")?,
+            publish_time: dec.field(m, "PublishTime")?,
+            notification_data: dec.field(m, "NotificationData")?,
+        })
+    }
+}
+
 impl UaStructure for NotificationMessage {
     const TYPE_NAME: &'static str = "NotificationMessage";
     fn data_type_id() -> NodeId {
@@ -19149,6 +33323,15 @@ impl UaStructure for NotificationMessage {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 805)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15343))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19171,6 +33354,28 @@ impl BinaryDecode for NotificationData {
     }
 }
 
+impl JsonFields for NotificationData {
+    fn json_encode_fields(&self, _enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        Ok(())
+    }
+}
+
+impl JsonEncode for NotificationData {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        true
+    }
+}
+
+impl JsonDecode for NotificationData {
+    fn json_decode(value: &JsonValue<'_>, _dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        json::structure_members(value)?;
+        Ok(Self {})
+    }
+}
+
 impl UaStructure for NotificationData {
     const TYPE_NAME: &'static str = "NotificationData";
     fn data_type_id() -> NodeId {
@@ -19178,6 +33383,15 @@ impl UaStructure for NotificationData {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 947)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15344))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19208,6 +33422,33 @@ impl BinaryDecode for DataChangeNotification {
     }
 }
 
+impl JsonFields for DataChangeNotification {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("MonitoredItems", &self.monitored_items)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DataChangeNotification {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.monitored_items.json_is_default() && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for DataChangeNotification {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            monitored_items: dec.field(m, "MonitoredItems")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for DataChangeNotification {
     const TYPE_NAME: &'static str = "DataChangeNotification";
     fn data_type_id() -> NodeId {
@@ -19215,6 +33456,15 @@ impl UaStructure for DataChangeNotification {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 811)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15345))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19245,6 +33495,33 @@ impl BinaryDecode for MonitoredItemNotification {
     }
 }
 
+impl JsonFields for MonitoredItemNotification {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ClientHandle", &self.client_handle)?;
+        enc.field("Value", &self.value)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for MonitoredItemNotification {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.client_handle.json_is_default() && self.value.json_is_default()
+    }
+}
+
+impl JsonDecode for MonitoredItemNotification {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            client_handle: dec.field(m, "ClientHandle")?,
+            value: dec.field(m, "Value")?,
+        })
+    }
+}
+
 impl UaStructure for MonitoredItemNotification {
     const TYPE_NAME: &'static str = "MonitoredItemNotification";
     fn data_type_id() -> NodeId {
@@ -19252,6 +33529,15 @@ impl UaStructure for MonitoredItemNotification {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 808)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15346))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19279,6 +33565,31 @@ impl BinaryDecode for EventNotificationList {
     }
 }
 
+impl JsonFields for EventNotificationList {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Events", &self.events)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for EventNotificationList {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.events.json_is_default()
+    }
+}
+
+impl JsonDecode for EventNotificationList {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            events: dec.field(m, "Events")?,
+        })
+    }
+}
+
 impl UaStructure for EventNotificationList {
     const TYPE_NAME: &'static str = "EventNotificationList";
     fn data_type_id() -> NodeId {
@@ -19286,6 +33597,15 @@ impl UaStructure for EventNotificationList {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 916)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15347))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19316,6 +33636,33 @@ impl BinaryDecode for EventFieldList {
     }
 }
 
+impl JsonFields for EventFieldList {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ClientHandle", &self.client_handle)?;
+        enc.field("EventFields", &self.event_fields)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for EventFieldList {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.client_handle.json_is_default() && self.event_fields.json_is_default()
+    }
+}
+
+impl JsonDecode for EventFieldList {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            client_handle: dec.field(m, "ClientHandle")?,
+            event_fields: dec.field(m, "EventFields")?,
+        })
+    }
+}
+
 impl UaStructure for EventFieldList {
     const TYPE_NAME: &'static str = "EventFieldList";
     fn data_type_id() -> NodeId {
@@ -19323,6 +33670,15 @@ impl UaStructure for EventFieldList {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 919)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15348))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19350,6 +33706,31 @@ impl BinaryDecode for HistoryEventFieldList {
     }
 }
 
+impl JsonFields for HistoryEventFieldList {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("EventFields", &self.event_fields)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for HistoryEventFieldList {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.event_fields.json_is_default()
+    }
+}
+
+impl JsonDecode for HistoryEventFieldList {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            event_fields: dec.field(m, "EventFields")?,
+        })
+    }
+}
+
 impl UaStructure for HistoryEventFieldList {
     const TYPE_NAME: &'static str = "HistoryEventFieldList";
     fn data_type_id() -> NodeId {
@@ -19357,6 +33738,15 @@ impl UaStructure for HistoryEventFieldList {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 922)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15349))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19387,6 +33777,33 @@ impl BinaryDecode for StatusChangeNotification {
     }
 }
 
+impl JsonFields for StatusChangeNotification {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Status", &self.status)?;
+        enc.field("DiagnosticInfo", &self.diagnostic_info)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for StatusChangeNotification {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.status.json_is_default() && self.diagnostic_info.json_is_default()
+    }
+}
+
+impl JsonDecode for StatusChangeNotification {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            status: dec.field(m, "Status")?,
+            diagnostic_info: dec.field(m, "DiagnosticInfo")?,
+        })
+    }
+}
+
 impl UaStructure for StatusChangeNotification {
     const TYPE_NAME: &'static str = "StatusChangeNotification";
     fn data_type_id() -> NodeId {
@@ -19394,6 +33811,15 @@ impl UaStructure for StatusChangeNotification {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 820)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15350))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19424,6 +33850,33 @@ impl BinaryDecode for SubscriptionAcknowledgement {
     }
 }
 
+impl JsonFields for SubscriptionAcknowledgement {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SubscriptionId", &self.subscription_id)?;
+        enc.field("SequenceNumber", &self.sequence_number)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SubscriptionAcknowledgement {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.subscription_id.json_is_default() && self.sequence_number.json_is_default()
+    }
+}
+
+impl JsonDecode for SubscriptionAcknowledgement {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            subscription_id: dec.field(m, "SubscriptionId")?,
+            sequence_number: dec.field(m, "SequenceNumber")?,
+        })
+    }
+}
+
 impl UaStructure for SubscriptionAcknowledgement {
     const TYPE_NAME: &'static str = "SubscriptionAcknowledgement";
     fn data_type_id() -> NodeId {
@@ -19431,6 +33884,15 @@ impl UaStructure for SubscriptionAcknowledgement {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 823)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15351))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19461,6 +33923,36 @@ impl BinaryDecode for PublishRequest {
     }
 }
 
+impl JsonFields for PublishRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field(
+            "SubscriptionAcknowledgements",
+            &self.subscription_acknowledgements,
+        )?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PublishRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default() && self.subscription_acknowledgements.json_is_default()
+    }
+}
+
+impl JsonDecode for PublishRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            subscription_acknowledgements: dec.field(m, "SubscriptionAcknowledgements")?,
+        })
+    }
+}
+
 impl UaStructure for PublishRequest {
     const TYPE_NAME: &'static str = "PublishRequest";
     fn data_type_id() -> NodeId {
@@ -19468,6 +33960,15 @@ impl UaStructure for PublishRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 826)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15352))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19519,6 +34020,49 @@ impl BinaryDecode for PublishResponse {
     }
 }
 
+impl JsonFields for PublishResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("SubscriptionId", &self.subscription_id)?;
+        enc.field("AvailableSequenceNumbers", &self.available_sequence_numbers)?;
+        enc.field("MoreNotifications", &self.more_notifications)?;
+        enc.field("NotificationMessage", &self.notification_message)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for PublishResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.subscription_id.json_is_default()
+            && self.available_sequence_numbers.json_is_default()
+            && self.more_notifications.json_is_default()
+            && self.notification_message.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for PublishResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            subscription_id: dec.field(m, "SubscriptionId")?,
+            available_sequence_numbers: dec.field(m, "AvailableSequenceNumbers")?,
+            more_notifications: dec.field(m, "MoreNotifications")?,
+            notification_message: dec.field(m, "NotificationMessage")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for PublishResponse {
     const TYPE_NAME: &'static str = "PublishResponse";
     fn data_type_id() -> NodeId {
@@ -19526,6 +34070,15 @@ impl UaStructure for PublishResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 829)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15353))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19561,6 +34114,37 @@ impl BinaryDecode for RepublishRequest {
     }
 }
 
+impl JsonFields for RepublishRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("SubscriptionId", &self.subscription_id)?;
+        enc.field("RetransmitSequenceNumber", &self.retransmit_sequence_number)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for RepublishRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.subscription_id.json_is_default()
+            && self.retransmit_sequence_number.json_is_default()
+    }
+}
+
+impl JsonDecode for RepublishRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            subscription_id: dec.field(m, "SubscriptionId")?,
+            retransmit_sequence_number: dec.field(m, "RetransmitSequenceNumber")?,
+        })
+    }
+}
+
 impl UaStructure for RepublishRequest {
     const TYPE_NAME: &'static str = "RepublishRequest";
     fn data_type_id() -> NodeId {
@@ -19568,6 +34152,15 @@ impl UaStructure for RepublishRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 832)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15354))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19598,6 +34191,33 @@ impl BinaryDecode for RepublishResponse {
     }
 }
 
+impl JsonFields for RepublishResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("NotificationMessage", &self.notification_message)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for RepublishResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default() && self.notification_message.json_is_default()
+    }
+}
+
+impl JsonDecode for RepublishResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            notification_message: dec.field(m, "NotificationMessage")?,
+        })
+    }
+}
+
 impl UaStructure for RepublishResponse {
     const TYPE_NAME: &'static str = "RepublishResponse";
     fn data_type_id() -> NodeId {
@@ -19605,6 +34225,15 @@ impl UaStructure for RepublishResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 835)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15355))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19635,6 +34264,33 @@ impl BinaryDecode for TransferResult {
     }
 }
 
+impl JsonFields for TransferResult {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("StatusCode", &self.status_code)?;
+        enc.field("AvailableSequenceNumbers", &self.available_sequence_numbers)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for TransferResult {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.status_code.json_is_default() && self.available_sequence_numbers.json_is_default()
+    }
+}
+
+impl JsonDecode for TransferResult {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            status_code: dec.field(m, "StatusCode")?,
+            available_sequence_numbers: dec.field(m, "AvailableSequenceNumbers")?,
+        })
+    }
+}
+
 impl UaStructure for TransferResult {
     const TYPE_NAME: &'static str = "TransferResult";
     fn data_type_id() -> NodeId {
@@ -19642,6 +34298,15 @@ impl UaStructure for TransferResult {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 838)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15356))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19677,6 +34342,37 @@ impl BinaryDecode for TransferSubscriptionsRequest {
     }
 }
 
+impl JsonFields for TransferSubscriptionsRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("SubscriptionIds", &self.subscription_ids)?;
+        enc.field("SendInitialValues", &self.send_initial_values)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for TransferSubscriptionsRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default()
+            && self.subscription_ids.json_is_default()
+            && self.send_initial_values.json_is_default()
+    }
+}
+
+impl JsonDecode for TransferSubscriptionsRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            subscription_ids: dec.field(m, "SubscriptionIds")?,
+            send_initial_values: dec.field(m, "SendInitialValues")?,
+        })
+    }
+}
+
 impl UaStructure for TransferSubscriptionsRequest {
     const TYPE_NAME: &'static str = "TransferSubscriptionsRequest";
     fn data_type_id() -> NodeId {
@@ -19684,6 +34380,15 @@ impl UaStructure for TransferSubscriptionsRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 841)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15357))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19717,6 +34422,37 @@ impl BinaryDecode for TransferSubscriptionsResponse {
     }
 }
 
+impl JsonFields for TransferSubscriptionsResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for TransferSubscriptionsResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for TransferSubscriptionsResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for TransferSubscriptionsResponse {
     const TYPE_NAME: &'static str = "TransferSubscriptionsResponse";
     fn data_type_id() -> NodeId {
@@ -19724,6 +34460,15 @@ impl UaStructure for TransferSubscriptionsResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 844)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15358))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19754,6 +34499,33 @@ impl BinaryDecode for DeleteSubscriptionsRequest {
     }
 }
 
+impl JsonFields for DeleteSubscriptionsRequest {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("RequestHeader", &self.request_header)?;
+        enc.field("SubscriptionIds", &self.subscription_ids)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DeleteSubscriptionsRequest {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.request_header.json_is_default() && self.subscription_ids.json_is_default()
+    }
+}
+
+impl JsonDecode for DeleteSubscriptionsRequest {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            request_header: dec.field(m, "RequestHeader")?,
+            subscription_ids: dec.field(m, "SubscriptionIds")?,
+        })
+    }
+}
+
 impl UaStructure for DeleteSubscriptionsRequest {
     const TYPE_NAME: &'static str = "DeleteSubscriptionsRequest";
     fn data_type_id() -> NodeId {
@@ -19761,6 +34533,15 @@ impl UaStructure for DeleteSubscriptionsRequest {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 847)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15359))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19794,6 +34575,37 @@ impl BinaryDecode for DeleteSubscriptionsResponse {
     }
 }
 
+impl JsonFields for DeleteSubscriptionsResponse {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ResponseHeader", &self.response_header)?;
+        enc.field("Results", &self.results)?;
+        enc.field("DiagnosticInfos", &self.diagnostic_infos)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DeleteSubscriptionsResponse {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.response_header.json_is_default()
+            && self.results.json_is_default()
+            && self.diagnostic_infos.json_is_default()
+    }
+}
+
+impl JsonDecode for DeleteSubscriptionsResponse {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            response_header: dec.field(m, "ResponseHeader")?,
+            results: dec.field(m, "Results")?,
+            diagnostic_infos: dec.field(m, "DiagnosticInfos")?,
+        })
+    }
+}
+
 impl UaStructure for DeleteSubscriptionsResponse {
     const TYPE_NAME: &'static str = "DeleteSubscriptionsResponse";
     fn data_type_id() -> NodeId {
@@ -19801,6 +34613,15 @@ impl UaStructure for DeleteSubscriptionsResponse {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 850)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15360))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19848,6 +34669,46 @@ impl BinaryDecode for BuildInfo {
     }
 }
 
+impl JsonFields for BuildInfo {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ProductUri", &self.product_uri)?;
+        enc.field("ManufacturerName", &self.manufacturer_name)?;
+        enc.field("ProductName", &self.product_name)?;
+        enc.field("SoftwareVersion", &self.software_version)?;
+        enc.field("BuildNumber", &self.build_number)?;
+        enc.field("BuildDate", &self.build_date)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for BuildInfo {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.product_uri.json_is_default()
+            && self.manufacturer_name.json_is_default()
+            && self.product_name.json_is_default()
+            && self.software_version.json_is_default()
+            && self.build_number.json_is_default()
+            && self.build_date.json_is_default()
+    }
+}
+
+impl JsonDecode for BuildInfo {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            product_uri: dec.field(m, "ProductUri")?,
+            manufacturer_name: dec.field(m, "ManufacturerName")?,
+            product_name: dec.field(m, "ProductName")?,
+            software_version: dec.field(m, "SoftwareVersion")?,
+            build_number: dec.field(m, "BuildNumber")?,
+            build_date: dec.field(m, "BuildDate")?,
+        })
+    }
+}
+
 impl UaStructure for BuildInfo {
     const TYPE_NAME: &'static str = "BuildInfo";
     fn data_type_id() -> NodeId {
@@ -19855,6 +34716,15 @@ impl UaStructure for BuildInfo {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 340)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15361))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19888,6 +34758,37 @@ impl BinaryDecode for RedundantServerDataType {
     }
 }
 
+impl JsonFields for RedundantServerDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ServerId", &self.server_id)?;
+        enc.field("ServiceLevel", &self.service_level)?;
+        enc.field("ServerState", &self.server_state)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for RedundantServerDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.server_id.json_is_default()
+            && self.service_level.json_is_default()
+            && self.server_state.json_is_default()
+    }
+}
+
+impl JsonDecode for RedundantServerDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            server_id: dec.field(m, "ServerId")?,
+            service_level: dec.field(m, "ServiceLevel")?,
+            server_state: dec.field(m, "ServerState")?,
+        })
+    }
+}
+
 impl UaStructure for RedundantServerDataType {
     const TYPE_NAME: &'static str = "RedundantServerDataType";
     fn data_type_id() -> NodeId {
@@ -19895,6 +34796,15 @@ impl UaStructure for RedundantServerDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 855)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15362))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19922,6 +34832,31 @@ impl BinaryDecode for EndpointUrlListDataType {
     }
 }
 
+impl JsonFields for EndpointUrlListDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("EndpointUrlList", &self.endpoint_url_list)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for EndpointUrlListDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.endpoint_url_list.json_is_default()
+    }
+}
+
+impl JsonDecode for EndpointUrlListDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            endpoint_url_list: dec.field(m, "EndpointUrlList")?,
+        })
+    }
+}
+
 impl UaStructure for EndpointUrlListDataType {
     const TYPE_NAME: &'static str = "EndpointUrlListDataType";
     fn data_type_id() -> NodeId {
@@ -19929,6 +34864,15 @@ impl UaStructure for EndpointUrlListDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 11957)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15363))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -19959,6 +34903,33 @@ impl BinaryDecode for NetworkGroupDataType {
     }
 }
 
+impl JsonFields for NetworkGroupDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ServerUri", &self.server_uri)?;
+        enc.field("NetworkPaths", &self.network_paths)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for NetworkGroupDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.server_uri.json_is_default() && self.network_paths.json_is_default()
+    }
+}
+
+impl JsonDecode for NetworkGroupDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            server_uri: dec.field(m, "ServerUri")?,
+            network_paths: dec.field(m, "NetworkPaths")?,
+        })
+    }
+}
+
 impl UaStructure for NetworkGroupDataType {
     const TYPE_NAME: &'static str = "NetworkGroupDataType";
     fn data_type_id() -> NodeId {
@@ -19966,6 +34937,15 @@ impl UaStructure for NetworkGroupDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 11958)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15364))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -20005,6 +34985,40 @@ impl BinaryDecode for SamplingIntervalDiagnosticsDataType {
     }
 }
 
+impl JsonFields for SamplingIntervalDiagnosticsDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SamplingInterval", &self.sampling_interval)?;
+        enc.field("MonitoredItemCount", &self.monitored_item_count)?;
+        enc.field("MaxMonitoredItemCount", &self.max_monitored_item_count)?;
+        enc.field("DisabledMonitoredItemCount", &self.disabled_monitored_item_count)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SamplingIntervalDiagnosticsDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.sampling_interval.json_is_default()
+            && self.monitored_item_count.json_is_default()
+            && self.max_monitored_item_count.json_is_default()
+            && self.disabled_monitored_item_count.json_is_default()
+    }
+}
+
+impl JsonDecode for SamplingIntervalDiagnosticsDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            sampling_interval: dec.field(m, "SamplingInterval")?,
+            monitored_item_count: dec.field(m, "MonitoredItemCount")?,
+            max_monitored_item_count: dec.field(m, "MaxMonitoredItemCount")?,
+            disabled_monitored_item_count: dec.field(m, "DisabledMonitoredItemCount")?,
+        })
+    }
+}
+
 impl UaStructure for SamplingIntervalDiagnosticsDataType {
     const TYPE_NAME: &'static str = "SamplingIntervalDiagnosticsDataType";
     fn data_type_id() -> NodeId {
@@ -20012,6 +35026,15 @@ impl UaStructure for SamplingIntervalDiagnosticsDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 858)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15365))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -20083,6 +35106,70 @@ impl BinaryDecode for ServerDiagnosticsSummaryDataType {
     }
 }
 
+impl JsonFields for ServerDiagnosticsSummaryDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("ServerViewCount", &self.server_view_count)?;
+        enc.field("CurrentSessionCount", &self.current_session_count)?;
+        enc.field("CumulatedSessionCount", &self.cumulated_session_count)?;
+        enc.field(
+            "SecurityRejectedSessionCount",
+            &self.security_rejected_session_count,
+        )?;
+        enc.field("RejectedSessionCount", &self.rejected_session_count)?;
+        enc.field("SessionTimeoutCount", &self.session_timeout_count)?;
+        enc.field("SessionAbortCount", &self.session_abort_count)?;
+        enc.field("CurrentSubscriptionCount", &self.current_subscription_count)?;
+        enc.field("CumulatedSubscriptionCount", &self.cumulated_subscription_count)?;
+        enc.field("PublishingIntervalCount", &self.publishing_interval_count)?;
+        enc.field(
+            "SecurityRejectedRequestsCount",
+            &self.security_rejected_requests_count,
+        )?;
+        enc.field("RejectedRequestsCount", &self.rejected_requests_count)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ServerDiagnosticsSummaryDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.server_view_count.json_is_default()
+            && self.current_session_count.json_is_default()
+            && self.cumulated_session_count.json_is_default()
+            && self.security_rejected_session_count.json_is_default()
+            && self.rejected_session_count.json_is_default()
+            && self.session_timeout_count.json_is_default()
+            && self.session_abort_count.json_is_default()
+            && self.current_subscription_count.json_is_default()
+            && self.cumulated_subscription_count.json_is_default()
+            && self.publishing_interval_count.json_is_default()
+            && self.security_rejected_requests_count.json_is_default()
+            && self.rejected_requests_count.json_is_default()
+    }
+}
+
+impl JsonDecode for ServerDiagnosticsSummaryDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            server_view_count: dec.field(m, "ServerViewCount")?,
+            current_session_count: dec.field(m, "CurrentSessionCount")?,
+            cumulated_session_count: dec.field(m, "CumulatedSessionCount")?,
+            security_rejected_session_count: dec.field(m, "SecurityRejectedSessionCount")?,
+            rejected_session_count: dec.field(m, "RejectedSessionCount")?,
+            session_timeout_count: dec.field(m, "SessionTimeoutCount")?,
+            session_abort_count: dec.field(m, "SessionAbortCount")?,
+            current_subscription_count: dec.field(m, "CurrentSubscriptionCount")?,
+            cumulated_subscription_count: dec.field(m, "CumulatedSubscriptionCount")?,
+            publishing_interval_count: dec.field(m, "PublishingIntervalCount")?,
+            security_rejected_requests_count: dec.field(m, "SecurityRejectedRequestsCount")?,
+            rejected_requests_count: dec.field(m, "RejectedRequestsCount")?,
+        })
+    }
+}
+
 impl UaStructure for ServerDiagnosticsSummaryDataType {
     const TYPE_NAME: &'static str = "ServerDiagnosticsSummaryDataType";
     fn data_type_id() -> NodeId {
@@ -20090,6 +35177,15 @@ impl UaStructure for ServerDiagnosticsSummaryDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 861)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15366))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -20137,6 +35233,46 @@ impl BinaryDecode for ServerStatusDataType {
     }
 }
 
+impl JsonFields for ServerStatusDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("StartTime", &self.start_time)?;
+        enc.field("CurrentTime", &self.current_time)?;
+        enc.field("State", &self.state)?;
+        enc.field("BuildInfo", &self.build_info)?;
+        enc.field("SecondsTillShutdown", &self.seconds_till_shutdown)?;
+        enc.field("ShutdownReason", &self.shutdown_reason)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ServerStatusDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.start_time.json_is_default()
+            && self.current_time.json_is_default()
+            && self.state.json_is_default()
+            && self.build_info.json_is_default()
+            && self.seconds_till_shutdown.json_is_default()
+            && self.shutdown_reason.json_is_default()
+    }
+}
+
+impl JsonDecode for ServerStatusDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            start_time: dec.field(m, "StartTime")?,
+            current_time: dec.field(m, "CurrentTime")?,
+            state: dec.field(m, "State")?,
+            build_info: dec.field(m, "BuildInfo")?,
+            seconds_till_shutdown: dec.field(m, "SecondsTillShutdown")?,
+            shutdown_reason: dec.field(m, "ShutdownReason")?,
+        })
+    }
+}
+
 impl UaStructure for ServerStatusDataType {
     const TYPE_NAME: &'static str = "ServerStatusDataType";
     fn data_type_id() -> NodeId {
@@ -20144,6 +35280,15 @@ impl UaStructure for ServerStatusDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 864)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15367))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -20339,6 +35484,163 @@ impl BinaryDecode for SessionDiagnosticsDataType {
     }
 }
 
+impl JsonFields for SessionDiagnosticsDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SessionId", &self.session_id)?;
+        enc.field("SessionName", &self.session_name)?;
+        enc.field("ClientDescription", &self.client_description)?;
+        enc.field("ServerUri", &self.server_uri)?;
+        enc.field("EndpointUrl", &self.endpoint_url)?;
+        enc.field("LocaleIds", &self.locale_ids)?;
+        enc.field("ActualSessionTimeout", &self.actual_session_timeout)?;
+        enc.field("MaxResponseMessageSize", &self.max_response_message_size)?;
+        enc.field("ClientConnectionTime", &self.client_connection_time)?;
+        enc.field("ClientLastContactTime", &self.client_last_contact_time)?;
+        enc.field("CurrentSubscriptionsCount", &self.current_subscriptions_count)?;
+        enc.field("CurrentMonitoredItemsCount", &self.current_monitored_items_count)?;
+        enc.field(
+            "CurrentPublishRequestsInQueue",
+            &self.current_publish_requests_in_queue,
+        )?;
+        enc.field("TotalRequestCount", &self.total_request_count)?;
+        enc.field("UnauthorizedRequestCount", &self.unauthorized_request_count)?;
+        enc.field("ReadCount", &self.read_count)?;
+        enc.field("HistoryReadCount", &self.history_read_count)?;
+        enc.field("WriteCount", &self.write_count)?;
+        enc.field("HistoryUpdateCount", &self.history_update_count)?;
+        enc.field("CallCount", &self.call_count)?;
+        enc.field("CreateMonitoredItemsCount", &self.create_monitored_items_count)?;
+        enc.field("ModifyMonitoredItemsCount", &self.modify_monitored_items_count)?;
+        enc.field("SetMonitoringModeCount", &self.set_monitoring_mode_count)?;
+        enc.field("SetTriggeringCount", &self.set_triggering_count)?;
+        enc.field("DeleteMonitoredItemsCount", &self.delete_monitored_items_count)?;
+        enc.field("CreateSubscriptionCount", &self.create_subscription_count)?;
+        enc.field("ModifySubscriptionCount", &self.modify_subscription_count)?;
+        enc.field("SetPublishingModeCount", &self.set_publishing_mode_count)?;
+        enc.field("PublishCount", &self.publish_count)?;
+        enc.field("RepublishCount", &self.republish_count)?;
+        enc.field("TransferSubscriptionsCount", &self.transfer_subscriptions_count)?;
+        enc.field("DeleteSubscriptionsCount", &self.delete_subscriptions_count)?;
+        enc.field("AddNodesCount", &self.add_nodes_count)?;
+        enc.field("AddReferencesCount", &self.add_references_count)?;
+        enc.field("DeleteNodesCount", &self.delete_nodes_count)?;
+        enc.field("DeleteReferencesCount", &self.delete_references_count)?;
+        enc.field("BrowseCount", &self.browse_count)?;
+        enc.field("BrowseNextCount", &self.browse_next_count)?;
+        enc.field(
+            "TranslateBrowsePathsToNodeIdsCount",
+            &self.translate_browse_paths_to_node_ids_count,
+        )?;
+        enc.field("QueryFirstCount", &self.query_first_count)?;
+        enc.field("QueryNextCount", &self.query_next_count)?;
+        enc.field("RegisterNodesCount", &self.register_nodes_count)?;
+        enc.field("UnregisterNodesCount", &self.unregister_nodes_count)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SessionDiagnosticsDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.session_id.json_is_default()
+            && self.session_name.json_is_default()
+            && self.client_description.json_is_default()
+            && self.server_uri.json_is_default()
+            && self.endpoint_url.json_is_default()
+            && self.locale_ids.json_is_default()
+            && self.actual_session_timeout.json_is_default()
+            && self.max_response_message_size.json_is_default()
+            && self.client_connection_time.json_is_default()
+            && self.client_last_contact_time.json_is_default()
+            && self.current_subscriptions_count.json_is_default()
+            && self.current_monitored_items_count.json_is_default()
+            && self.current_publish_requests_in_queue.json_is_default()
+            && self.total_request_count.json_is_default()
+            && self.unauthorized_request_count.json_is_default()
+            && self.read_count.json_is_default()
+            && self.history_read_count.json_is_default()
+            && self.write_count.json_is_default()
+            && self.history_update_count.json_is_default()
+            && self.call_count.json_is_default()
+            && self.create_monitored_items_count.json_is_default()
+            && self.modify_monitored_items_count.json_is_default()
+            && self.set_monitoring_mode_count.json_is_default()
+            && self.set_triggering_count.json_is_default()
+            && self.delete_monitored_items_count.json_is_default()
+            && self.create_subscription_count.json_is_default()
+            && self.modify_subscription_count.json_is_default()
+            && self.set_publishing_mode_count.json_is_default()
+            && self.publish_count.json_is_default()
+            && self.republish_count.json_is_default()
+            && self.transfer_subscriptions_count.json_is_default()
+            && self.delete_subscriptions_count.json_is_default()
+            && self.add_nodes_count.json_is_default()
+            && self.add_references_count.json_is_default()
+            && self.delete_nodes_count.json_is_default()
+            && self.delete_references_count.json_is_default()
+            && self.browse_count.json_is_default()
+            && self.browse_next_count.json_is_default()
+            && self.translate_browse_paths_to_node_ids_count.json_is_default()
+            && self.query_first_count.json_is_default()
+            && self.query_next_count.json_is_default()
+            && self.register_nodes_count.json_is_default()
+            && self.unregister_nodes_count.json_is_default()
+    }
+}
+
+impl JsonDecode for SessionDiagnosticsDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            session_id: dec.field(m, "SessionId")?,
+            session_name: dec.field(m, "SessionName")?,
+            client_description: dec.field(m, "ClientDescription")?,
+            server_uri: dec.field(m, "ServerUri")?,
+            endpoint_url: dec.field(m, "EndpointUrl")?,
+            locale_ids: dec.field(m, "LocaleIds")?,
+            actual_session_timeout: dec.field(m, "ActualSessionTimeout")?,
+            max_response_message_size: dec.field(m, "MaxResponseMessageSize")?,
+            client_connection_time: dec.field(m, "ClientConnectionTime")?,
+            client_last_contact_time: dec.field(m, "ClientLastContactTime")?,
+            current_subscriptions_count: dec.field(m, "CurrentSubscriptionsCount")?,
+            current_monitored_items_count: dec.field(m, "CurrentMonitoredItemsCount")?,
+            current_publish_requests_in_queue: dec.field(m, "CurrentPublishRequestsInQueue")?,
+            total_request_count: dec.field(m, "TotalRequestCount")?,
+            unauthorized_request_count: dec.field(m, "UnauthorizedRequestCount")?,
+            read_count: dec.field(m, "ReadCount")?,
+            history_read_count: dec.field(m, "HistoryReadCount")?,
+            write_count: dec.field(m, "WriteCount")?,
+            history_update_count: dec.field(m, "HistoryUpdateCount")?,
+            call_count: dec.field(m, "CallCount")?,
+            create_monitored_items_count: dec.field(m, "CreateMonitoredItemsCount")?,
+            modify_monitored_items_count: dec.field(m, "ModifyMonitoredItemsCount")?,
+            set_monitoring_mode_count: dec.field(m, "SetMonitoringModeCount")?,
+            set_triggering_count: dec.field(m, "SetTriggeringCount")?,
+            delete_monitored_items_count: dec.field(m, "DeleteMonitoredItemsCount")?,
+            create_subscription_count: dec.field(m, "CreateSubscriptionCount")?,
+            modify_subscription_count: dec.field(m, "ModifySubscriptionCount")?,
+            set_publishing_mode_count: dec.field(m, "SetPublishingModeCount")?,
+            publish_count: dec.field(m, "PublishCount")?,
+            republish_count: dec.field(m, "RepublishCount")?,
+            transfer_subscriptions_count: dec.field(m, "TransferSubscriptionsCount")?,
+            delete_subscriptions_count: dec.field(m, "DeleteSubscriptionsCount")?,
+            add_nodes_count: dec.field(m, "AddNodesCount")?,
+            add_references_count: dec.field(m, "AddReferencesCount")?,
+            delete_nodes_count: dec.field(m, "DeleteNodesCount")?,
+            delete_references_count: dec.field(m, "DeleteReferencesCount")?,
+            browse_count: dec.field(m, "BrowseCount")?,
+            browse_next_count: dec.field(m, "BrowseNextCount")?,
+            translate_browse_paths_to_node_ids_count: dec.field(m, "TranslateBrowsePathsToNodeIdsCount")?,
+            query_first_count: dec.field(m, "QueryFirstCount")?,
+            query_next_count: dec.field(m, "QueryNextCount")?,
+            register_nodes_count: dec.field(m, "RegisterNodesCount")?,
+            unregister_nodes_count: dec.field(m, "UnregisterNodesCount")?,
+        })
+    }
+}
+
 impl UaStructure for SessionDiagnosticsDataType {
     const TYPE_NAME: &'static str = "SessionDiagnosticsDataType";
     fn data_type_id() -> NodeId {
@@ -20346,6 +35648,15 @@ impl UaStructure for SessionDiagnosticsDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 867)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15368))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -20405,6 +35716,55 @@ impl BinaryDecode for SessionSecurityDiagnosticsDataType {
     }
 }
 
+impl JsonFields for SessionSecurityDiagnosticsDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SessionId", &self.session_id)?;
+        enc.field("ClientUserIdOfSession", &self.client_user_id_of_session)?;
+        enc.field("ClientUserIdHistory", &self.client_user_id_history)?;
+        enc.field("AuthenticationMechanism", &self.authentication_mechanism)?;
+        enc.field("Encoding", &self.encoding)?;
+        enc.field("TransportProtocol", &self.transport_protocol)?;
+        enc.field("SecurityMode", &self.security_mode)?;
+        enc.field("SecurityPolicyUri", &self.security_policy_uri)?;
+        enc.field("ClientCertificate", &self.client_certificate)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SessionSecurityDiagnosticsDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.session_id.json_is_default()
+            && self.client_user_id_of_session.json_is_default()
+            && self.client_user_id_history.json_is_default()
+            && self.authentication_mechanism.json_is_default()
+            && self.encoding.json_is_default()
+            && self.transport_protocol.json_is_default()
+            && self.security_mode.json_is_default()
+            && self.security_policy_uri.json_is_default()
+            && self.client_certificate.json_is_default()
+    }
+}
+
+impl JsonDecode for SessionSecurityDiagnosticsDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            session_id: dec.field(m, "SessionId")?,
+            client_user_id_of_session: dec.field(m, "ClientUserIdOfSession")?,
+            client_user_id_history: dec.field(m, "ClientUserIdHistory")?,
+            authentication_mechanism: dec.field(m, "AuthenticationMechanism")?,
+            encoding: dec.field(m, "Encoding")?,
+            transport_protocol: dec.field(m, "TransportProtocol")?,
+            security_mode: dec.field(m, "SecurityMode")?,
+            security_policy_uri: dec.field(m, "SecurityPolicyUri")?,
+            client_certificate: dec.field(m, "ClientCertificate")?,
+        })
+    }
+}
+
 impl UaStructure for SessionSecurityDiagnosticsDataType {
     const TYPE_NAME: &'static str = "SessionSecurityDiagnosticsDataType";
     fn data_type_id() -> NodeId {
@@ -20412,6 +35772,15 @@ impl UaStructure for SessionSecurityDiagnosticsDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 870)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15369))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -20442,6 +35811,33 @@ impl BinaryDecode for ServiceCounterDataType {
     }
 }
 
+impl JsonFields for ServiceCounterDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("TotalCount", &self.total_count)?;
+        enc.field("ErrorCount", &self.error_count)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ServiceCounterDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.total_count.json_is_default() && self.error_count.json_is_default()
+    }
+}
+
+impl JsonDecode for ServiceCounterDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            total_count: dec.field(m, "TotalCount")?,
+            error_count: dec.field(m, "ErrorCount")?,
+        })
+    }
+}
+
 impl UaStructure for ServiceCounterDataType {
     const TYPE_NAME: &'static str = "ServiceCounterDataType";
     fn data_type_id() -> NodeId {
@@ -20449,6 +35845,15 @@ impl UaStructure for ServiceCounterDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 873)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15370))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -20479,6 +35884,33 @@ impl BinaryDecode for StatusResult {
     }
 }
 
+impl JsonFields for StatusResult {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("StatusCode", &self.status_code)?;
+        enc.field("DiagnosticInfo", &self.diagnostic_info)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for StatusResult {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.status_code.json_is_default() && self.diagnostic_info.json_is_default()
+    }
+}
+
+impl JsonDecode for StatusResult {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            status_code: dec.field(m, "StatusCode")?,
+            diagnostic_info: dec.field(m, "DiagnosticInfo")?,
+        })
+    }
+}
+
 impl UaStructure for StatusResult {
     const TYPE_NAME: &'static str = "StatusResult";
     fn data_type_id() -> NodeId {
@@ -20486,6 +35918,15 @@ impl UaStructure for StatusResult {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 301)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15371))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -20633,6 +36074,136 @@ impl BinaryDecode for SubscriptionDiagnosticsDataType {
     }
 }
 
+impl JsonFields for SubscriptionDiagnosticsDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("SessionId", &self.session_id)?;
+        enc.field("SubscriptionId", &self.subscription_id)?;
+        enc.field("Priority", &self.priority)?;
+        enc.field("PublishingInterval", &self.publishing_interval)?;
+        enc.field("MaxKeepAliveCount", &self.max_keep_alive_count)?;
+        enc.field("MaxLifetimeCount", &self.max_lifetime_count)?;
+        enc.field("MaxNotificationsPerPublish", &self.max_notifications_per_publish)?;
+        enc.field("PublishingEnabled", &self.publishing_enabled)?;
+        enc.field("ModifyCount", &self.modify_count)?;
+        enc.field("EnableCount", &self.enable_count)?;
+        enc.field("DisableCount", &self.disable_count)?;
+        enc.field("RepublishRequestCount", &self.republish_request_count)?;
+        enc.field(
+            "RepublishMessageRequestCount",
+            &self.republish_message_request_count,
+        )?;
+        enc.field("RepublishMessageCount", &self.republish_message_count)?;
+        enc.field("TransferRequestCount", &self.transfer_request_count)?;
+        enc.field(
+            "TransferredToAltClientCount",
+            &self.transferred_to_alt_client_count,
+        )?;
+        enc.field(
+            "TransferredToSameClientCount",
+            &self.transferred_to_same_client_count,
+        )?;
+        enc.field("PublishRequestCount", &self.publish_request_count)?;
+        enc.field(
+            "DataChangeNotificationsCount",
+            &self.data_change_notifications_count,
+        )?;
+        enc.field("EventNotificationsCount", &self.event_notifications_count)?;
+        enc.field("NotificationsCount", &self.notifications_count)?;
+        enc.field("LatePublishRequestCount", &self.late_publish_request_count)?;
+        enc.field("CurrentKeepAliveCount", &self.current_keep_alive_count)?;
+        enc.field("CurrentLifetimeCount", &self.current_lifetime_count)?;
+        enc.field("UnacknowledgedMessageCount", &self.unacknowledged_message_count)?;
+        enc.field("DiscardedMessageCount", &self.discarded_message_count)?;
+        enc.field("MonitoredItemCount", &self.monitored_item_count)?;
+        enc.field("DisabledMonitoredItemCount", &self.disabled_monitored_item_count)?;
+        enc.field(
+            "MonitoringQueueOverflowCount",
+            &self.monitoring_queue_overflow_count,
+        )?;
+        enc.field("NextSequenceNumber", &self.next_sequence_number)?;
+        enc.field("EventQueueOverflowCount", &self.event_queue_overflow_count)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SubscriptionDiagnosticsDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.session_id.json_is_default()
+            && self.subscription_id.json_is_default()
+            && self.priority.json_is_default()
+            && self.publishing_interval.json_is_default()
+            && self.max_keep_alive_count.json_is_default()
+            && self.max_lifetime_count.json_is_default()
+            && self.max_notifications_per_publish.json_is_default()
+            && self.publishing_enabled.json_is_default()
+            && self.modify_count.json_is_default()
+            && self.enable_count.json_is_default()
+            && self.disable_count.json_is_default()
+            && self.republish_request_count.json_is_default()
+            && self.republish_message_request_count.json_is_default()
+            && self.republish_message_count.json_is_default()
+            && self.transfer_request_count.json_is_default()
+            && self.transferred_to_alt_client_count.json_is_default()
+            && self.transferred_to_same_client_count.json_is_default()
+            && self.publish_request_count.json_is_default()
+            && self.data_change_notifications_count.json_is_default()
+            && self.event_notifications_count.json_is_default()
+            && self.notifications_count.json_is_default()
+            && self.late_publish_request_count.json_is_default()
+            && self.current_keep_alive_count.json_is_default()
+            && self.current_lifetime_count.json_is_default()
+            && self.unacknowledged_message_count.json_is_default()
+            && self.discarded_message_count.json_is_default()
+            && self.monitored_item_count.json_is_default()
+            && self.disabled_monitored_item_count.json_is_default()
+            && self.monitoring_queue_overflow_count.json_is_default()
+            && self.next_sequence_number.json_is_default()
+            && self.event_queue_overflow_count.json_is_default()
+    }
+}
+
+impl JsonDecode for SubscriptionDiagnosticsDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            session_id: dec.field(m, "SessionId")?,
+            subscription_id: dec.field(m, "SubscriptionId")?,
+            priority: dec.field(m, "Priority")?,
+            publishing_interval: dec.field(m, "PublishingInterval")?,
+            max_keep_alive_count: dec.field(m, "MaxKeepAliveCount")?,
+            max_lifetime_count: dec.field(m, "MaxLifetimeCount")?,
+            max_notifications_per_publish: dec.field(m, "MaxNotificationsPerPublish")?,
+            publishing_enabled: dec.field(m, "PublishingEnabled")?,
+            modify_count: dec.field(m, "ModifyCount")?,
+            enable_count: dec.field(m, "EnableCount")?,
+            disable_count: dec.field(m, "DisableCount")?,
+            republish_request_count: dec.field(m, "RepublishRequestCount")?,
+            republish_message_request_count: dec.field(m, "RepublishMessageRequestCount")?,
+            republish_message_count: dec.field(m, "RepublishMessageCount")?,
+            transfer_request_count: dec.field(m, "TransferRequestCount")?,
+            transferred_to_alt_client_count: dec.field(m, "TransferredToAltClientCount")?,
+            transferred_to_same_client_count: dec.field(m, "TransferredToSameClientCount")?,
+            publish_request_count: dec.field(m, "PublishRequestCount")?,
+            data_change_notifications_count: dec.field(m, "DataChangeNotificationsCount")?,
+            event_notifications_count: dec.field(m, "EventNotificationsCount")?,
+            notifications_count: dec.field(m, "NotificationsCount")?,
+            late_publish_request_count: dec.field(m, "LatePublishRequestCount")?,
+            current_keep_alive_count: dec.field(m, "CurrentKeepAliveCount")?,
+            current_lifetime_count: dec.field(m, "CurrentLifetimeCount")?,
+            unacknowledged_message_count: dec.field(m, "UnacknowledgedMessageCount")?,
+            discarded_message_count: dec.field(m, "DiscardedMessageCount")?,
+            monitored_item_count: dec.field(m, "MonitoredItemCount")?,
+            disabled_monitored_item_count: dec.field(m, "DisabledMonitoredItemCount")?,
+            monitoring_queue_overflow_count: dec.field(m, "MonitoringQueueOverflowCount")?,
+            next_sequence_number: dec.field(m, "NextSequenceNumber")?,
+            event_queue_overflow_count: dec.field(m, "EventQueueOverflowCount")?,
+        })
+    }
+}
+
 impl UaStructure for SubscriptionDiagnosticsDataType {
     const TYPE_NAME: &'static str = "SubscriptionDiagnosticsDataType";
     fn data_type_id() -> NodeId {
@@ -20640,6 +36211,15 @@ impl UaStructure for SubscriptionDiagnosticsDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 876)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15372))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -20673,6 +36253,35 @@ impl BinaryDecode for ModelChangeStructureDataType {
     }
 }
 
+impl JsonFields for ModelChangeStructureDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Affected", &self.affected)?;
+        enc.field("AffectedType", &self.affected_type)?;
+        enc.field("Verb", &self.verb)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ModelChangeStructureDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.affected.json_is_default() && self.affected_type.json_is_default() && self.verb.json_is_default()
+    }
+}
+
+impl JsonDecode for ModelChangeStructureDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            affected: dec.field(m, "Affected")?,
+            affected_type: dec.field(m, "AffectedType")?,
+            verb: dec.field(m, "Verb")?,
+        })
+    }
+}
+
 impl UaStructure for ModelChangeStructureDataType {
     const TYPE_NAME: &'static str = "ModelChangeStructureDataType";
     fn data_type_id() -> NodeId {
@@ -20680,6 +36289,15 @@ impl UaStructure for ModelChangeStructureDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 879)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15373))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -20710,6 +36328,33 @@ impl BinaryDecode for SemanticChangeStructureDataType {
     }
 }
 
+impl JsonFields for SemanticChangeStructureDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Affected", &self.affected)?;
+        enc.field("AffectedType", &self.affected_type)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for SemanticChangeStructureDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.affected.json_is_default() && self.affected_type.json_is_default()
+    }
+}
+
+impl JsonDecode for SemanticChangeStructureDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            affected: dec.field(m, "Affected")?,
+            affected_type: dec.field(m, "AffectedType")?,
+        })
+    }
+}
+
 impl UaStructure for SemanticChangeStructureDataType {
     const TYPE_NAME: &'static str = "SemanticChangeStructureDataType";
     fn data_type_id() -> NodeId {
@@ -20717,6 +36362,15 @@ impl UaStructure for SemanticChangeStructureDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 899)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15374))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -20747,6 +36401,33 @@ impl BinaryDecode for Range {
     }
 }
 
+impl JsonFields for Range {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Low", &self.low)?;
+        enc.field("High", &self.high)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for Range {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.low.json_is_default() && self.high.json_is_default()
+    }
+}
+
+impl JsonDecode for Range {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            low: dec.field(m, "Low")?,
+            high: dec.field(m, "High")?,
+        })
+    }
+}
+
 impl UaStructure for Range {
     const TYPE_NAME: &'static str = "Range";
     fn data_type_id() -> NodeId {
@@ -20754,6 +36435,15 @@ impl UaStructure for Range {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 886)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15375))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -20793,6 +36483,40 @@ impl BinaryDecode for EUInformation {
     }
 }
 
+impl JsonFields for EUInformation {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("NamespaceUri", &self.namespace_uri)?;
+        enc.field("UnitId", &self.unit_id)?;
+        enc.field("DisplayName", &self.display_name)?;
+        enc.field("Description", &self.description)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for EUInformation {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.namespace_uri.json_is_default()
+            && self.unit_id.json_is_default()
+            && self.display_name.json_is_default()
+            && self.description.json_is_default()
+    }
+}
+
+impl JsonDecode for EUInformation {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            namespace_uri: dec.field(m, "NamespaceUri")?,
+            unit_id: dec.field(m, "UnitId")?,
+            display_name: dec.field(m, "DisplayName")?,
+            description: dec.field(m, "Description")?,
+        })
+    }
+}
+
 impl UaStructure for EUInformation {
     const TYPE_NAME: &'static str = "EUInformation";
     fn data_type_id() -> NodeId {
@@ -20800,6 +36524,15 @@ impl UaStructure for EUInformation {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 889)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15376))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -20830,6 +36563,33 @@ impl BinaryDecode for ComplexNumberType {
     }
 }
 
+impl JsonFields for ComplexNumberType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Real", &self.real)?;
+        enc.field("Imaginary", &self.imaginary)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ComplexNumberType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.real.json_is_default() && self.imaginary.json_is_default()
+    }
+}
+
+impl JsonDecode for ComplexNumberType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            real: dec.field(m, "Real")?,
+            imaginary: dec.field(m, "Imaginary")?,
+        })
+    }
+}
+
 impl UaStructure for ComplexNumberType {
     const TYPE_NAME: &'static str = "ComplexNumberType";
     fn data_type_id() -> NodeId {
@@ -20837,6 +36597,15 @@ impl UaStructure for ComplexNumberType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 12181)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15377))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -20867,6 +36636,33 @@ impl BinaryDecode for DoubleComplexNumberType {
     }
 }
 
+impl JsonFields for DoubleComplexNumberType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Real", &self.real)?;
+        enc.field("Imaginary", &self.imaginary)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for DoubleComplexNumberType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.real.json_is_default() && self.imaginary.json_is_default()
+    }
+}
+
+impl JsonDecode for DoubleComplexNumberType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            real: dec.field(m, "Real")?,
+            imaginary: dec.field(m, "Imaginary")?,
+        })
+    }
+}
+
 impl UaStructure for DoubleComplexNumberType {
     const TYPE_NAME: &'static str = "DoubleComplexNumberType";
     fn data_type_id() -> NodeId {
@@ -20874,6 +36670,15 @@ impl UaStructure for DoubleComplexNumberType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 12182)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15378))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -20917,6 +36722,43 @@ impl BinaryDecode for AxisInformation {
     }
 }
 
+impl JsonFields for AxisInformation {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("EngineeringUnits", &self.engineering_units)?;
+        enc.field("EURange", &self.eu_range)?;
+        enc.field("Title", &self.title)?;
+        enc.field("AxisScaleType", &self.axis_scale_type)?;
+        enc.field("AxisSteps", &self.axis_steps)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for AxisInformation {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.engineering_units.json_is_default()
+            && self.eu_range.json_is_default()
+            && self.title.json_is_default()
+            && self.axis_scale_type.json_is_default()
+            && self.axis_steps.json_is_default()
+    }
+}
+
+impl JsonDecode for AxisInformation {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            engineering_units: dec.field(m, "EngineeringUnits")?,
+            eu_range: dec.field(m, "EURange")?,
+            title: dec.field(m, "Title")?,
+            axis_scale_type: dec.field(m, "AxisScaleType")?,
+            axis_steps: dec.field(m, "AxisSteps")?,
+        })
+    }
+}
+
 impl UaStructure for AxisInformation {
     const TYPE_NAME: &'static str = "AxisInformation";
     fn data_type_id() -> NodeId {
@@ -20924,6 +36766,15 @@ impl UaStructure for AxisInformation {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 12089)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15379))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -20954,6 +36805,33 @@ impl BinaryDecode for XVType {
     }
 }
 
+impl JsonFields for XVType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("X", &self.x)?;
+        enc.field("Value", &self.value)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for XVType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.x.json_is_default() && self.value.json_is_default()
+    }
+}
+
+impl JsonDecode for XVType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            x: dec.field(m, "X")?,
+            value: dec.field(m, "Value")?,
+        })
+    }
+}
+
 impl UaStructure for XVType {
     const TYPE_NAME: &'static str = "XVType";
     fn data_type_id() -> NodeId {
@@ -20961,6 +36839,15 @@ impl UaStructure for XVType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 12090)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15380))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -21024,6 +36911,58 @@ impl BinaryDecode for ProgramDiagnosticDataType {
     }
 }
 
+impl JsonFields for ProgramDiagnosticDataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("CreateSessionId", &self.create_session_id)?;
+        enc.field("CreateClientName", &self.create_client_name)?;
+        enc.field("InvocationCreationTime", &self.invocation_creation_time)?;
+        enc.field("LastTransitionTime", &self.last_transition_time)?;
+        enc.field("LastMethodCall", &self.last_method_call)?;
+        enc.field("LastMethodSessionId", &self.last_method_session_id)?;
+        enc.field("LastMethodInputArguments", &self.last_method_input_arguments)?;
+        enc.field("LastMethodOutputArguments", &self.last_method_output_arguments)?;
+        enc.field("LastMethodCallTime", &self.last_method_call_time)?;
+        enc.field("LastMethodReturnStatus", &self.last_method_return_status)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ProgramDiagnosticDataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.create_session_id.json_is_default()
+            && self.create_client_name.json_is_default()
+            && self.invocation_creation_time.json_is_default()
+            && self.last_transition_time.json_is_default()
+            && self.last_method_call.json_is_default()
+            && self.last_method_session_id.json_is_default()
+            && self.last_method_input_arguments.json_is_default()
+            && self.last_method_output_arguments.json_is_default()
+            && self.last_method_call_time.json_is_default()
+            && self.last_method_return_status.json_is_default()
+    }
+}
+
+impl JsonDecode for ProgramDiagnosticDataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            create_session_id: dec.field(m, "CreateSessionId")?,
+            create_client_name: dec.field(m, "CreateClientName")?,
+            invocation_creation_time: dec.field(m, "InvocationCreationTime")?,
+            last_transition_time: dec.field(m, "LastTransitionTime")?,
+            last_method_call: dec.field(m, "LastMethodCall")?,
+            last_method_session_id: dec.field(m, "LastMethodSessionId")?,
+            last_method_input_arguments: dec.field(m, "LastMethodInputArguments")?,
+            last_method_output_arguments: dec.field(m, "LastMethodOutputArguments")?,
+            last_method_call_time: dec.field(m, "LastMethodCallTime")?,
+            last_method_return_status: dec.field(m, "LastMethodReturnStatus")?,
+        })
+    }
+}
+
 impl UaStructure for ProgramDiagnosticDataType {
     const TYPE_NAME: &'static str = "ProgramDiagnosticDataType";
     fn data_type_id() -> NodeId {
@@ -21031,6 +36970,15 @@ impl UaStructure for ProgramDiagnosticDataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 896)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15381))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -21102,6 +37050,64 @@ impl BinaryDecode for ProgramDiagnostic2DataType {
     }
 }
 
+impl JsonFields for ProgramDiagnostic2DataType {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("CreateSessionId", &self.create_session_id)?;
+        enc.field("CreateClientName", &self.create_client_name)?;
+        enc.field("InvocationCreationTime", &self.invocation_creation_time)?;
+        enc.field("LastTransitionTime", &self.last_transition_time)?;
+        enc.field("LastMethodCall", &self.last_method_call)?;
+        enc.field("LastMethodSessionId", &self.last_method_session_id)?;
+        enc.field("LastMethodInputArguments", &self.last_method_input_arguments)?;
+        enc.field("LastMethodOutputArguments", &self.last_method_output_arguments)?;
+        enc.field("LastMethodInputValues", &self.last_method_input_values)?;
+        enc.field("LastMethodOutputValues", &self.last_method_output_values)?;
+        enc.field("LastMethodCallTime", &self.last_method_call_time)?;
+        enc.field("LastMethodReturnStatus", &self.last_method_return_status)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for ProgramDiagnostic2DataType {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.create_session_id.json_is_default()
+            && self.create_client_name.json_is_default()
+            && self.invocation_creation_time.json_is_default()
+            && self.last_transition_time.json_is_default()
+            && self.last_method_call.json_is_default()
+            && self.last_method_session_id.json_is_default()
+            && self.last_method_input_arguments.json_is_default()
+            && self.last_method_output_arguments.json_is_default()
+            && self.last_method_input_values.json_is_default()
+            && self.last_method_output_values.json_is_default()
+            && self.last_method_call_time.json_is_default()
+            && self.last_method_return_status.json_is_default()
+    }
+}
+
+impl JsonDecode for ProgramDiagnostic2DataType {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            create_session_id: dec.field(m, "CreateSessionId")?,
+            create_client_name: dec.field(m, "CreateClientName")?,
+            invocation_creation_time: dec.field(m, "InvocationCreationTime")?,
+            last_transition_time: dec.field(m, "LastTransitionTime")?,
+            last_method_call: dec.field(m, "LastMethodCall")?,
+            last_method_session_id: dec.field(m, "LastMethodSessionId")?,
+            last_method_input_arguments: dec.field(m, "LastMethodInputArguments")?,
+            last_method_output_arguments: dec.field(m, "LastMethodOutputArguments")?,
+            last_method_input_values: dec.field(m, "LastMethodInputValues")?,
+            last_method_output_values: dec.field(m, "LastMethodOutputValues")?,
+            last_method_call_time: dec.field(m, "LastMethodCallTime")?,
+            last_method_return_status: dec.field(m, "LastMethodReturnStatus")?,
+        })
+    }
+}
+
 impl UaStructure for ProgramDiagnostic2DataType {
     const TYPE_NAME: &'static str = "ProgramDiagnostic2DataType";
     fn data_type_id() -> NodeId {
@@ -21109,6 +37115,15 @@ impl UaStructure for ProgramDiagnostic2DataType {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 24034)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 24042))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }
 
@@ -21142,6 +37157,37 @@ impl BinaryDecode for Annotation {
     }
 }
 
+impl JsonFields for Annotation {
+    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        enc.field("Message", &self.message)?;
+        enc.field("UserName", &self.user_name)?;
+        enc.field("AnnotationTime", &self.annotation_time)?;
+        Ok(())
+    }
+}
+
+impl JsonEncode for Annotation {
+    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {
+        json::encode_structure(self, enc)
+    }
+    fn json_is_default(&self) -> bool {
+        self.message.json_is_default()
+            && self.user_name.json_is_default()
+            && self.annotation_time.json_is_default()
+    }
+}
+
+impl JsonDecode for Annotation {
+    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {
+        let m = json::structure_members(value)?;
+        Ok(Self {
+            message: dec.field(m, "Message")?,
+            user_name: dec.field(m, "UserName")?,
+            annotation_time: dec.field(m, "AnnotationTime")?,
+        })
+    }
+}
+
 impl UaStructure for Annotation {
     const TYPE_NAME: &'static str = "Annotation";
     fn data_type_id() -> NodeId {
@@ -21149,5 +37195,14 @@ impl UaStructure for Annotation {
     }
     fn binary_encoding_id() -> NodeId {
         NodeId::numeric(0, 893)
+    }
+    fn json_encoding_id() -> Option<NodeId> {
+        Some(NodeId::numeric(0, 15382))
+    }
+    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {
+        Some(json::encode_fields_or_structure(self, enc, fields_only))
+    }
+    fn supports_json() -> bool {
+        true
     }
 }

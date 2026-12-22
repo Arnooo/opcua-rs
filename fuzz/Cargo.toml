@@ -88,3 +88,10 @@ path = "fuzz_targets/server_requests.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "json_decode"
+path = "fuzz_targets/json_decode.rs"
+test = false
+doc = false
+bench = false

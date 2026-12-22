@@ -460,6 +460,7 @@ static NO_LIMITS: crate::DecodingOptions = crate::DecodingOptions {
     max_message_size: 0,
     max_recursion_depth: 0,
     max_decoded_memory: 0,
+    memory_budget: None,
 };
 
 /// An array value of a [`Variant`], with optional dimensions for multi-dimensional arrays.
@@ -722,7 +723,12 @@ impl BinaryEncode for Variant {
     fn byte_len(&self) -> usize {
         match self {
             Self::Array(a) => {
-                1 + 4 + a.values.elements_byte_len() + a.dimensions.as_ref().map_or(0, |d| 4 + 4 * d.len())
+                let elements = if matches!(a.values, ArrayValues::Variant(_)) {
+                    crate::encoding::nested_byte_len(|| a.values.elements_byte_len())
+                } else {
+                    a.values.elements_byte_len()
+                };
+                1 + 4 + elements + a.dimensions.as_ref().map_or(0, |d| 4 + 4 * d.len())
             }
             _ => 1 + self.scalar_byte_len(),
         }
@@ -740,7 +746,12 @@ impl BinaryEncode for Variant {
                 }
                 write_bytes(buf, &[mask])?;
                 write_length(buf, Some(a.values.len()))?;
-                a.values.encode_elements(buf)?;
+                if matches!(a.values, ArrayValues::Variant(_)) {
+                    let _depth = crate::encoding::EncodeDepthGuard::enter()?;
+                    a.values.encode_elements(buf)?;
+                } else {
+                    a.values.encode_elements(buf)?;
+                }
                 if let Some(dims) = &a.dimensions {
                     write_length(buf, Some(dims.len()))?;
                     for d in dims {

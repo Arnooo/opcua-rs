@@ -28,6 +28,31 @@ pub trait UaStructure:
     /// NodeId of the `DefaultBinary` encoding object, written as the type id of
     /// extension objects and service messages.
     fn binary_encoding_id() -> NodeId;
+
+    /// NodeId of the `DefaultJson` encoding object (the `TypeId` of the 1.04 reversible JSON
+    /// form), if any. The default is `None` (the DataType id is used).
+    fn json_encoding_id() -> Option<NodeId> {
+        None
+    }
+
+    /// Encode `self` as JSON (`fields_only`: the members only, inside an object opened by
+    /// the caller). The default (`None`) means "no JSON support": extension objects then
+    /// carry the binary encoding as a base64 body (`UaEncoding` 1). Generated structures
+    /// return `Some`; custom structures implementing [`JsonFields`](crate::json::JsonFields)
+    /// can override it with `Some(json::encode_fields_or_structure(self, enc, fields_only))`.
+    fn json_encode_dyn(
+        &self,
+        enc: &mut crate::json::JsonEncoder<'_>,
+        fields_only: bool,
+    ) -> Option<EncodingResult<()>> {
+        let _ = (enc, fields_only);
+        None
+    }
+
+    /// `true` if [`json_encode_dyn`](Self::json_encode_dyn) is implemented.
+    fn supports_json() -> bool {
+        false
+    }
 }
 
 /// Object-safe view of a decoded structure stored in an [`ExtensionObject`].
@@ -53,6 +78,27 @@ pub trait DynEncodable: Any + Send + Sync + fmt::Debug {
     fn as_any_mut(&mut self) -> &mut dyn Any;
     /// Upcast a box to `Box<dyn Any>`.
     fn into_any(self: Box<Self>) -> Box<dyn Any>;
+    /// NodeId of the DataType (the `UaTypeId` of the 1.05 JSON form), if known.
+    fn dyn_data_type_id(&self) -> Option<NodeId> {
+        None
+    }
+    /// NodeId of the `DefaultJson` encoding, if any.
+    fn dyn_json_encoding_id(&self) -> Option<NodeId> {
+        None
+    }
+    /// `true` if [`dyn_json_encode`](Self::dyn_json_encode) is supported.
+    fn dyn_json_encoding_supported(&self) -> bool {
+        false
+    }
+    /// Encode as JSON (see [`UaStructure::json_encode_dyn`]); `None` without JSON support.
+    fn dyn_json_encode(
+        &self,
+        enc: &mut crate::json::JsonEncoder<'_>,
+        fields_only: bool,
+    ) -> Option<EncodingResult<()>> {
+        let _ = (enc, fields_only);
+        None
+    }
 }
 
 impl<T: UaStructure> DynEncodable for T {
@@ -82,6 +128,22 @@ impl<T: UaStructure> DynEncodable for T {
     }
     fn into_any(self: Box<Self>) -> Box<dyn Any> {
         self
+    }
+    fn dyn_data_type_id(&self) -> Option<NodeId> {
+        Some(T::data_type_id())
+    }
+    fn dyn_json_encoding_id(&self) -> Option<NodeId> {
+        T::json_encoding_id()
+    }
+    fn dyn_json_encoding_supported(&self) -> bool {
+        T::supports_json()
+    }
+    fn dyn_json_encode(
+        &self,
+        enc: &mut crate::json::JsonEncoder<'_>,
+        fields_only: bool,
+    ) -> Option<EncodingResult<()>> {
+        self.json_encode_dyn(enc, fields_only)
     }
 }
 
@@ -221,7 +283,7 @@ impl BinaryEncode for ExtensionObject {
                 ExtensionObjectBody::None => 0,
                 ExtensionObjectBody::Binary(b) => b.byte_len(),
                 ExtensionObjectBody::Xml(x) => x.byte_len(),
-                ExtensionObjectBody::Decoded(d) => 4 + d.dyn_byte_len(),
+                ExtensionObjectBody::Decoded(d) => 4 + crate::encoding::nested_byte_len(|| d.dyn_byte_len()),
             }
     }
 
@@ -238,6 +300,7 @@ impl BinaryEncode for ExtensionObject {
                 x.encode(buf)
             }
             ExtensionObjectBody::Decoded(d) => {
+                let _depth = crate::encoding::EncodeDepthGuard::enter()?;
                 write_bytes(buf, &[BODY_BINARY])?;
                 write_length(buf, Some(d.dyn_byte_len()))?;
                 let mut out: &mut B = buf;

@@ -29,6 +29,7 @@ fuzz_target!(|data: &[u8]| {
         max_message_size: 4096,
         max_recursion_depth: 4,
         max_decoded_memory: 64 * 1024,
+        memory_budget: None,
     };
     let opts = if selector & 0x80 != 0 { &small } else { &default };
     match selector & 0x7F {
