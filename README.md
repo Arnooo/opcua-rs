@@ -5,32 +5,268 @@
 [![CI](https://github.com/Arnooo/opcua-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/Arnooo/opcua-rs/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 
-> ⚠️ **Status: under construction (0.1 in progress).** APIs will change. Not yet suitable for production.
-
 opcua-rs brings the architecture and concepts of node-opcua to Rust, aiming at:
 
-- **Scale** — async I/O on tokio, zero-copy where possible, no garbage collector: many
-  sessions and monitored items per server with a small, predictable memory footprint.
+- **Scale** — async I/O on tokio, no garbage collector: many sessions and monitored items per
+  server with a small, predictable memory footprint.
 - **Security** — no `unsafe` code, bounded decoders that reject hostile messages before
-  allocating, constant-time cryptography (aws-lc-rs), fuzzed parsers, audited dependencies.
+  allocating, constant-time cryptography (aws-lc-rs), audited dependencies, secure defaults.
   See [SECURITY.md](SECURITY.md).
 - **Familiarity** — the same building blocks as node-opcua (address space, namespaces,
   sessions, subscriptions), with idiomatic Rust APIs.
+
+## Status
+
+> **0.1.0 (unreleased).** Server and client are implemented and interoperate with
+> node-opcua in both directions (see [Interoperability](#interoperability)). APIs may still
+> change before 1.0; the project is not certified by the OPC Foundation.
+
+What works today: OPC UA binary encoding, OPC UA TCP, secure channels with four security
+policies, sessions with anonymous / user name / X.509 identities, the standard address space
+(namespace 0) plus your own namespaces, Read / Write / Browse / Call / Translate, subscriptions
+with data-change monitored items, a client with automatic reconnection and subscription
+transfer. See [CHANGELOG.md](CHANGELOG.md).
+
+## Feature matrix
+
+✔ supported in 0.1 · *planned* not yet available
+
+| Feature | node-opcua | opcua-rs server | opcua-rs client |
+|---|---|---|---|
+| OPC UA binary encoding, OPC UA TCP (`opc.tcp://`) | ✔ | ✔ | ✔ |
+| Security policy None | ✔ | ✔ (explicit opt-in) | ✔ |
+| Basic256Sha256, Aes128_Sha256_RsaOaep, Aes256_Sha256_RsaPss (Sign, SignAndEncrypt) | ✔ | ✔ | ✔ |
+| Basic128Rsa15, Basic256 (deprecated by the OPC Foundation) | ✔ | — | — |
+| ECC security policies | ✔ | *planned* | *planned* |
+| PKI: trust list, rejected folder, CA chains, CRLs, self-signed own certificate | ✔ | ✔ | ✔ |
+| Identities: anonymous, user name / password (encrypted), X.509 | ✔ | ✔ | ✔ |
+| GetEndpoints, FindServers | ✔ | ✔ | ✔ (GetEndpoints, `send_request` for others) |
+| Read, Write (index ranges, timestamps) | ✔ | ✔ | ✔ |
+| Browse, BrowseNext, TranslateBrowsePathsToNodeIds | ✔ | ✔ | ✔ (relative path parser) |
+| Call (methods with argument validation) | ✔ | ✔ | ✔ |
+| RegisterNodes / UnregisterNodes | ✔ | ✔ | via `send_request` |
+| Subscriptions, data-change monitored items, deadbands, keep-alive, Republish | ✔ | ✔ | ✔ |
+| TransferSubscriptions | ✔ | ✔ | ✔ (automatic after session loss) |
+| Automatic reconnection (session reactivation / recreation) | ✔ | n/a | ✔ |
+| Standard nodeset (namespace 0), NodeSet2 XML loader | ✔ | ✔ | n/a |
+| Events, alarms & conditions | ✔ | *planned* | *planned* |
+| Historical access | ✔ | *planned* | *planned* |
+| Node management (AddNodes, ...) | ✔ | *planned* | *planned* |
+| Local discovery server, RegisterServer, reverse connect | ✔ | *planned* | *planned* |
+| Companion specifications (DI, ...), object type instantiation | ✔ | *planned* | n/a |
+| JSON encoding, PubSub | partial | *planned* | *planned* |
+
+The node-opcua → opcua-rs equivalences are in [docs/API-server.md](docs/API-server.md) and
+[docs/API-client.md](docs/API-client.md).
+
+## Quick start
+
+```toml
+[dependencies]
+opcua-rs = "0.1"     # features "server" and "client" (default)
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
+```
+
+### Server
+
+```rust,no_run
+use opcua_rs::prelude::*;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let server = Server::builder()
+        .application_name("MyServer")
+        .application_uri("urn:localhost:MyServer")
+        .endpoint_url("opc.tcp://0.0.0.0:4840/UA/MyServer")
+        .security(SecurityPolicy::None, MessageSecurityMode::None)
+        .security(SecurityPolicy::Basic256Sha256, MessageSecurityMode::SignAndEncrypt)
+        .pki_dir("./pki")
+        .users(UserStore::from_hashes([("user1", hash_password("password1")?)]))
+        .build()?;
+
+    let temperature = {
+        let mut space = server.address_space().write();
+        let ns = space.register_namespace("urn:my-server");
+        let mut n = space.namespace(ns);
+        let device = n.add_object(ObjectOptions {
+            browse_name: "MyDevice".into(),
+            organized_by: Some(ObjectId::ObjectsFolder.into()),
+            ..Default::default()
+        })?;
+        n.add_variable(VariableOptions {
+            browse_name: "Temperature".into(),
+            component_of: Some(device),
+            data_type: DataTypeId::Double.into(),
+            access_level: AccessLevelType::CURRENT_READ,
+            value: VariableValue::Static(DataValue::new_now(21.5)),
+            ..Default::default()
+        })?
+    };
+
+    let handle = server.start().await?;
+    println!("listening on {}", handle.endpoint_url());
+
+    // update the value: subscribed clients are notified
+    handle
+        .address_space()
+        .write()
+        .set_value(&temperature, DataValue::new_now(22.0));
+
+    tokio::signal::ctrl_c().await?;
+    handle.shutdown().await;
+    Ok(())
+}
+```
+
+### Client
+
+```rust,no_run
+use std::time::Duration;
+use opcua_rs::prelude::*;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = Client::builder()
+        .application_name("MyClient")
+        .application_uri("urn:localhost:MyClient")
+        .pki_dir("./pki-client")
+        .security(SecurityPolicy::Basic256Sha256, MessageSecurityMode::SignAndEncrypt)
+        .identity(IdentityToken::user_name("user1", "password1"))
+        .build()?;
+    let session = client.connect("opc.tcp://localhost:4840/UA/MyServer").await?;
+
+    // read
+    let status = session.server_status().await?;
+    println!("server state {:?}", status.state);
+    let ns = session
+        .read_namespace_array()
+        .await?
+        .iter()
+        .position(|uri| uri == "urn:my-server")
+        .ok_or("namespace not found")?;
+    let temperature = session
+        .translate_browse_path(&format!("/Objects/{ns}:MyDevice.{ns}:Temperature"))
+        .await?;
+    println!("temperature = {:?}", session.read_value(&temperature).await?.value);
+
+    // subscribe
+    let sub = session
+        .create_subscription(SubscriptionOptions {
+            publishing_interval: Duration::from_millis(100),
+            ..Default::default()
+        })
+        .await?;
+    let mut items = sub
+        .monitor(vec![MonitoredItemRequest::value(temperature.clone())])
+        .await?;
+    if let Some(change) = items.recv().await {
+        println!("changed: {:?}", change.value.value);
+    }
+    sub.delete().await?;
+    session.close().await?;
+    Ok(())
+}
+```
+
+Both snippets are the compiled doctests of the [`opcua-rs`](crates/opcua-rs/src/lib.rs)
+facade. Runnable versions:
+
+```sh
+cargo run -p opcua-rs --example server -- --accept-any   # demo: trusts any client certificate
+cargo run -p opcua-rs --example client
+```
+
+Fuller examples (flags documented at the top of each file):
+[simple_server.rs](crates/opcua-rs-server/examples/simple_server.rs)
+(`cargo run -p opcua-rs-server --example simple_server -- --anonymous --accept-any`) and
+[simple_client.rs](crates/opcua-rs-client/examples/simple_client.rs).
+
+> `MessageSecurityMode` in the prelude is the **configuration** enum
+> (`opcua_rs::crypto::MessageSecurityMode`); `opcua_rs::types::MessageSecurityMode` is the
+> generated wire enumeration found in `EndpointDescription` (convert with
+> `opcua_rs::secure_channel::security_mode_from_wire` / `security_mode_to_wire`).
+
+## Security defaults
+
+- **Nothing is open by default**: every endpoint is declared explicitly; security policy
+  `None` and anonymous sessions must be enabled explicitly (`.security(None, None)`,
+  `.allow_anonymous(true)`).
+- **Certificates are verified**: unknown client / server certificates are rejected
+  (`BadCertificateUntrusted`) and copied to `<pki>/rejected` until an administrator moves them
+  to `<pki>/trusted/certs`. Auto-accept and trust-on-first-use exist for development only and
+  are off by default. The client verifies the server host name and application URI.
+- **Passwords never travel in clear**: on a `None` endpoint the user name token is encrypted
+  with the server certificate; clear-text passwords are refused on both sides unless
+  explicitly allowed. Stored passwords are Argon2id hashes; failed logins are delayed per IP;
+  secrets are zeroized and never logged.
+- **Bounded resources**: decoders check every length before allocating; message, chunk,
+  session, subscription, monitored item and browse limits are configurable (`ServerLimits`).
+- **No `unsafe`**, aws-lc-rs cryptography, `cargo deny` in CI.
+
+Details: [docs/API-server.md](docs/API-server.md#configuration-and-security-defaults),
+[docs/API-client.md](docs/API-client.md#connection-and-security),
+[docs/API-crypto.md](docs/API-crypto.md), [SECURITY.md](SECURITY.md).
+
+## Interoperability
+
+Tested in CI (job `interop`) against **node-opcua 2.197.1** (pinned in
+[tests/interop/package-lock.json](tests/interop/package-lock.json)) on Node.js 22, in both
+directions:
+
+| Direction | Coverage |
+|---|---|
+| node-opcua `OPCUAClient` → opcua-rs `simple_server` | GetEndpoints; None and Basic256Sha256 / SignAndEncrypt × anonymous, `user1`; browse, read, write (incl. type mismatch / read-only), Call (incl. argument errors), ServerStatus, TranslateBrowsePath, subscriptions (changes, writes, sampled getters), keep-alives, wrong password, anonymous refused, recursive crawl of the whole address space |
+| opcua-rs client → node-opcua sample server | None, Basic256Sha256 and Aes256_Sha256_RsaPss / SignAndEncrypt × anonymous, user name, X.509; all services above, browse continuation points, publish request limit, untrusted certificate workflow, reconnection after a network cut, after session expiry (TransferSubscriptions) and after a server restart |
+
+## Running the tests
+
+```sh
+cargo test --workspace                                   # unit + integration tests
+cargo clippy --workspace --all-targets -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+```
+
+Interoperability suite (needs Node.js ≥ 18; builds nothing itself):
+
+```sh
+cargo build --release -p opcua-rs-server --example simple_server
+cargo test -p opcua-rs-client --test interop_node --no-run
+cd tests/interop
+npm ci
+npm test                    # both directions; or: npm run test:server / npm run test:client
+```
+
+`npm test` starts the servers on free ports with temporary PKIs, prints a summary table and
+fails on any error (see [tests/interop/run.mjs](tests/interop/run.mjs)).
+
+Benchmarks:
+
+```sh
+cargo bench -p opcua-rs-secure-channel                                   # chunk crypto
+cargo test --release -p opcua-rs-server --test throughput -- --ignored --nocapture
+```
+
+## Performance
+
+See [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Crates
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the mapping to node-opcua packages.
 
-| Crate | Role |
-|---|---|
-| `opcua-rs` | Facade re-exporting everything |
-| `opcua-rs-types` | Data types and binary codec |
-| `opcua-rs-crypto` | Security policies, certificates, PKI |
-| `opcua-rs-transport` | OPC UA TCP transport |
-| `opcua-rs-secure-channel` | Secure channel |
-| `opcua-rs-address-space` | Address space and standard nodeset |
-| `opcua-rs-server` | Server |
-| `opcua-rs-client` | Client |
+| Crate | Role | API notes |
+|---|---|---|
+| [`opcua-rs`](crates/opcua-rs) | Facade: modules + `prelude`, features `server` / `client` | — |
+| [`opcua-rs-types`](crates/opcua-rs-types) | Data types and binary codec (generated from the OPC UA schemas) | [API-types](docs/API-types.md) |
+| [`opcua-rs-codegen`](crates/opcua-rs-codegen) | Code generator for `opcua-rs-types` | — |
+| [`opcua-rs-crypto`](crates/opcua-rs-crypto) | Security policies, certificates, PKI | [API-crypto](docs/API-crypto.md) |
+| [`opcua-rs-transport`](crates/opcua-rs-transport) | OPC UA TCP transport | — |
+| [`opcua-rs-secure-channel`](crates/opcua-rs-secure-channel) | Secure channel | [API-secure-channel](docs/API-secure-channel.md) |
+| [`opcua-rs-address-space`](crates/opcua-rs-address-space) | Address space and standard nodeset | [API-address-space](docs/API-address-space.md) |
+| [`opcua-rs-server`](crates/opcua-rs-server) | Server | [API-server](docs/API-server.md) |
+| [`opcua-rs-client`](crates/opcua-rs-client) | Client | [API-client](docs/API-client.md) |
+
+Minimum supported Rust version: 1.88.
 
 ## Roadmap
 
@@ -39,6 +275,10 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the mapping to node-opcua p
   Subscriptions, client library, interoperability tests against node-opcua.
 - **Later** — alarms & conditions, historical access, discovery server, companion nodesets,
   JSON encoding, PubSub, ECC security policies.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence and credits
 

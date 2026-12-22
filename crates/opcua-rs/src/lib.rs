@@ -193,3 +193,9 @@ pub mod prelude {
         ReconnectPolicy, Session, SessionEvent, Subscription, SubscriptionOptions,
     };
 }
+
+/// The Rust snippets of the repository README are compiled as doctests, so the quick start
+/// shown there cannot drift from the real API.
+#[cfg(all(doctest, feature = "server", feature = "client"))]
+#[doc = include_str!("../../../README.md")]
+pub struct ReadmeDoctests;
