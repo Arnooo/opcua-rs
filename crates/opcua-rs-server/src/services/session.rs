@@ -252,6 +252,11 @@ async fn identify(
                 .clone()
                 .ok_or(StatusCode::BAD_IDENTITY_TOKEN_INVALID)?;
             let nonce = server_nonce.to_vec();
+            let _permit = inner
+                .auth_permits
+                .acquire()
+                .await
+                .map_err(|_| StatusCode::BAD_INTERNAL_ERROR)?;
             blocking(move || decrypt_user_secret(sec, &key, &secret, &nonce))
                 .await?
                 .map_err(|_| StatusCode::BAD_IDENTITY_TOKEN_INVALID)?
@@ -263,7 +268,16 @@ async fn identify(
             tokio::time::sleep(delay).await;
         }
         let name = user.clone();
-        let result = blocking(move || authenticator.authenticate(&name, &password)).await?;
+        // Argon2 needs ~19 MiB per verification: bound how many run at once (a flood of
+        // ActivateSession requests would otherwise fill the blocking pool and the memory)
+        let result = {
+            let _permit = inner
+                .auth_permits
+                .acquire()
+                .await
+                .map_err(|_| StatusCode::BAD_INTERNAL_ERROR)?;
+            blocking(move || authenticator.authenticate(&name, &password)).await?
+        };
         return match result {
             Ok(identity) => {
                 inner.throttle.success(ip);

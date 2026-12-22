@@ -454,6 +454,22 @@ async fn too_many_sessions() {
     assert_eq!(server.handle.metrics().rejected_sessions, 1);
 }
 
+/// Password verifications are rate-limited by a semaphore (Argon2 uses ~19 MiB each):
+/// concurrent logins still all complete.
+#[tokio::test]
+async fn concurrent_password_logins() {
+    let server = start_with(|b| b).await;
+    let mut tasks = Vec::new();
+    for _ in 0..8 {
+        let mut c = Client::connect(&server, SecurityPolicy::None, MessageSecurityMode::None).await;
+        c.create_session().await;
+        tasks.push(tokio::spawn(async move { c.activate_user("user1", PASSWORD).await.map(|_| ()) }));
+    }
+    for t in tasks {
+        t.await.unwrap().unwrap();
+    }
+}
+
 #[tokio::test]
 async fn too_many_connections() {
     let server = start_with(|b| {
