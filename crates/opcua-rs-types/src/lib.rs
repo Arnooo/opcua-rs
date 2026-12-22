@@ -50,6 +50,7 @@
 #![forbid(unsafe_code)]
 
 mod base64;
+mod budget;
 mod data_value;
 mod date_time;
 mod diagnostic_info;
@@ -57,6 +58,7 @@ pub mod encoding;
 mod extension_object;
 mod guid;
 mod ids;
+pub mod json;
 mod messages;
 mod node_id;
 mod status_code;
@@ -68,13 +70,16 @@ pub mod generated;
 
 #[cfg(test)]
 mod fixture_tests;
+#[cfg(test)]
+mod json_fixture_tests;
 
 pub use data_value::DataValue;
 pub use date_time::DateTime;
 pub use diagnostic_info::DiagnosticInfo;
 pub use encoding::{
-    BinaryDecode, BinaryEncode, Decoder, DecodingOptions, EncodingError, EncodingResult, decode_from_slice,
-    decode_prefix, encode_to_vec,
+    BinaryDecode, BinaryEncode, Decoder, DecodingOptions, EncodeDepthGuard, EncodingError, EncodingResult,
+    MAX_ENCODING_DEPTH, MemoryBudget, MemoryReservation, Reserved, decode_from_slice, decode_prefix,
+    decode_reserved, encode_to_vec,
 };
 pub use extension_object::{DynEncodable, ExtensionObject, ExtensionObjectBody, UaStructure};
 pub use generated::attribute_ids::AttributeId;

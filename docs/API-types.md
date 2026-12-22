@@ -46,8 +46,59 @@ let id: NodeId = decode_from_slice(&bytes, &opts)?;
 | `max_recursion_depth` | 64 (Variant, DataValue, ExtensionObject, DiagnosticInfo, recursive structures) |
 | `max_decoded_memory` | 128 MiB per message: `size_of` × length of every array + 64 bytes per nested value; bounds the in-memory amplification of compact encodings (a `DataValue` is 1 byte on the wire, ~80 in memory) |
 
+| `memory_budget` | `None`: optional `Arc<MemoryBudget>` shared by all the decoders using these options (0.2) |
+
 All fields are public: `DecodingOptions { max_array_length: 10_000, ..Default::default() }`.
 Lengths are checked against these limits **and** the remaining input before allocating.
+`DecodingOptions` compares by value; the budget compares by identity (the same `Arc`).
+
+**0.2 breaking change**: `memory_budget` is a new field. Struct literals without
+`..Default::default()` no longer compile; add `memory_budget: None` or `..Default::default()`.
+
+### Global decoded-memory budget (A-02)
+
+`max_decoded_memory` caps one message. A `MemoryBudget` caps the total across all the messages
+decoded at the same time, for example across all the connections of a server.
+
+```rust
+let budget = MemoryBudget::new(256 * 1024 * 1024);          // Arc<MemoryBudget>
+let opts = DecodingOptions::default().with_memory_budget(budget.clone());
+
+// default: reserved while decoding, released when the decoder is dropped
+let v: Variant = decode_from_slice(&bytes, &opts)?;
+
+// keep the reservation for as long as the decoded request lives (until its response is sent)
+let req: Reserved<ServiceRequest> = decode_reserved(&bytes, &opts)?;
+req.request_handle();                     // Deref to the value
+let (value, reservation) = req.into_parts();
+drop(reservation);                        // releases the bytes
+budget.used(); budget.available(); budget.limit();
+```
+
+* Accounting model: a decoder reserves what it charges against `max_decoded_memory` (array
+  elements and nested values). It reserves in chunks of `MemoryBudget::RESERVATION_CHUNK`
+  (64 KiB), so the hot path is a single comparison. `decode_reserved` and
+  `json::from_json_reserved` also reserve the input length, which is an upper bound on string
+  contents. The budget does not release memory when individual decoded values are dropped: it
+  releases a whole `MemoryReservation` (an RAII guard) at once.
+* An exhausted budget gives `EncodingError::LimitExceeded { what: "global decoded memory", .. }`
+  (`BadEncodingLimitsExceeded`), and the failed decoder releases what it had reserved.
+* For manual accounting: `Decoder::take_reservation()`, `Decoder::reserve_extra(n)`,
+  `MemoryBudget::try_reserve(n)`, `MemoryReservation::{none, bytes, grow, merge, budget}`.
+  Sub-decoders (`sub_decoder`, extension object bodies) do not reserve; the parent reserves
+  when the charge is copied back.
+
+### Encoding depth (A-03)
+
+Encoding is recursive, and `MAX_ENCODING_DEPTH` (256) bounds it. Each of these counts one
+level: a `Variant` array of `Variant`s, a `DataValue`, a `DiagnosticInfo`, a decoded
+`ExtensionObject` body and a recursive generated field. Only the application can build deeper
+values, because decoding stops at `max_recursion_depth`. Such values fail with
+`EncodingError::DepthExceeded(256)` instead of overflowing the stack, and their `byte_len()`
+is then meaningless. `EncodeDepthGuard::enter()?` (an RAII guard on a thread-local counter) is
+public for hand-written recursive encoders. The JSON encoder has its own limit,
+`json::MAX_JSON_ENCODING_DEPTH` (512 nested JSON arrays/objects). `Drop`, `Clone`, `PartialEq`
+and `Debug` of such application-built values remain recursive.
 
 ### Errors
 
@@ -225,6 +276,120 @@ resp.response_header(); resp.request_handle(); resp.service_result(); resp.is_se
 
 An unknown or wrong-direction type id fails with `EncodingError::UnsupportedService`
 (→ `BadServiceUnsupported`); the server should answer with a `ServiceFault`.
+
+## JSON encoding (Part 6 §5.4) — `opcua_rs_types::json`
+
+A port of node-opcua-json. Every built-in type and every generated structure, union,
+enumeration and option set implements `JsonEncode` / `JsonDecode`.
+
+```rust
+use opcua_rs_types::json::{self, JsonContext, JsonEncoding, from_json_str, to_json_string};
+
+let ctx = JsonContext::with_namespaces(["http://opcfoundation.org/UA/", "urn:my:ns"]);
+let s = to_json_string(&DataValue::new(1.5f64), JsonEncoding::Compact, &ctx)?;  // {"UaType":11,"Value":1.5}
+let dv: DataValue = from_json_str(&s, &DecodingOptions::default(), &ctx)?;
+let r: Reserved<ReadRequest> = json::from_json_reserved(&s, &opts, &ctx)?;          // with the memory budget
+json::from_json_slice::<Variant>(bytes, &opts, &ctx)?;                               // UTF-8 checked
+```
+
+| `JsonEncoding` | edition | Variant | NodeId | enum | ExtensionObject |
+|---|---|---|---|---|---|
+| `Compact` (default) | 1.05 | `{"UaType":6,"Value":1}`, `Dimensions` for matrices | `"i=85"`, `"nsu=<uri>;s=x"`, `"ns=7;i=1"` (unknown URI) | number | `{"UaTypeId":"i=887",<fields>}` |
+| `Verbose` | 1.05 | same, `"Value":null` for Empty | same | `"Name_Value"` | same |
+| `Reversible` | 1.04 | `{"Type":6,"Body":1,"Dimensions":[..]}` | `{"IdType":1,"Id":"x","Namespace":1}` | number | `{"TypeId":<DefaultJson id>,"Body":{..}}` |
+| `NonReversible` | 1.04 | bare value, matrices as nested arrays | `Namespace` as a URI (index > 1) | `"Name_Value"` | body only |
+
+* Field omission:
+  * Compact omits fields equal to their default, as reported by `JsonEncode::json_is_default`:
+    0, false, a null String/ByteString/NodeId, Good, an Empty variant, a null array, enum
+    value 0, an all-default structure, and so on. `""` and `[]` are *not* defaults, so they
+    are written.
+  * Verbose writes every field, with `null` for null values.
+  * The 1.04 forms omit null arrays only.
+* Built-in types:
+  * Int64/UInt64 are strings; Float/Double use `"NaN"`, `"Infinity"` and `"-Infinity"`.
+  * DateTime is ISO 8601 UTC. `DateTime::MIN` ↔ `0001-01-01T00:00:00Z` and `MAX` ↔
+    `9999-12-31T23:59:59Z`; sub-millisecond digits are kept.
+  * ByteString is base64; Guid is upper case.
+  * StatusCode is `{"Code":n,"Symbol":".."}` in 1.05, with Symbol in Verbose only and Good as
+    `{}`. In Reversible it is a number.
+  * QualifiedName is `"Name"`, `"nsu=<uri>;Name"` or `"<ns>:Name"` in 1.05, and
+    `{"Name","Uri"}` in 1.04.
+  * LocalizedText is `{"Locale","Text"}`, or the text only in NonReversible.
+  * ExpandedNodeId is `svu=<server uri>;` (or `svr=<index>;` when the URI is unknown) followed
+    by the `nsu=` form.
+* Structures:
+  * Optional fields: an `EncodingMask` member in Compact and Reversible.
+  * Unions: `{"SwitchField":n,"<Arm>":v}` (Compact), `{"<Arm>":v}` (Verbose),
+    `{"SwitchField":n,"Value":v}` (Reversible), `v` (NonReversible).
+  * DataValue: in 1.05 the Variant members are inline, followed by `Status`,
+    `SourceTimestamp`, `SourcePicoseconds`, `ServerTimestamp` and `ServerPicoseconds`. A Good
+    status is not written.
+  * DiagnosticInfo: `{"SymbolicId",...,"InnerDiagnosticInfo"}`.
+* ExtensionObject:
+  * Structures with JSON support (all generated ones) are written as JSON.
+  * Other bodies are written as `"UaEncoding":1,"UaBody":"<base64 binary>"` (XML: `2`). These
+    are unknown binary bodies, and custom `UaStructure`s that do not override
+    `json_encode_dyn`.
+  * Decoding looks the type up by its DataType, DefaultBinary or DefaultJson id (namespace 0).
+    A base64 binary body of a known type is decoded like the binary codec does it. A JSON body
+    of an unknown type is rejected (`InvalidData`).
+* Decoding:
+  * It detects Compact, Verbose and Reversible automatically, including node-opcua's legacy
+    spellings (`UaBody` objects, `StatusCode`, `SourcePicoSeconds`, `UaDimensions`).
+    NonReversible is encode-only.
+  * Absent and `null` fields decode as `Default::default()`.
+  * An unknown `nsu=` URI gives a string NodeId in namespace 0 that holds the whole text
+    (1.05 §5.4.2.10).
+* `JsonContext { namespace_uris, server_uris }` maps indexes ↔ URIs. Index 0 is always the
+  OPC UA namespace (`json::OPC_UA_NAMESPACE_URI`).
+* Limits come from `DecodingOptions` through `JsonLimits::from_options`:
+  * input ≤ `max_message_size`;
+  * JSON nesting ≤ `4 × max_recursion_depth + 32`;
+  * each string ≤ `max(max_string_length, base64 length of max_byte_string_length)`. The
+    decoded length is checked before copying; each type then applies `max_string_length` or
+    `max_byte_string_length`;
+  * arrays ≤ `max_array_length`, object members ≤ `max(max_array_length, 256)`;
+  * tree nodes and decoded values are charged to `max_decoded_memory` and the `MemoryBudget`;
+  * OPC UA nesting (`with_nested`) ≤ `max_recursion_depth`.
+
+  The reader is a small bounded recursive-descent parser that builds a `json::JsonValue<'a>`
+  tree borrowing from the input. It does not use serde_json, which keeps every limit explicit
+  and adds no dependency.
+* Lower-level API:
+  * `JsonEncoder`: `new(encoding, &ctx)`, `begin_object/end_object`, `begin_array/end_array`,
+    `key`, `member`, `field` (applies the omission rule), `array`, `write_*`, `into_string`.
+  * `JsonDecoder`: `new(&opts, &ctx)`, `parse`, `decode`, `field`, `optional_field`, `array`,
+    `with_nested`, `charge`.
+  * `JsonFields`: writes the members of a structure.
+  * Helpers used by the generated code: `encode_enum`, `decode_enum`, `encode_union`,
+    `union_arm`, `encode_mask`, `encode_optional`, `encode_structure`,
+    `encode_fields_or_structure`, `structure_members`.
+* Custom structures: implement `JsonEncode`/`JsonFields`/`JsonDecode` and override
+  `UaStructure::json_encode_dyn` (plus `supports_json` and `json_encoding_id`) to get a JSON
+  body inside extension objects. The new provided methods are non-breaking:
+  `UaStructure::{json_encoding_id, json_encode_dyn, supports_json}` and
+  `DynEncodable::{dyn_data_type_id, dyn_json_encoding_id, dyn_json_encoding_supported,
+  dyn_json_encode}`.
+* New in 0.2: `DateTime::parse_iso8601(&str)` and `impl FromStr for DateTime`.
+
+Cross-check (`tests/json_xcheck.rs`) against node-opcua-json 2.197.1: 187 vectors, made of 47
+values × the four encodings (node-opcua writes nothing for one of them). The values cover
+every built-in type in a Variant, arrays, a matrix, Variant arrays, DataValues, extension
+objects in Variants, and ReadRequest, EUInformation, Range, Argument and BrowseDescription (an
+enum).
+
+* 165 vectors are identical as JSON values, and 22 differ on purpose (listed in the test with
+  reasons):
+  * NaN/Infinity are written as strings; node-opcua writes `null`.
+  * Verbose and NonReversible enumerations are written as `"Name_Value"`. node-opcua writes
+    numbers, and its 2.197.1 decoder rejects the string form, so use Compact with node-opcua.
+  * Compact omits numeric, boolean, Good and enum defaults, which node-opcua writes. It does
+    write `""` and `[]`.
+  * Guids are upper case.
+  * NonReversible keeps a namespace index that has no URI in the table.
+* node-opcua's own JSON decodes to the same values, except where node-opcua loses information
+  (NaN becomes `null`; `""` and `[]` are omitted).
 
 ## Regenerating
 

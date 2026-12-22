@@ -489,6 +489,59 @@ fn main() {
     }
     println!("text_parsing: {} seeds", c.count);
 
+    // (f2) OPC UA JSON: selector byte (type | 0x80 for small limits) + document
+    let mut c = Corpus::new(&fuzz, "json_decode");
+    let jctx =
+        json::JsonContext::with_namespaces(["http://opcfoundation.org/UA/", "urn:fuzz:1", "urn:fuzz:2"]);
+    let samples: Vec<(u8, String)> = {
+        let mut v = Vec::new();
+        for e in [
+            json::JsonEncoding::Compact,
+            json::JsonEncoding::Verbose,
+            json::JsonEncoding::Reversible,
+        ] {
+            let variants = [
+                Variant::Double(1.5),
+                Variant::from("text"),
+                Variant::from(vec![1i32, 2, 3]),
+                Variant::from(NodeId::string(1, "Temp")),
+                Variant::from_structure(Range { low: 0.0, high: 1.0 }),
+                Variant::from(vec![
+                    Variant::Int64(-1),
+                    Variant::from(LocalizedText::new("en", "x")),
+                ]),
+            ];
+            for x in &variants {
+                if let Ok(s) = json::to_json_string(x, e, &jctx) {
+                    v.push((0, s));
+                }
+            }
+            let dv = DataValue::new_now(2.5f64).with_status(StatusCode::UNCERTAIN_INITIAL_VALUE);
+            if let Ok(s) = json::to_json_string(&dv, e, &jctx) {
+                v.push((1, s));
+            }
+            let rr = ReadRequest {
+                nodes_to_read: Some(vec![ReadValueId::value_of(NodeId::numeric(0, 2258))]),
+                ..Default::default()
+            };
+            if let Ok(s) = json::to_json_string(&ExtensionObject::from_value(rr.clone()), e, &jctx) {
+                v.push((2, s));
+            }
+            if let Ok(s) = json::to_json_string(&rr, e, &jctx) {
+                v.push((3, s));
+            }
+        }
+        v
+    };
+    for (selector, s) in samples {
+        for small in [0u8, 0x80] {
+            let mut seed = vec![selector | small];
+            seed.extend_from_slice(s.as_bytes());
+            c.add(&seed);
+        }
+    }
+    println!("json_decode: {} seeds", c.count);
+
     // (g) NodeSet2 XML
     let mut c = Corpus::new(&fuzz, "nodeset_xml");
     if let Ok(xml) = fs::read(repo.join("crates/opcua-rs-address-space/tests/fixtures/custom.NodeSet2.xml")) {

@@ -71,6 +71,7 @@ fn builtin_rust_type(t: &TypeRef) -> Option<&'static str> {
 pub struct StructIds {
     pub data_type: u32,
     pub binary_encoding: u32,
+    pub json_encoding: Option<u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -82,6 +83,8 @@ enum FieldTy {
 #[derive(Debug, Clone)]
 struct GenField {
     ident: String,
+    /// Name in the schema (JSON member name).
+    json_name: String,
     ty: FieldTy,
     /// Bit of the encoding mask for optional fields.
     optional_bit: Option<u32>,
@@ -110,6 +113,8 @@ impl GenField {
 #[derive(Debug, Clone)]
 struct UnionArm {
     variant: String,
+    /// Name in the schema (JSON member name).
+    json_name: String,
     ty: FieldTy,
     value: u32,
     boxed: bool,
@@ -238,6 +243,7 @@ impl<'a> Model<'a> {
                 let (boxed, nested) = self.recursion(&s.name, f);
                 arms.push(UnionArm {
                     variant: type_ident(&f.name),
+                    json_name: f.name.clone(),
                     ty,
                     value,
                     boxed,
@@ -287,6 +293,7 @@ impl<'a> Model<'a> {
             }
             fields.push(GenField {
                 ident,
+                json_name: f.name.clone(),
                 ty,
                 optional_bit,
                 boxed,
@@ -409,6 +416,21 @@ fn emit_enum(out: &mut String, e: &EnumType) -> Result<(), Error> {
         );
         w!(out, "}}");
         w!(out);
+        w!(out, "impl JsonEncode for {name} {{");
+        w!(
+            out,
+            "    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {{ self.0.json_encode(enc) }}"
+        );
+        w!(out, "    fn json_is_default(&self) -> bool {{ self.0 == 0 }}");
+        w!(out, "}}");
+        w!(out);
+        w!(out, "impl JsonDecode for {name} {{");
+        w!(
+            out,
+            "    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {{ Ok(Self({int}::json_decode(value, dec)?)) }}"
+        );
+        w!(out, "}}");
+        w!(out);
         return Ok(());
     }
 
@@ -497,6 +519,24 @@ fn emit_enum(out: &mut String, e: &EnumType) -> Result<(), Error> {
     );
     w!(out, "}}");
     w!(out);
+    w!(out, "impl JsonEncode for {name} {{");
+    w!(
+        out,
+        "    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {{ json::encode_enum(enc, self.as_i32(), self.name()) }}"
+    );
+    w!(
+        out,
+        "    fn json_is_default(&self) -> bool {{ self.as_i32() == 0 && *self == Self::default() }}"
+    );
+    w!(out, "}}");
+    w!(out);
+    w!(out, "impl JsonDecode for {name} {{");
+    w!(
+        out,
+        "    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {{ Self::try_from(json::decode_enum(value, dec)?) }}"
+    );
+    w!(out, "}}");
+    w!(out);
     Ok(())
 }
 
@@ -540,7 +580,15 @@ fn emit_struct(
             w!(out, "        4 + match self {{");
             w!(out, "            Self::Null => 0,");
             for a in arms {
-                w!(out, "            Self::{}(v) => v.byte_len(),", a.variant);
+                if a.nested {
+                    w!(
+                        out,
+                        "            Self::{}(v) => crate::encoding::nested_byte_len(|| v.byte_len()),",
+                        a.variant
+                    );
+                } else {
+                    w!(out, "            Self::{}(v) => v.byte_len(),", a.variant);
+                }
             }
             w!(out, "        }}");
             w!(out, "    }}");
@@ -551,9 +599,14 @@ fn emit_struct(
             w!(out, "        match self {{");
             w!(out, "            Self::Null => 0u32.encode(buf),");
             for a in arms {
+                let guard = if a.nested {
+                    "let _depth = crate::encoding::EncodeDepthGuard::enter()?; "
+                } else {
+                    ""
+                };
                 w!(
                     out,
-                    "            Self::{}(v) => {{ {}u32.encode(buf)?; v.encode(buf) }}",
+                    "            Self::{}(v) => {{ {guard}{}u32.encode(buf)?; v.encode(buf) }}",
                     a.variant,
                     a.value
                 );
@@ -620,10 +673,15 @@ fn emit_struct(
                     ));
                 }
                 for f in fields {
-                    if f.optional_bit.is_some() {
-                        terms.push(format!("self.{}.as_ref().map_or(0, |v| v.byte_len())", f.ident));
+                    let term = if f.optional_bit.is_some() {
+                        format!("self.{}.as_ref().map_or(0, |v| v.byte_len())", f.ident)
                     } else {
-                        terms.push(format!("self.{}.byte_len()", f.ident));
+                        format!("self.{}.byte_len()", f.ident)
+                    };
+                    if f.nested {
+                        terms.push(format!("crate::encoding::nested_byte_len(|| {term})"));
+                    } else {
+                        terms.push(term);
                     }
                 }
                 w!(out, "        {}", terms.join(" + "));
@@ -652,12 +710,19 @@ fn emit_struct(
                 w!(out, "        mask.encode(buf)?;");
             }
             for f in fields {
+                let guard = if f.nested {
+                    "let _depth = crate::encoding::EncodeDepthGuard::enter()?; "
+                } else {
+                    ""
+                };
                 if f.optional_bit.is_some() {
                     w!(
                         out,
-                        "        if let Some(v) = &self.{} {{ v.encode(buf)?; }}",
+                        "        if let Some(v) = &self.{} {{ {guard}v.encode(buf)?; }}",
                         f.ident
                     );
+                } else if f.nested {
+                    w!(out, "        {{ {guard}self.{}.encode(buf)?; }}", f.ident);
                 } else {
                     w!(out, "        self.{}.encode(buf)?;", f.ident);
                 }
@@ -705,6 +770,7 @@ fn emit_struct(
             w!(out);
         }
     }
+    emit_struct_json(out, &name, &shape);
     if let Some(ids) = ids {
         w!(out, "impl UaStructure for {name} {{");
         w!(out, "    const TYPE_NAME: &'static str = \"{}\";", s.name);
@@ -718,10 +784,213 @@ fn emit_struct(
             "    fn binary_encoding_id() -> NodeId {{ NodeId::numeric(0, {}) }}",
             ids.binary_encoding
         );
+        if let Some(j) = ids.json_encoding {
+            w!(
+                out,
+                "    fn json_encoding_id() -> Option<NodeId> {{ Some(NodeId::numeric(0, {j})) }}"
+            );
+        }
+        w!(
+            out,
+            "    fn json_encode_dyn(&self, enc: &mut JsonEncoder<'_>, fields_only: bool) -> Option<EncodingResult<()>> {{ Some(json::encode_fields_or_structure(self, enc, fields_only)) }}"
+        );
+        w!(out, "    fn supports_json() -> bool {{ true }}");
         w!(out, "}}");
         w!(out);
     }
     Ok(())
+}
+
+/// JSON encoding (Part 6, §5.4) of a structure or union.
+fn emit_struct_json(out: &mut String, name: &str, shape: &Shape) {
+    match shape {
+        Shape::Union(arms) => emit_union_json(out, name, arms),
+        Shape::Plain(fields) => emit_fields_json(out, name, fields, false),
+        Shape::Optional { fields, .. } => emit_fields_json(out, name, fields, true),
+    }
+}
+
+fn emit_union_json(out: &mut String, name: &str, arms: &[UnionArm]) {
+    w!(out, "impl {name} {{");
+    w!(
+        out,
+        "    fn json_arm(&self) -> Option<(u32, &'static str, &dyn JsonEncode)> {{"
+    );
+    w!(out, "        match self {{");
+    w!(out, "            Self::Null => None,");
+    for a in arms {
+        w!(
+            out,
+            "            Self::{}(v) => Some(({}, \"{}\", v)),",
+            a.variant,
+            a.value,
+            a.json_name
+        );
+    }
+    w!(out, "        }}");
+    w!(out, "    }}");
+    w!(out, "}}");
+    w!(out);
+    w!(out, "impl JsonFields for {name} {{");
+    w!(
+        out,
+        "    fn json_encode_fields(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {{ json::encode_union(enc, self.json_arm(), true) }}"
+    );
+    w!(out, "}}");
+    w!(out);
+    w!(out, "impl JsonEncode for {name} {{");
+    w!(
+        out,
+        "    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {{ json::encode_union(enc, self.json_arm(), false) }}"
+    );
+    w!(
+        out,
+        "    fn json_is_default(&self) -> bool {{ matches!(self, Self::Null) }}"
+    );
+    w!(out, "}}");
+    w!(out);
+    w!(out, "impl JsonDecode for {name} {{");
+    w!(
+        out,
+        "    fn json_decode(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<Self> {{"
+    );
+    let table: Vec<String> = arms
+        .iter()
+        .map(|a| format!("({}, \"{}\")", a.value, a.json_name))
+        .collect();
+    w!(
+        out,
+        "        const ARMS: &[(u32, &str)] = &[{}];",
+        table.join(", ")
+    );
+    w!(out, "        Ok(match json::union_arm(value, ARMS, dec)? {{");
+    w!(out, "            None => Self::Null,");
+    for a in arms {
+        let expr = if a.nested {
+            "dec.with_nested(|d| d.decode(v))?"
+        } else {
+            "dec.decode(v)?"
+        };
+        w!(
+            out,
+            "            Some(({}, v)) => Self::{}({expr}),",
+            a.value,
+            a.variant
+        );
+    }
+    w!(
+        out,
+        "            Some(_) => return Err(EncodingError::InvalidData(\"unknown union switch value\")),"
+    );
+    w!(out, "        }})");
+    w!(out, "    }}");
+    w!(out, "}}");
+    w!(out);
+}
+
+fn emit_fields_json(out: &mut String, name: &str, fields: &[GenField], optional: bool) {
+    w!(out, "impl JsonFields for {name} {{");
+    let enc = if fields.is_empty() && !optional {
+        "_enc"
+    } else {
+        "enc"
+    };
+    w!(
+        out,
+        "    fn json_encode_fields(&self, {enc}: &mut JsonEncoder<'_>) -> EncodingResult<()> {{"
+    );
+    if optional {
+        w!(out, "        let mut mask = 0u32;");
+        for f in fields {
+            if let Some(bit) = f.optional_bit {
+                w!(
+                    out,
+                    "        if self.{}.is_some() {{ mask |= 1 << {bit}; }}",
+                    f.ident
+                );
+            }
+        }
+        w!(out, "        json::encode_mask(enc, mask)?;");
+    }
+    for f in fields {
+        if f.optional_bit.is_some() {
+            w!(
+                out,
+                "        if let Some(v) = &self.{} {{ json::encode_optional(enc, \"{}\", v)?; }}",
+                f.ident,
+                f.json_name
+            );
+        } else {
+            w!(out, "        enc.field(\"{}\", &self.{})?;", f.json_name, f.ident);
+        }
+    }
+    w!(out, "        Ok(())");
+    w!(out, "    }}");
+    w!(out, "}}");
+    w!(out);
+    w!(out, "impl JsonEncode for {name} {{");
+    w!(
+        out,
+        "    fn json_encode(&self, enc: &mut JsonEncoder<'_>) -> EncodingResult<()> {{ json::encode_structure(self, enc) }}"
+    );
+    let terms: Vec<String> = fields
+        .iter()
+        .map(|f| {
+            if f.optional_bit.is_some() {
+                format!("self.{}.is_none()", f.ident)
+            } else {
+                format!("self.{}.json_is_default()", f.ident)
+            }
+        })
+        .collect();
+    let body = if terms.is_empty() {
+        "true".to_owned()
+    } else {
+        terms.join(" && ")
+    };
+    w!(out, "    fn json_is_default(&self) -> bool {{ {body} }}");
+    w!(out, "}}");
+    w!(out);
+    w!(out, "impl JsonDecode for {name} {{");
+    let dec = if fields.is_empty() { "_dec" } else { "dec" };
+    w!(
+        out,
+        "    fn json_decode(value: &JsonValue<'_>, {dec}: &mut JsonDecoder<'_>) -> EncodingResult<Self> {{"
+    );
+    if fields.is_empty() {
+        w!(out, "        json::structure_members(value)?;");
+        w!(out, "        Ok(Self {{}})");
+    } else {
+        w!(out, "        let m = json::structure_members(value)?;");
+        w!(out, "        Ok(Self {{");
+        for f in fields {
+            match f.optional_bit {
+                Some(bit) => w!(
+                    out,
+                    "            {}: dec.optional_field(m, \"{}\", {bit}, {})?,",
+                    f.ident,
+                    f.json_name,
+                    f.nested
+                ),
+                None if f.nested => w!(
+                    out,
+                    "            {}: dec.nested_field(m, \"{}\")?,",
+                    f.ident,
+                    f.json_name
+                ),
+                None => w!(
+                    out,
+                    "            {}: dec.field(m, \"{}\")?,",
+                    f.ident,
+                    f.json_name
+                ),
+            }
+        }
+        w!(out, "        }})");
+    }
+    w!(out, "    }}");
+    w!(out, "}}");
+    w!(out);
 }
 
 /// Generate the structures and enumerations file.
@@ -748,6 +1017,10 @@ pub fn types_file(
     w!(
         out,
         "use crate::encoding::{{BinaryDecode, BinaryEncode, Decoder, EncodingError, EncodingResult}};"
+    );
+    w!(
+        out,
+        "use crate::json::{{self, JsonDecode, JsonDecoder, JsonEncode, JsonEncoder, JsonFields, JsonValue}};"
     );
     w!(out, "use crate::{{");
     w!(
@@ -781,9 +1054,11 @@ pub fn registry_file(model: &Model<'_>, ids: &BTreeMap<String, StructIds>, heade
     entries.sort();
     let mut out = String::new();
     out.push_str(header);
+    w!(out, "use crate::ExtensionObject;");
     w!(out, "use crate::encoding::{{Decoder, EncodingResult}};");
     w!(out, "use crate::extension_object::{{DynEncodable, UaStructure}};");
     w!(out, "use crate::generated::types::*;");
+    w!(out, "use crate::json::{{JsonDecode, JsonDecoder, JsonValue}};");
     w!(out);
     w!(
         out,
@@ -810,6 +1085,50 @@ pub fn registry_file(model: &Model<'_>, ids: &BTreeMap<String, StructIds>, heade
     w!(out, "    Some(match id {{");
     for (id, t, _) in &entries {
         w!(out, "        {id} => boxed::<{t}>(dec),");
+    }
+    w!(out, "        _ => return None,");
+    w!(out, "    }})");
+    w!(out, "}}");
+    w!(out);
+    let mut json_entries: Vec<(u32, String, String)> = model
+        .structs()
+        .filter_map(|s| {
+            ids.get(&s.name).map(|i| {
+                let mut alts = vec![i.data_type.to_string(), i.binary_encoding.to_string()];
+                if let Some(j) = i.json_encoding {
+                    alts.push(j.to_string());
+                }
+                (i.data_type, alts.join(" | "), type_ident(&s.name))
+            })
+        })
+        .collect();
+    json_entries.sort();
+    w!(
+        out,
+        "fn json_boxed<T: UaStructure + JsonDecode>(value: &JsonValue<'_>, dec: &mut JsonDecoder<'_>) -> EncodingResult<ExtensionObject> {{"
+    );
+    w!(
+        out,
+        "    T::json_decode(value, dec).map(ExtensionObject::from_value)"
+    );
+    w!(out, "}}");
+    w!(out);
+    w!(
+        out,
+        "/// Decode the JSON body of an extension object whose type id is the namespace 0 DataType,"
+    );
+    w!(
+        out,
+        "/// `DefaultBinary` or `DefaultJson` encoding id `id`. Returns `None` for an unknown id."
+    );
+    w!(out, "pub(crate) fn json_decode_by_type_id(");
+    w!(out, "    id: u32,");
+    w!(out, "    value: &JsonValue<'_>,");
+    w!(out, "    dec: &mut JsonDecoder<'_>,");
+    w!(out, ") -> Option<EncodingResult<ExtensionObject>> {{");
+    w!(out, "    Some(match id {{");
+    for (_, alts, t) in &json_entries {
+        w!(out, "        {alts} => json_boxed::<{t}>(value, dec),");
     }
     w!(out, "        _ => return None,");
     w!(out, "    }})");

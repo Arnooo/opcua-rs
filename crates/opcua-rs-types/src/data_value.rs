@@ -162,7 +162,10 @@ impl From<Variant> for DataValue {
 
 impl BinaryEncode for DataValue {
     fn byte_len(&self) -> usize {
-        1 + self.value.as_ref().map_or(0, BinaryEncode::byte_len)
+        1 + self
+            .value
+            .as_ref()
+            .map_or(0, |v| crate::encoding::nested_byte_len(|| v.byte_len()))
             + self.status.map_or(0, |_| 4)
             + self.source_timestamp.map_or(0, |_| 8)
             + self.source_picoseconds.map_or(0, |_| 2)
@@ -173,6 +176,7 @@ impl BinaryEncode for DataValue {
     fn encode<B: BufMut + ?Sized>(&self, buf: &mut B) -> EncodingResult<()> {
         write_bytes(buf, &[self.mask()])?;
         if let Some(v) = &self.value {
+            let _depth = crate::encoding::EncodeDepthGuard::enter()?;
             v.encode(buf)?;
         }
         if let Some(v) = &self.status {

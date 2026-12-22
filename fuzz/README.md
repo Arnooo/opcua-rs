@@ -11,6 +11,7 @@ the main build); `fuzz/target`, `fuzz/corpus` and `fuzz/artifacts` are git-ignor
 | `transport` | `TcpCodec` framing (split reads), Hello / Acknowledge / Error parsing, limit negotiation, `ChunkAssembler` operation sequences | chunk size ≤ limit, assembler buffered bytes / partial messages ≤ limits |
 | `symmetric_open` | `chunk::open_symmetric` (MSG / CLO) for every policy and mode with fixed keys: decryption, HMAC, padding; then request decoding | body inside the chunk |
 | `asymmetric_open` | OPN: `AsymmetricSecurityHeader`, sender certificate chain parsing, `open_asymmetric` with the fixed 2048-bit server key (RSA-OAEP, signature, padding) | |
+| `json_decode` | OPC UA JSON (Part 6 §5.4): bounded JSON reader, `Variant` / `DataValue` / `ExtensionObject` / `ReadRequest` decoders; default and tiny limits (first byte) | our Compact / Verbose / Reversible output decodes, and one JSON cycle is a fixed point |
 | `text_parsing` | `NodeId` / `ExpandedNodeId` / `QualifiedName` / `Guid` `FromStr`, `NodeId::resolve`, `parse_relative_path` | `Display` output parses back to the same value |
 | `nodeset_xml` | `load_nodeset_xml_with_options` (bounded options) into the standard address space | |
 | `server_requests` | a real `opcua-rs-server` on loopback (security None, anonymous session): any decoded request is sent through a real secure channel and dispatched | server-side panics abort the process (libFuzzer panic hook) |
