@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+  Synthetic dictionary exercising schema features that the standard Opc.Ua.Types.bsd does
+  not use (optional fields with switch bits, unions, recursive structures, option sets).
+  Generated into opcua-rs-types/src/generated/fixture.rs and compiled into unit tests only.
+-->
+<opc:TypeDictionary
+  xmlns:opc="http://opcfoundation.org/BinarySchema/"
+  xmlns:ua="http://opcfoundation.org/UA/"
+  xmlns:tns="urn:opcua-rs:fixture"
+  DefaultByteOrder="LittleEndian"
+  TargetNamespace="urn:opcua-rs:fixture"
+>
+  <opc:Import Namespace="http://opcfoundation.org/BinarySchema/" />
+
+  <opc:EnumeratedType Name="Colour" LengthInBits="32">
+    <opc:Documentation>A plain enumeration.</opc:Documentation>
+    <opc:EnumeratedValue Name="Red" Value="1" />
+    <opc:EnumeratedValue Name="Green" Value="2" />
+    <opc:EnumeratedValue Name="Blue_Ish" Value="4" />
+  </opc:EnumeratedType>
+
+  <opc:EnumeratedType Name="SmallFlags" LengthInBits="16" IsOptionSet="true">
+    <opc:EnumeratedValue Name="None" Value="0" />
+    <opc:EnumeratedValue Name="First" Value="1" />
+    <opc:EnumeratedValue Name="Second" Value="2" />
+  </opc:EnumeratedType>
+
+  <opc:StructuredType Name="OptionalFieldsSample" BaseType="ua:ExtensionObject">
+    <opc:Documentation>A structure with optional fields.</opc:Documentation>
+    <opc:Field Name="ValueSpecified" TypeName="opc:Bit" />
+    <opc:Field Name="LabelSpecified" TypeName="opc:Bit" />
+    <opc:Field Name="ItemsSpecified" TypeName="opc:Bit" />
+    <opc:Field Name="NextSpecified" TypeName="opc:Bit" />
+    <opc:Field Name="Reserved1" TypeName="opc:Bit" Length="28" />
+    <opc:Field Name="Id" TypeName="opc:UInt32" />
+    <opc:Field Name="Value" TypeName="opc:Double" SwitchField="ValueSpecified" />
+    <opc:Field Name="Label" TypeName="opc:String" SwitchField="LabelSpecified" />
+    <opc:Field Name="NoOfItems" TypeName="opc:Int32" SwitchField="ItemsSpecified" />
+    <opc:Field Name="Items" TypeName="tns:Colour" LengthField="NoOfItems" SwitchField="ItemsSpecified" />
+    <opc:Field Name="Next" TypeName="tns:OptionalFieldsSample" SwitchField="NextSpecified" />
+  </opc:StructuredType>
+
+  <opc:StructuredType Name="UnionSample" BaseType="ua:Union">
+    <opc:Documentation>A union.</opc:Documentation>
+    <opc:Field Name="SwitchField" TypeName="opc:UInt32" />
+    <opc:Field Name="IntValue" TypeName="opc:Int32" SwitchField="SwitchField" SwitchValue="1" />
+    <opc:Field Name="StringValue" TypeName="opc:String" SwitchField="SwitchField" SwitchValue="2" />
+    <opc:Field Name="NoOfArrayValue" TypeName="opc:Int32" SwitchField="SwitchField" SwitchValue="3" />
+    <opc:Field Name="ArrayValue" TypeName="opc:Double" LengthField="NoOfArrayValue" SwitchField="SwitchField" SwitchValue="3" />
+    <opc:Field Name="Nested" TypeName="tns:OptionalFieldsSample" SwitchField="SwitchField" SwitchValue="4" />
+  </opc:StructuredType>
+
+  <opc:StructuredType Name="TreeNode" BaseType="ua:ExtensionObject">
+    <opc:Field Name="Type" TypeName="opc:String" />
+    <opc:Field Name="Flags" TypeName="tns:SmallFlags" />
+    <opc:Field Name="Choice" TypeName="tns:UnionSample" />
+    <opc:Field Name="NoOfChildren" TypeName="opc:Int32" />
+    <opc:Field Name="Children" TypeName="tns:TreeNode" LengthField="NoOfChildren" />
+  </opc:StructuredType>
+</opc:TypeDictionary>
