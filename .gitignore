@@ -6,6 +6,10 @@
 /tests/interop/node_modules
 /tests/interop/pki*
 /pki
+# PKI folders created by the examples and the interop scripts
+pki-server/
+pki-server-users/
+pki-client/
 *.pem
 *.der
 !crates/**/testdata/**/*.der

@@ -1,7 +1,10 @@
 # node-opcua sample server for the client interop tests
 
-`sample_server.mjs` is a node-opcua server modelled on node-opcua's `sample_server.js`
-tutorial, used by `../interop_node.rs` and `../../examples/simple_client.rs`:
+The node-opcua sample server used by `../interop_node.rs` and
+`../../examples/simple_client.rs` now lives in the committed interop suite,
+[`tests/interop/sample_server.mjs`](../../../../tests/interop/sample_server.mjs) (node-opcua
+pinned by `tests/interop/package-lock.json`). `sample_server.mjs` here is a shim importing
+it, kept so that existing commands keep working.
 
 | Node | Content |
 |---|---|
@@ -16,14 +19,22 @@ Endpoints `None/None`, `Basic256Sha256/SignAndEncrypt`, `Aes256_Sha256_RsaPss/Si
 anonymous, `user1/password1`, `user2/password2` and X.509 user certificates. **Test only**:
 unknown client and user certificates are trusted automatically.
 
-## Run
-
-Needs Node.js ≥ 18. `node_modules`, the lock file and the server PKI are not committed.
+## Run everything
 
 ```sh
-cd crates/opcua-rs-client/tests/interop_node      # or a copy elsewhere
-npm install                                        # node-opcua 2.x
-PORT=4842 MAX_PUBLISH_REQUESTS=4 node sample_server.mjs
+cargo build --release -p opcua-rs-server --example simple_server
+cargo test -p opcua-rs-client --test interop_node --no-run
+cd tests/interop && npm ci && npm test
+```
+
+`npm test` starts the sample server on a free port and runs the ignored tests with the
+environment below (see `tests/interop/run.mjs`).
+
+## Run by hand
+
+```sh
+(cd tests/interop && npm ci)
+PORT=4842 MAX_PUBLISH_REQUESTS=4 node tests/interop/sample_server.mjs
 # prints "READY opc.tcp://<host>:4842/UA/Server"
 ```
 
@@ -36,7 +47,7 @@ Then, from the repository root:
 ```sh
 OPCUA_TEST_SERVER_URL=opc.tcp://localhost:4842/UA/Server \
 OPCUA_TEST_SERVER_MAX_PUBLISH=4 \
-OPCUA_TEST_SERVER_RESTART_CMD="node $PWD/crates/opcua-rs-client/tests/interop_node/sample_server.mjs" \
+OPCUA_TEST_SERVER_RESTART_CMD="node $PWD/tests/interop/sample_server.mjs" \
 OPCUA_TEST_RESTART_PORT=4843 \
 cargo test -p opcua-rs-client --test interop_node -- --ignored --test-threads=1
 
@@ -49,5 +60,4 @@ cargo run -p opcua-rs-client --example simple_client -- \
   checks that the client adapts to `BadTooManyPublishRequests`).
 * `OPCUA_TEST_SERVER_RESTART_CMD` (optional) is a command starting the sample server; the
   server restart test runs it with `PORT=$OPCUA_TEST_RESTART_PORT` (default 4843), kills it
-  during an active subscription and starts it again. ESM imports are resolved from the
-  script's folder, so the script must sit next to a `node_modules` with node-opcua.
+  during an active subscription and starts it again.

@@ -812,6 +812,16 @@ checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 [[package]]
 name = "opcua-rs"
 version = "0.1.0"
+dependencies = [
+ "opcua-rs-address-space",
+ "opcua-rs-client",
+ "opcua-rs-crypto",
+ "opcua-rs-secure-channel",
+ "opcua-rs-server",
+ "opcua-rs-transport",
+ "opcua-rs-types",
+ "tokio",
+]
 
 [[package]]
 name = "opcua-rs-address-space"

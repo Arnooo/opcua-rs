@@ -1,0 +1,20 @@
+{
+  "name": "opcua-rs-interop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Interoperability tests between opcua-rs and node-opcua (both directions)",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node run.mjs",
+    "test:server": "node run.mjs --only server",
+    "test:client": "node run.mjs --only client",
+    "sample-server": "node sample_server.mjs"
+  },
+  "dependencies": {
+    "node-opcua": "2.197.1"
+  }
+}
