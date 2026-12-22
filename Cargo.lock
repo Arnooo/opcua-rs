@@ -893,6 +893,10 @@ dependencies = [
 name = "opcua-rs-codegen"
 version = "0.1.0"
 dependencies = [
+ "bytes",
+ "opcua-rs-address-space",
+ "opcua-rs-nodesets",
+ "opcua-rs-types",
  "quick-xml",
 ]
 
