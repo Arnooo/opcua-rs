@@ -1,0 +1,238 @@
+//! Server configuration (node-opcua `OPCUAServerOptions`) and limits.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use opcua_rs_crypto::{Certificate, PkiOptions, PrivateKey};
+use opcua_rs_secure_channel::{MessageSecurityMode, SecurityPolicy};
+use opcua_rs_types::DateTime;
+
+use crate::auth::{Authenticator, X509Authenticator};
+
+/// Build information published in `Server.ServerStatus.BuildInfo`.
+#[derive(Debug, Clone)]
+pub struct BuildInfo {
+    /// ManufacturerName.
+    pub manufacturer_name: String,
+    /// ProductName.
+    pub product_name: String,
+    /// SoftwareVersion.
+    pub software_version: String,
+    /// BuildNumber.
+    pub build_number: String,
+    /// BuildDate.
+    pub build_date: DateTime,
+}
+
+impl Default for BuildInfo {
+    fn default() -> Self {
+        Self {
+            manufacturer_name: "opcua-rs".into(),
+            product_name: "opcua-rs server".into(),
+            software_version: env!("CARGO_PKG_VERSION").into(),
+            build_number: "0".into(),
+            build_date: DateTime::now(),
+        }
+    }
+}
+
+/// Server-wide and per-request limits.
+///
+/// Request-level limits answer `BadTooManyOperations`; resource limits answer
+/// `BadTooManySessions`, `BadTooManySubscriptions`, `BadTooManyMonitoredItems`,
+/// `BadTooManyPublishRequests`, `BadNoContinuationPoints`. The values are published in
+/// `Server.ServerCapabilities`.
+#[derive(Debug, Clone)]
+pub struct ServerLimits {
+    /// Concurrent TCP connections (secure channels); extra connections get `ERR BadTooManySessions`.
+    pub max_connections: usize,
+    /// Concurrent sessions.
+    pub max_sessions: usize,
+    /// Subscriptions in the whole server.
+    pub max_subscriptions: usize,
+    /// Subscriptions per session.
+    pub max_subscriptions_per_session: usize,
+    /// Monitored items in the whole server.
+    pub max_monitored_items: usize,
+    /// Monitored items per subscription.
+    pub max_monitored_items_per_subscription: usize,
+    /// Operations per Create/Modify/Delete/SetMonitoringMode MonitoredItems call.
+    pub max_monitored_items_per_call: usize,
+    /// Queued Publish requests per session (the oldest is answered `BadTooManyPublishRequests`).
+    pub max_pending_publish_per_session: usize,
+    /// Notification messages kept per subscription for Republish.
+    pub max_retransmission_queue: usize,
+    /// Largest monitored item queue size (revised queue size).
+    pub max_queue_size: u32,
+    /// Largest number of notifications in one NotificationMessage (also the value used
+    /// when the client asks for 0 = unlimited).
+    pub max_notifications_per_publish: u32,
+    /// Browse continuation points per session.
+    pub max_browse_continuation_points: usize,
+    /// References returned per node by Browse when the client asks for 0 (= no limit) or more.
+    pub max_references_per_node: u32,
+    /// Nodes per Read.
+    pub max_nodes_per_read: usize,
+    /// Nodes per Write.
+    pub max_nodes_per_write: usize,
+    /// Nodes per Browse / BrowseNext.
+    pub max_nodes_per_browse: usize,
+    /// Methods per Call.
+    pub max_nodes_per_method_call: usize,
+    /// Paths per TranslateBrowsePathsToNodeIds.
+    pub max_nodes_per_translate_browse_paths: usize,
+    /// Nodes per RegisterNodes / UnregisterNodes.
+    pub max_nodes_per_register_nodes: usize,
+    /// Largest request message accepted (bytes, also the transport MaxMessageSize).
+    pub max_request_size: u32,
+    /// Lower bound of the revised session timeout.
+    pub min_session_timeout: Duration,
+    /// Upper bound of the revised session timeout (also used when the client asks for 0).
+    pub max_session_timeout: Duration,
+    /// Fastest publishing interval.
+    pub min_publishing_interval: Duration,
+    /// Slowest publishing interval.
+    pub max_publishing_interval: Duration,
+    /// Fastest sampling interval.
+    pub min_sampling_interval: Duration,
+    /// Slowest sampling interval.
+    pub max_sampling_interval: Duration,
+    /// Largest keep-alive count.
+    pub max_keep_alive_count: u32,
+    /// Largest subscription lifetime (lifetime count × publishing interval).
+    pub max_subscription_lifetime: Duration,
+    /// Requests of one channel processed concurrently (further requests wait).
+    pub max_requests_in_flight_per_channel: usize,
+    /// Decoded requests queued per channel before the channel stops reading the socket.
+    pub max_pending_requests_per_channel: usize,
+}
+
+impl Default for ServerLimits {
+    fn default() -> Self {
+        Self {
+            max_connections: 200,
+            max_sessions: 100,
+            max_subscriptions: 1_000,
+            max_subscriptions_per_session: 50,
+            max_monitored_items: 100_000,
+            max_monitored_items_per_subscription: 10_000,
+            max_monitored_items_per_call: 1_000,
+            max_pending_publish_per_session: 20,
+            max_retransmission_queue: 100,
+            max_queue_size: 1_000,
+            max_notifications_per_publish: 10_000,
+            max_browse_continuation_points: 10,
+            max_references_per_node: 1_000,
+            max_nodes_per_read: 10_000,
+            max_nodes_per_write: 10_000,
+            max_nodes_per_browse: 1_000,
+            max_nodes_per_method_call: 1_000,
+            max_nodes_per_translate_browse_paths: 1_000,
+            max_nodes_per_register_nodes: 1_000,
+            max_request_size: 16 * 1024 * 1024,
+            min_session_timeout: Duration::from_secs(10),
+            max_session_timeout: Duration::from_secs(3600),
+            min_publishing_interval: Duration::from_millis(50),
+            max_publishing_interval: Duration::from_secs(3600),
+            min_sampling_interval: Duration::from_millis(50),
+            max_sampling_interval: Duration::from_secs(3600),
+            max_keep_alive_count: 12_000,
+            max_subscription_lifetime: Duration::from_secs(24 * 3600),
+            max_requests_in_flight_per_channel: 64,
+            max_pending_requests_per_channel: 100,
+        }
+    }
+}
+
+/// Complete server configuration, built with [`ServerBuilder`](crate::ServerBuilder).
+#[derive(Clone)]
+pub struct ServerConfig {
+    /// Application name (ApplicationDescription.ApplicationName, certificate CN).
+    pub application_name: String,
+    /// Application URI (must match the certificate SAN URI).
+    pub application_uri: String,
+    /// Product URI.
+    pub product_uri: String,
+    /// Build information.
+    pub build_info: BuildInfo,
+    /// `opc.tcp://host:port/path`: the host and port are bound, the path is the resource path.
+    pub endpoint_url: String,
+    /// Host name advertised in the endpoint URLs (default: the bind host, or the machine
+    /// host name when binding `0.0.0.0` / `::`).
+    pub advertised_host: Option<String>,
+    /// Endpoint matrix (policy, mode).
+    pub security: Vec<(SecurityPolicy, MessageSecurityMode)>,
+    /// PKI folder (own certificate created on first start, trusted / rejected client certificates).
+    pub pki_dir: Option<PathBuf>,
+    /// PKI options (`auto_accept_unknown` is for development only).
+    pub pki_options: PkiOptions,
+    /// Explicit certificate and key (instead of the PKI own certificate).
+    pub certificate: Option<(Arc<Certificate>, Arc<PrivateKey>)>,
+    /// Extra DNS names for the generated own certificate.
+    pub certificate_dns_names: Vec<String>,
+    /// Allow anonymous sessions (default `false`).
+    pub allow_anonymous: bool,
+    /// Accept passwords sent in clear over a channel that is not encrypted (default `false`).
+    pub allow_plaintext_password: bool,
+    /// User name / password authentication.
+    pub authenticator: Option<Arc<dyn Authenticator>>,
+    /// X.509 user certificate authentication.
+    pub x509_authenticator: Option<Arc<dyn X509Authenticator>>,
+    /// Limits.
+    pub limits: ServerLimits,
+    /// Security token lifetime bounds of the secure channels.
+    pub min_token_lifetime: Duration,
+    /// See `min_token_lifetime`.
+    pub max_token_lifetime: Duration,
+    /// Hello + first OpenSecureChannel timeout.
+    pub hello_timeout: Duration,
+    /// Time between `ServerState = Shutdown` and closing the channels on shutdown.
+    pub shutdown_delay: Duration,
+    /// Server locale ids.
+    pub locale_ids: Vec<String>,
+}
+
+impl std::fmt::Debug for ServerConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServerConfig")
+            .field("application_name", &self.application_name)
+            .field("application_uri", &self.application_uri)
+            .field("endpoint_url", &self.endpoint_url)
+            .field("security", &self.security)
+            .field("pki_dir", &self.pki_dir)
+            .field("allow_anonymous", &self.allow_anonymous)
+            .field("users", &self.authenticator.is_some())
+            .field("x509_users", &self.x509_authenticator.is_some())
+            .field("limits", &self.limits)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Default for ServerConfig {
+    fn default() -> Self {
+        Self {
+            application_name: "opcua-rs server".into(),
+            application_uri: "urn:opcua-rs:server".into(),
+            product_uri: "urn:opcua-rs:server".into(),
+            build_info: BuildInfo::default(),
+            endpoint_url: "opc.tcp://0.0.0.0:4840".into(),
+            advertised_host: None,
+            security: Vec::new(),
+            pki_dir: None,
+            pki_options: PkiOptions::default(),
+            certificate: None,
+            certificate_dns_names: Vec::new(),
+            allow_anonymous: false,
+            allow_plaintext_password: false,
+            authenticator: None,
+            x509_authenticator: None,
+            limits: ServerLimits::default(),
+            min_token_lifetime: Duration::from_secs(10),
+            max_token_lifetime: Duration::from_secs(3600),
+            hello_timeout: Duration::from_secs(10),
+            shutdown_delay: Duration::ZERO,
+            locale_ids: vec!["en".into()],
+        }
+    }
+}

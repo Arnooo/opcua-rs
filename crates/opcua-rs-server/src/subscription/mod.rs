@@ -1,0 +1,854 @@
+//! Subscription engine (node-opcua `ServerSidePublishEngine` / `Subscription` /
+//! `MonitoredItem`).
+//!
+//! * One tokio task per subscription runs the publishing timer, the samplers and the value
+//!   watches; there is no task or timer per monitored item:
+//!   - sampled items (bound getters, non-Value attributes) are grouped by sampling interval,
+//!     one deadline per group, sampled under a single address space read lock;
+//!   - change-driven items hold a `watch::Receiver` of the address space; all receivers of
+//!     a subscription are multiplexed in one `FuturesUnordered`.
+//! * Publish requests are queued per session ([`PublishQueue`], bounded); a subscription
+//!   that has something to send and finds no request becomes *late* and is woken when a
+//!   request arrives.
+//! * Every queue is bounded: monitored item queues (`queueSize`), notifications per message,
+//!   the retransmission queue, publish requests.
+
+pub(crate) mod item;
+
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Weak};
+use std::time::Duration;
+
+use futures::StreamExt;
+use futures::future::BoxFuture;
+use futures::stream::FuturesUnordered;
+use opcua_rs_address_space::{AccessContext, AddressSpace};
+use opcua_rs_secure_channel::ResponseSender;
+use opcua_rs_types::{
+    DataChangeNotification, DataValue, DateTime, DiagnosticInfo, ExtensionObject, MonitoredItemNotification,
+    MonitoringMode, NotificationMessage, PublishResponse, ResponseHeader, ServiceFault, ServiceResponse,
+    StatusChangeNotification, StatusCode, TimestampsToReturn,
+};
+use parking_lot::{Mutex, RwLock};
+use tokio::sync::{Notify, watch};
+use tokio::time::{Instant, MissedTickBehavior};
+use tokio_util::sync::CancellationToken;
+
+use crate::config::ServerLimits;
+use crate::metrics::Metrics;
+use item::{ItemSource, MonitoredItem};
+
+/// Shared environment of the subscription tasks.
+#[derive(Debug)]
+pub(crate) struct SubscriptionEnv {
+    pub address_space: Arc<RwLock<AddressSpace>>,
+    pub limits: ServerLimits,
+    pub metrics: Arc<Metrics>,
+}
+
+// ------------------------------------------------------------------ publish queue
+
+/// A queued Publish request.
+#[derive(Debug)]
+pub(crate) struct PendingPublish {
+    pub request_id: u32,
+    pub request_handle: u32,
+    pub deadline: Option<Instant>,
+    /// Results of the acknowledgements carried by the request.
+    pub results: Option<Vec<StatusCode>>,
+    pub sender: ResponseSender,
+}
+
+impl PendingPublish {
+    /// Answers the request with a ServiceFault.
+    pub async fn fail(self, status: StatusCode) {
+        let fault = ServiceResponse::ServiceFault(Box::new(ServiceFault {
+            response_header: ResponseHeader::for_handle(self.request_handle, status),
+        }));
+        let _ = self.sender.send(self.request_id, fault).await;
+    }
+
+    /// Answers the request with a notification message.
+    pub async fn deliver(
+        self,
+        subscription_id: u32,
+        available: Vec<u32>,
+        more_notifications: bool,
+        message: NotificationMessage,
+    ) {
+        let response = PublishResponse {
+            response_header: ResponseHeader::for_handle(self.request_handle, StatusCode::GOOD),
+            subscription_id,
+            available_sequence_numbers: Some(available),
+            more_notifications,
+            notification_message: message,
+            results: self.results,
+            diagnostic_infos: None,
+        };
+        if self.sender.send(self.request_id, response.into()).await.is_err() {
+            tracing::debug!(subscription_id, "publish response lost: channel closed");
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct QueueInner {
+    requests: VecDeque<PendingPublish>,
+    /// Messages of subscriptions that no longer exist (StatusChangeNotification), sent
+    /// with the next Publish request.
+    ready: VecDeque<(u32, NotificationMessage)>,
+}
+
+/// Publish requests of a session.
+#[derive(Debug)]
+pub(crate) struct PublishQueue {
+    inner: Mutex<QueueInner>,
+    signal: watch::Sender<u64>,
+}
+
+impl PublishQueue {
+    fn new() -> Self {
+        Self {
+            inner: Mutex::new(QueueInner::default()),
+            signal: watch::channel(0).0,
+        }
+    }
+
+    /// Queues a request; returns the requests evicted because the queue is full (oldest
+    /// first, to be answered `BadTooManyPublishRequests`).
+    pub fn push(&self, p: PendingPublish, max: usize) -> Vec<PendingPublish> {
+        let mut evicted = Vec::new();
+        {
+            let mut q = self.inner.lock();
+            q.requests.retain(|r| !r.sender.is_closed());
+            q.requests.push_back(p);
+            while q.requests.len() > max.max(1) {
+                if let Some(old) = q.requests.pop_front() {
+                    evicted.push(old);
+                }
+            }
+        }
+        self.signal.send_modify(|v| *v = v.wrapping_add(1));
+        evicted
+    }
+
+    /// Takes the oldest request whose channel is still open.
+    pub fn pop(&self) -> Option<PendingPublish> {
+        let mut q = self.inner.lock();
+        while let Some(p) = q.requests.pop_front() {
+            if !p.sender.is_closed() {
+                return Some(p);
+            }
+        }
+        None
+    }
+
+    pub fn has_requests(&self) -> bool {
+        self.inner.lock().requests.iter().any(|r| !r.sender.is_closed())
+    }
+
+    pub fn push_ready(&self, subscription_id: u32, message: NotificationMessage) {
+        let mut q = self.inner.lock();
+        q.ready.push_back((subscription_id, message));
+        while q.ready.len() > 64 {
+            q.ready.pop_front();
+        }
+    }
+
+    pub fn pop_ready(&self) -> Option<(u32, NotificationMessage)> {
+        self.inner.lock().ready.pop_front()
+    }
+
+    /// Removes the requests whose timeout hint has expired.
+    pub fn expire(&self, now: Instant) -> Vec<PendingPublish> {
+        let mut q = self.inner.lock();
+        let (expired, keep): (VecDeque<_>, VecDeque<_>) = q
+            .requests
+            .drain(..)
+            .partition(|r| r.deadline.is_some_and(|d| d <= now));
+        q.requests = keep;
+        expired.into_iter().collect()
+    }
+
+    pub fn drain(&self) -> Vec<PendingPublish> {
+        self.inner.lock().requests.drain(..).collect()
+    }
+
+    fn subscribe(&self) -> watch::Receiver<u64> {
+        self.signal.subscribe()
+    }
+}
+
+// ------------------------------------------------------------------ session registry
+
+/// The subscriptions and the publish queue of one session.
+#[derive(Debug)]
+pub(crate) struct SessionSubscriptions {
+    pub subscriptions: Mutex<HashMap<u32, Arc<Subscription>>>,
+    pub queue: PublishQueue,
+}
+
+impl SessionSubscriptions {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self {
+            subscriptions: Mutex::new(HashMap::new()),
+            queue: PublishQueue::new(),
+        })
+    }
+
+    pub fn get(&self, id: u32) -> Option<Arc<Subscription>> {
+        self.subscriptions.lock().get(&id).cloned()
+    }
+
+    pub fn count(&self) -> usize {
+        self.subscriptions.lock().len()
+    }
+
+    pub fn all(&self) -> Vec<Arc<Subscription>> {
+        self.subscriptions.lock().values().cloned().collect()
+    }
+
+    /// Removes and stops a subscription.
+    pub fn delete(&self, id: u32, env: &SubscriptionEnv) -> bool {
+        let sub = self.subscriptions.lock().remove(&id);
+        match sub {
+            Some(s) => {
+                s.stop(env);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Stops every subscription and answers the pending publish requests with `status`.
+    pub async fn close(&self, env: &SubscriptionEnv, status: StatusCode) {
+        let subs: Vec<_> = self.subscriptions.lock().drain().map(|(_, s)| s).collect();
+        for s in subs {
+            s.stop(env);
+        }
+        for p in self.queue.drain() {
+            p.fail(status).await;
+        }
+    }
+
+    /// Sends a ready message (expired subscription) if a request is waiting.
+    async fn flush_ready(&self) {
+        loop {
+            let Some((id, msg)) = self.queue.pop_ready() else {
+                return;
+            };
+            let Some(p) = self.queue.pop() else {
+                // put it back
+                self.queue.inner.lock().ready.push_front((id, msg));
+                return;
+            };
+            p.deliver(id, Vec::new(), false, msg).await;
+        }
+    }
+}
+
+// ------------------------------------------------------------------ subscription
+
+/// Revised subscription parameters.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct SubscriptionParams {
+    pub publishing_interval: Duration,
+    pub lifetime_count: u32,
+    pub max_keep_alive_count: u32,
+    pub max_notifications: u32,
+    pub publishing_enabled: bool,
+    pub priority: u8,
+}
+
+impl SubscriptionParams {
+    /// Revision per OPC 10000-4 §5.13.2: interval clamped to the server bounds, keep-alive
+    /// count ≥ 1, lifetime ≥ 3 × keep-alive, lifetime × interval bounded.
+    pub fn revise(
+        limits: &ServerLimits,
+        interval_ms: f64,
+        lifetime: u32,
+        keep_alive: u32,
+        max_notifications: u32,
+        publishing_enabled: bool,
+        priority: u8,
+    ) -> Self {
+        let min = limits.min_publishing_interval.as_secs_f64() * 1000.0;
+        let max = limits.max_publishing_interval.as_secs_f64() * 1000.0;
+        let interval = if interval_ms.is_finite() && interval_ms > 0.0 {
+            interval_ms.clamp(min, max.max(min))
+        } else {
+            min
+        };
+        let publishing_interval = Duration::from_secs_f64(interval / 1000.0);
+        let interval_ms_u = interval.max(1.0);
+        let max_lifetime_ms = limits.max_subscription_lifetime.as_secs_f64() * 1000.0;
+        let cap_by_time = |count: f64| -> u32 {
+            let limit = (max_lifetime_ms / interval_ms_u).floor().max(1.0);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let v = count.min(limit).min(f64::from(u32::MAX)) as u32;
+            v.max(1)
+        };
+        let keep_alive = if keep_alive == 0 { 10 } else { keep_alive };
+        let keep_alive = cap_by_time(f64::from(keep_alive.min(limits.max_keep_alive_count.max(1))));
+        let lifetime = if lifetime == 0 {
+            3 * u64::from(keep_alive).max(100)
+        } else {
+            u64::from(lifetime)
+        };
+        #[allow(clippy::cast_precision_loss)]
+        let lifetime = cap_by_time(lifetime as f64).max(keep_alive.saturating_mul(3));
+        let max_notifications = if max_notifications == 0 {
+            limits.max_notifications_per_publish
+        } else {
+            max_notifications.min(limits.max_notifications_per_publish)
+        }
+        .max(1);
+        Self {
+            publishing_interval,
+            lifetime_count: lifetime,
+            max_keep_alive_count: keep_alive,
+            max_notifications,
+            publishing_enabled,
+            priority,
+        }
+    }
+
+    pub fn interval_ms(&self) -> f64 {
+        self.publishing_interval.as_secs_f64() * 1000.0
+    }
+}
+
+/// A watch registration waiting to be picked up by the subscription task.
+#[derive(Debug)]
+pub(crate) struct WatchRegistration {
+    pub item_id: u32,
+    pub generation: u64,
+    pub receiver: watch::Receiver<DataValue>,
+}
+
+/// Mutable state of a subscription.
+#[derive(Debug)]
+pub(crate) struct SubState {
+    pub params: SubscriptionParams,
+    pub params_version: u64,
+    pub items: HashMap<u32, MonitoredItem>,
+    pub next_item_id: u32,
+    seq: u32,
+    retransmission: VecDeque<NotificationMessage>,
+    keep_alive_counter: u32,
+    lifetime_counter: u32,
+    late: bool,
+    pub new_watchers: Vec<WatchRegistration>,
+    pub sampling_dirty: bool,
+    pub access: AccessContext,
+    pub max_retransmission: usize,
+}
+
+impl SubState {
+    fn next_seq(&mut self) -> u32 {
+        let s = self.seq;
+        self.seq = if self.seq >= u32::MAX - 1 { 1 } else { self.seq + 1 };
+        s
+    }
+
+    fn available(&self) -> Vec<u32> {
+        self.retransmission.iter().map(|m| m.sequence_number).collect()
+    }
+
+    fn has_notifications(&self) -> bool {
+        self.items
+            .values()
+            .any(|i| i.mode == MonitoringMode::Reporting && !i.queue.is_empty())
+    }
+
+    /// Collects up to `max_notifications` notifications; `true` when more remain.
+    fn collect(&mut self) -> (Vec<MonitoredItemNotification>, bool) {
+        let max = usize::try_from(self.params.max_notifications).unwrap_or(usize::MAX);
+        let mut out = Vec::new();
+        let mut triggered: Vec<u32> = Vec::new();
+        let mut ids: Vec<u32> = self
+            .items
+            .iter()
+            .filter(|(_, i)| i.mode == MonitoringMode::Reporting && !i.queue.is_empty())
+            .map(|(id, _)| *id)
+            .collect();
+        ids.sort_unstable();
+        for id in ids {
+            if out.len() >= max {
+                break;
+            }
+            if let Some(item) = self.items.get_mut(&id)
+                && item.drain_into(&mut out, max) > 0
+            {
+                triggered.extend(item.links.iter().copied());
+            }
+        }
+        for id in triggered {
+            if out.len() >= max {
+                break;
+            }
+            if let Some(item) = self.items.get_mut(&id)
+                && item.mode == MonitoringMode::Sampling
+            {
+                item.drain_into(&mut out, max);
+            }
+        }
+        (out, self.has_notifications())
+    }
+
+    fn data_message(&mut self, notifications: Vec<MonitoredItemNotification>) -> NotificationMessage {
+        let message = NotificationMessage {
+            sequence_number: self.next_seq(),
+            publish_time: DateTime::now(),
+            notification_data: Some(vec![ExtensionObject::from_value(DataChangeNotification {
+                monitored_items: Some(notifications),
+                diagnostic_infos: None,
+            })]),
+        };
+        self.retransmission.push_back(message.clone());
+        while self.retransmission.len() > self.max_retransmission.max(1) {
+            self.retransmission.pop_front();
+        }
+        message
+    }
+
+    fn keep_alive_message(&self) -> NotificationMessage {
+        NotificationMessage {
+            sequence_number: self.seq,
+            publish_time: DateTime::now(),
+            notification_data: None,
+        }
+    }
+
+    /// Acknowledges a notification message.
+    pub fn acknowledge(&mut self, seq: u32) -> StatusCode {
+        match self.retransmission.iter().position(|m| m.sequence_number == seq) {
+            Some(pos) => {
+                self.retransmission.remove(pos);
+                StatusCode::GOOD
+            }
+            None => StatusCode::BAD_SEQUENCE_NUMBER_UNKNOWN,
+        }
+    }
+
+    pub fn republish(&self, seq: u32) -> Option<NotificationMessage> {
+        self.retransmission
+            .iter()
+            .find(|m| m.sequence_number == seq)
+            .cloned()
+    }
+
+    /// Takes publish requests and builds the messages to send now. `force` sends a
+    /// keep-alive even when the counter has not expired (late subscription woken up).
+    fn produce(&mut self, queue: &PublishQueue, force: bool) -> Vec<Outgoing> {
+        let mut out = Vec::new();
+        if self.params.publishing_enabled && self.has_notifications() {
+            loop {
+                let Some(req) = queue.pop() else {
+                    self.late = true;
+                    break;
+                };
+                let (notifications, more) = self.collect();
+                let message = self.data_message(notifications);
+                out.push(Outgoing {
+                    request: req,
+                    available: self.available(),
+                    more,
+                    message,
+                });
+                self.late = false;
+                self.keep_alive_counter = 0;
+                self.lifetime_counter = 0;
+                if !more {
+                    break;
+                }
+            }
+            return out;
+        }
+        if !force {
+            self.keep_alive_counter = self.keep_alive_counter.saturating_add(1);
+        }
+        if force || self.keep_alive_counter >= self.params.max_keep_alive_count {
+            match queue.pop() {
+                Some(req) => {
+                    out.push(Outgoing {
+                        request: req,
+                        available: self.available(),
+                        more: false,
+                        message: self.keep_alive_message(),
+                    });
+                    self.keep_alive_counter = 0;
+                    self.lifetime_counter = 0;
+                    self.late = false;
+                }
+                None => self.late = true,
+            }
+        }
+        out
+    }
+}
+
+#[derive(Debug)]
+struct Outgoing {
+    request: PendingPublish,
+    available: Vec<u32>,
+    more: bool,
+    message: NotificationMessage,
+}
+
+/// A subscription and its task handle.
+#[derive(Debug)]
+pub(crate) struct Subscription {
+    pub id: u32,
+    pub state: Mutex<SubState>,
+    wake: Notify,
+    cancel: CancellationToken,
+    owner: Weak<SessionSubscriptions>,
+    stopped: std::sync::atomic::AtomicBool,
+}
+
+static GENERATIONS: AtomicU64 = AtomicU64::new(1);
+
+/// A process-unique generation number for watch registrations.
+pub(crate) fn next_generation() -> u64 {
+    GENERATIONS.fetch_add(1, Ordering::Relaxed)
+}
+
+impl Subscription {
+    /// Creates the subscription and starts its task.
+    pub fn start(
+        id: u32,
+        params: SubscriptionParams,
+        access: AccessContext,
+        owner: &Arc<SessionSubscriptions>,
+        env: &Arc<SubscriptionEnv>,
+    ) -> Arc<Subscription> {
+        let sub = Arc::new(Subscription {
+            id,
+            state: Mutex::new(SubState {
+                params,
+                params_version: 0,
+                items: HashMap::new(),
+                next_item_id: 1,
+                seq: 1,
+                retransmission: VecDeque::new(),
+                // the first publishing cycle sends a keep-alive when there is no data
+                keep_alive_counter: params.max_keep_alive_count.saturating_sub(1),
+                lifetime_counter: 0,
+                late: false,
+                new_watchers: Vec::new(),
+                sampling_dirty: false,
+                access,
+                max_retransmission: env.limits.max_retransmission_queue,
+            }),
+            wake: Notify::new(),
+            cancel: CancellationToken::new(),
+            owner: Arc::downgrade(owner),
+            stopped: std::sync::atomic::AtomicBool::new(false),
+        });
+        env.metrics.subscription_created();
+        let task_sub = sub.clone();
+        let task_env = env.clone();
+        let span = tracing::debug_span!("subscription", id = task_sub.id);
+        tokio::spawn(tracing::Instrument::instrument(run(task_sub, task_env), span));
+        sub
+    }
+
+    /// Wakes the task after a change of the state (items, parameters).
+    pub fn wake(&self) {
+        self.wake.notify_one();
+    }
+
+    /// Stops the task and releases the counters (idempotent).
+    pub fn stop(&self, env: &SubscriptionEnv) {
+        if self.stopped.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        self.cancel.cancel();
+        let items = {
+            let mut st = self.state.lock();
+            let n = st.items.len();
+            st.items.clear();
+            st.new_watchers.clear();
+            n
+        };
+        env.metrics.monitored_items_removed(items);
+        env.metrics.subscription_deleted();
+    }
+}
+
+// ------------------------------------------------------------------ task
+
+struct Group {
+    interval: Duration,
+    next: Instant,
+    items: Vec<u32>,
+}
+
+type WatchFuture = BoxFuture<'static, (u32, u64, watch::Receiver<DataValue>, bool)>;
+
+fn watch_future(item_id: u32, generation: u64, mut rx: watch::Receiver<DataValue>) -> WatchFuture {
+    Box::pin(async move {
+        let ok = rx.changed().await.is_ok();
+        (item_id, generation, rx, ok)
+    })
+}
+
+fn make_interval(period: Duration) -> tokio::time::Interval {
+    let period = period.max(Duration::from_millis(1));
+    let mut i = tokio::time::interval_at(Instant::now() + period, period);
+    i.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    i
+}
+
+fn rebuild_groups(st: &SubState, old: &BTreeMap<u64, Group>, min_sampling: Duration) -> BTreeMap<u64, Group> {
+    let now = Instant::now();
+    let mut groups: BTreeMap<u64, Group> = BTreeMap::new();
+    let mut ids: Vec<&MonitoredItem> = st
+        .items
+        .values()
+        .filter(|i| i.source == ItemSource::Sampled && i.mode != MonitoringMode::Disabled)
+        .collect();
+    ids.sort_unstable_by_key(|i| i.id);
+    for item in ids {
+        let interval = Duration::from_secs_f64((item.sampling_interval.max(0.0)) / 1000.0).max(min_sampling);
+        let key = u64::try_from(interval.as_millis()).unwrap_or(u64::MAX);
+        groups
+            .entry(key)
+            .or_insert_with(|| Group {
+                interval,
+                next: old.get(&key).map_or(now + interval, |g| g.next),
+                items: Vec::new(),
+            })
+            .items
+            .push(item.id);
+    }
+    groups
+}
+
+async fn run(sub: Arc<Subscription>, env: Arc<SubscriptionEnv>) {
+    let Some(owner) = sub.owner.upgrade() else { return };
+    let mut publish_signal = owner.queue.subscribe();
+    drop(owner);
+    let mut watchers: FuturesUnordered<WatchFuture> = FuturesUnordered::new();
+    let (mut interval, mut params_version) = {
+        let st = sub.state.lock();
+        (make_interval(st.params.publishing_interval), st.params_version)
+    };
+    let mut groups: BTreeMap<u64, Group> = BTreeMap::new();
+    let min_sampling = env.limits.min_sampling_interval.max(Duration::from_millis(1));
+    loop {
+        let late = {
+            let mut st = sub.state.lock();
+            for w in st.new_watchers.drain(..) {
+                watchers.push(watch_future(w.item_id, w.generation, w.receiver));
+            }
+            if st.params_version != params_version {
+                params_version = st.params_version;
+                interval = make_interval(st.params.publishing_interval);
+            }
+            if st.sampling_dirty {
+                st.sampling_dirty = false;
+                groups = rebuild_groups(&st, &groups, min_sampling);
+            }
+            st.late
+        };
+        let next_sample = groups.values().map(|g| g.next).min();
+        tokio::select! {
+            biased;
+            _ = sub.cancel.cancelled() => break,
+            _ = sub.wake.notified() => {}
+            _ = interval.tick() => {
+                if !publish_tick(&sub, &env).await {
+                    break;
+                }
+            }
+            r = publish_signal.changed(), if late => {
+                if r.is_err() {
+                    break;
+                }
+                publish_now(&sub).await;
+            }
+            _ = sleep_until_opt(next_sample), if next_sample.is_some() => {
+                sample_due(&sub, &env, &mut groups);
+            }
+            Some((item_id, generation, rx, ok)) = watchers.next(), if !watchers.is_empty() => {
+                let keep = on_watch(&sub, item_id, generation, &rx) && ok;
+                if keep {
+                    watchers.push(watch_future(item_id, generation, rx));
+                }
+            }
+        }
+    }
+    tracing::debug!(subscription_id = sub.id, "subscription task stopped");
+}
+
+async fn sleep_until_opt(deadline: Option<Instant>) {
+    match deadline {
+        Some(d) => tokio::time::sleep_until(d).await,
+        None => futures::future::pending::<()>().await,
+    }
+}
+
+/// Handles a value change of a watched item. `false` when the registration is obsolete.
+fn on_watch(sub: &Subscription, item_id: u32, generation: u64, rx: &watch::Receiver<DataValue>) -> bool {
+    let mut st = sub.state.lock();
+    let Some(item) = st.items.get_mut(&item_id) else {
+        return false;
+    };
+    if item.generation != generation {
+        return false;
+    }
+    let raw = rx.borrow().clone();
+    let dv = item.watch_value(raw);
+    item.on_sample(dv);
+    true
+}
+
+fn sample_due(sub: &Subscription, env: &SubscriptionEnv, groups: &mut BTreeMap<u64, Group>) {
+    let now = Instant::now();
+    let mut due: Vec<u32> = Vec::new();
+    for g in groups.values_mut() {
+        if g.next <= now {
+            due.extend(g.items.iter().copied());
+            g.next += g.interval;
+            if g.next <= now {
+                g.next = now + g.interval;
+            }
+        }
+    }
+    if due.is_empty() {
+        return;
+    }
+    // what to read, without holding the subscription lock while reading
+    let (targets, ctx) = {
+        let st = sub.state.lock();
+        let targets: Vec<_> = due
+            .iter()
+            .filter_map(|id| st.items.get(id))
+            .filter(|i| i.mode != MonitoringMode::Disabled)
+            .map(|i| {
+                (
+                    i.id,
+                    i.generation,
+                    i.node_id.clone(),
+                    i.attribute,
+                    i.index_range.clone(),
+                    i.data_encoding.clone(),
+                )
+            })
+            .collect();
+        (targets, st.access.clone())
+    };
+    let values: Vec<(u32, u64, DataValue)> = {
+        let space = env.address_space.read();
+        targets
+            .into_iter()
+            .map(|(id, generation, node, attr, range, enc)| {
+                let range = (!range.is_null() && !range.as_str().is_empty()).then_some(range);
+                let dv = space.read(
+                    &node,
+                    attr,
+                    range.as_ref(),
+                    &enc,
+                    TimestampsToReturn::Both,
+                    0.0,
+                    &ctx,
+                );
+                (id, generation, dv)
+            })
+            .collect()
+    };
+    let mut st = sub.state.lock();
+    for (id, generation, dv) in values {
+        if let Some(item) = st.items.get_mut(&id)
+            && item.generation == generation
+        {
+            item.on_sample(dv);
+        }
+    }
+}
+
+/// One publishing cycle. `false` when the subscription expired.
+async fn publish_tick(sub: &Arc<Subscription>, env: &SubscriptionEnv) -> bool {
+    let Some(owner) = sub.owner.upgrade() else {
+        return false;
+    };
+    let (outgoing, expired) = {
+        let mut st = sub.state.lock();
+        if owner.queue.has_requests() {
+            st.lifetime_counter = 0;
+        } else {
+            st.lifetime_counter = st.lifetime_counter.saturating_add(1);
+        }
+        if st.lifetime_counter >= st.params.lifetime_count {
+            let seq = st.next_seq();
+            (Vec::new(), Some(seq))
+        } else {
+            (st.produce(&owner.queue, false), None)
+        }
+    };
+    if let Some(seq) = expired {
+        tracing::info!(subscription_id = sub.id, "subscription lifetime expired");
+        let status = StatusChangeNotification {
+            status: StatusCode::BAD_TIMEOUT,
+            diagnostic_info: DiagnosticInfo::null(),
+        };
+        owner.queue.push_ready(
+            sub.id,
+            NotificationMessage {
+                sequence_number: seq,
+                publish_time: DateTime::now(),
+                notification_data: Some(vec![ExtensionObject::from_value(status)]),
+            },
+        );
+        owner.delete(sub.id, env);
+        owner.flush_ready().await;
+        return false;
+    }
+    send_all(sub.id, outgoing).await;
+    true
+}
+
+/// A late subscription got a publish request.
+async fn publish_now(sub: &Arc<Subscription>) {
+    let Some(owner) = sub.owner.upgrade() else { return };
+    let outgoing = {
+        let mut st = sub.state.lock();
+        if !st.late {
+            return;
+        }
+        st.produce(&owner.queue, true)
+    };
+    send_all(sub.id, outgoing).await;
+}
+
+async fn send_all(id: u32, outgoing: Vec<Outgoing>) {
+    for o in outgoing {
+        o.request.deliver(id, o.available, o.more, o.message).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn revise_parameters() {
+        let limits = ServerLimits::default();
+        let p = SubscriptionParams::revise(&limits, 0.0, 0, 0, 0, true, 0);
+        assert_eq!(p.publishing_interval, limits.min_publishing_interval);
+        assert_eq!(p.max_keep_alive_count, 10);
+        assert!(p.lifetime_count >= 30);
+        assert_eq!(p.max_notifications, limits.max_notifications_per_publish);
+        let p = SubscriptionParams::revise(&limits, 1000.0, 5, 10, 100, true, 0);
+        assert_eq!(p.lifetime_count, 30);
+        assert_eq!(p.max_notifications, 100);
+        let p = SubscriptionParams::revise(&limits, f64::NAN, 10, 3, 0, true, 0);
+        assert_eq!(p.publishing_interval, limits.min_publishing_interval);
+        let p = SubscriptionParams::revise(&limits, 1e12, 10, 3, 0, true, 0);
+        assert_eq!(p.publishing_interval, limits.max_publishing_interval);
+        assert!(p.lifetime_count >= 9);
+    }
+}

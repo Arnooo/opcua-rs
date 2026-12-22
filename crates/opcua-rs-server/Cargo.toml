@@ -15,3 +15,22 @@ categories.workspace = true
 workspace = true
 
 [dependencies]
+opcua-rs-types = { workspace = true }
+opcua-rs-crypto = { workspace = true }
+opcua-rs-transport = { workspace = true }
+opcua-rs-secure-channel = { workspace = true }
+opcua-rs-address-space = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true, features = ["rt"] }
+futures = { workspace = true }
+parking_lot = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tracing-subscriber = { workspace = true }
+tokio = { workspace = true, features = ["signal"] }
+
+[[example]]
+name = "simple_server"
