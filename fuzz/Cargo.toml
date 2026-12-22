@@ -1,0 +1,90 @@
+[package]
+name = "opcua-rs-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "MIT"
+
+[package.metadata]
+cargo-fuzz = true
+
+# Own workspace: the fuzz crate needs nightly + libFuzzer and is not part of the main build.
+[workspace]
+members = ["."]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+bytes = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros"] }
+tokio-util = { version = "0.7", features = ["codec"] }
+opcua-rs-types = { path = "../crates/opcua-rs-types" }
+opcua-rs-crypto = { path = "../crates/opcua-rs-crypto" }
+opcua-rs-transport = { path = "../crates/opcua-rs-transport" }
+opcua-rs-secure-channel = { path = "../crates/opcua-rs-secure-channel" }
+opcua-rs-address-space = { path = "../crates/opcua-rs-address-space" }
+opcua-rs-server = { path = "../crates/opcua-rs-server" }
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "gen_seeds"
+path = "src/bin/gen_seeds.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "service_messages"
+path = "fuzz_targets/service_messages.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "builtin_types"
+path = "fuzz_targets/builtin_types.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "transport"
+path = "fuzz_targets/transport.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "symmetric_open"
+path = "fuzz_targets/symmetric_open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "asymmetric_open"
+path = "fuzz_targets/asymmetric_open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "text_parsing"
+path = "fuzz_targets/text_parsing.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "nodeset_xml"
+path = "fuzz_targets/nodeset_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "server_requests"
+path = "fuzz_targets/server_requests.rs"
+test = false
+doc = false
+bench = false

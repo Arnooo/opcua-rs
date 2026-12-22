@@ -47,6 +47,8 @@ pub(crate) struct ServerInner {
     pub sessions: SessionManager,
     pub metrics: Arc<Metrics>,
     pub throttle: LoginThrottle,
+    /// Concurrent user token decryptions / password verifications (CPU and memory bound).
+    pub auth_permits: Semaphore,
     pub env: Arc<SubscriptionEnv>,
     pub next_subscription_id: AtomicU32,
     pub next_session_id: AtomicU32,
@@ -353,6 +355,11 @@ impl Server {
             sessions: SessionManager::default(),
             metrics,
             throttle: LoginThrottle::default(),
+            auth_permits: Semaphore::new(
+                std::thread::available_parallelism()
+                    .map_or(2, std::num::NonZeroUsize::get)
+                    .clamp(2, 16),
+            ),
             env,
             next_subscription_id: AtomicU32::new(1),
             next_session_id: AtomicU32::new(1),

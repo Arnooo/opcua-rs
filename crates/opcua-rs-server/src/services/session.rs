@@ -133,15 +133,24 @@ pub(crate) fn create_session(
             access: opcua_rs_address_space::AccessContext::anonymous(),
         },
     ));
-    if let Err(status) = inner
+    match inner
         .sessions
         .insert(session.clone(), inner.config.limits.max_sessions)
     {
-        inner.metrics.rejected_sessions.fetch_add(1, Ordering::Relaxed);
-        tracing::warn!("CreateSession refused: too many sessions");
-        return fault(h, status);
+        Ok(None) => {
+            inner.metrics.sessions.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok(Some(evicted)) => {
+            // the session count is unchanged
+            inner.metrics.session_aborts.fetch_add(1, Ordering::Relaxed);
+            tracing::warn!(session = %evicted.session_id, "session table full: oldest session never activated evicted");
+        }
+        Err(status) => {
+            inner.metrics.rejected_sessions.fetch_add(1, Ordering::Relaxed);
+            tracing::warn!("CreateSession refused: too many sessions");
+            return fault(h, status);
+        }
     }
-    inner.metrics.sessions.fetch_add(1, Ordering::Relaxed);
     inner.metrics.cumulated_sessions.fetch_add(1, Ordering::Relaxed);
     tracing::info!(session = %session_id, name = %session.name, timeout_ms = timeout.as_millis(), "session created");
     CreateSessionResponse {
@@ -252,6 +261,11 @@ async fn identify(
                 .clone()
                 .ok_or(StatusCode::BAD_IDENTITY_TOKEN_INVALID)?;
             let nonce = server_nonce.to_vec();
+            let _permit = inner
+                .auth_permits
+                .acquire()
+                .await
+                .map_err(|_| StatusCode::BAD_INTERNAL_ERROR)?;
             blocking(move || decrypt_user_secret(sec, &key, &secret, &nonce))
                 .await?
                 .map_err(|_| StatusCode::BAD_IDENTITY_TOKEN_INVALID)?
@@ -263,7 +277,16 @@ async fn identify(
             tokio::time::sleep(delay).await;
         }
         let name = user.clone();
-        let result = blocking(move || authenticator.authenticate(&name, &password)).await?;
+        // Argon2 needs ~19 MiB per verification: bound how many run at once (a flood of
+        // ActivateSession requests would otherwise fill the blocking pool and the memory)
+        let result = {
+            let _permit = inner
+                .auth_permits
+                .acquire()
+                .await
+                .map_err(|_| StatusCode::BAD_INTERNAL_ERROR)?;
+            blocking(move || authenticator.authenticate(&name, &password)).await?
+        };
         return match result {
             Ok(identity) => {
                 inner.throttle.success(ip);

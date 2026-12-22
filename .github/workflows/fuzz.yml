@@ -1,0 +1,62 @@
+name: Fuzz
+
+# Weekly smoke fuzzing of every target (60 s each) plus manual runs. Not on every push:
+# the targets need nightly and take ~15 minutes in total.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Seconds per target"
+        required: false
+        default: "60"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fuzz:
+    name: fuzz ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - service_messages
+          - builtin_types
+          - transport
+          - symmetric_open
+          - asymmetric_open
+          - text_parsing
+          - nodeset_xml
+          - server_requests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fuzz
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: Build the fuzz targets
+        run: cargo fuzz build
+      - name: Generate the seed corpora
+        run: cargo run --manifest-path fuzz/Cargo.toml --bin gen_seeds
+      - name: Fuzz
+        env:
+          SECONDS_PER_TARGET: ${{ github.event.inputs.seconds || '60' }}
+        run: >
+          cargo fuzz run ${{ matrix.target }} --
+          -max_total_time=${SECONDS_PER_TARGET} -rss_limit_mb=2048 -timeout=10
+          -print_final_stats=1
+      - name: Upload crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}
+          if-no-files-found: ignore

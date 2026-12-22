@@ -275,10 +275,12 @@ impl BinaryDecode for ExtensionObject {
     }
 }
 
-fn decode_body(dec: &Decoder<'_>, type_id: &NodeId, bytes: &[u8]) -> EncodingResult<ExtensionObjectBody> {
+fn decode_body(dec: &mut Decoder<'_>, type_id: &NodeId, bytes: &[u8]) -> EncodingResult<ExtensionObjectBody> {
     if let Some(id) = type_id.as_ns0_numeric() {
         let mut sub = dec.sub_decoder(bytes);
         if let Some(decoded) = crate::generated::registry::decode_by_encoding_id(id, &mut sub) {
+            // the body's allocations count against the limit of the whole message
+            dec.charge(sub.charged().saturating_sub(dec.charged()))?;
             return decoded.map(ExtensionObjectBody::Decoded);
         }
     }

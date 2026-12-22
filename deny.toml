@@ -7,8 +7,10 @@ yanked = "deny"
 
 [licenses]
 version = 2
-allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause",
-         "ISC", "Unicode-3.0", "Zlib", "CC0-1.0", "OpenSSL", "MPL-2.0", "CDLA-Permissive-2.0"]
+# Only licences actually used by the dependency graph (cargo deny list): keep it tight, add
+# an entry only together with the dependency that needs it.
+allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-3-Clause", "ISC",
+         "Unicode-3.0", "CC0-1.0"]
 confidence-threshold = 0.9
 
 [bans]
@@ -19,6 +21,9 @@ deny = [
   # RUSTSEC-2023-0071 (Marvin timing attack): use aws-lc-rs for RSA instead
   { name = "rsa" },
   { name = "openssl" },
+  { name = "openssl-sys" },
+  # one crypto backend only: aws-lc-rs (rcgen is built with its aws_lc_rs feature)
+  { name = "ring" },
 ]
 
 [sources]

@@ -201,17 +201,25 @@ impl ErrorMessage {
     }
 
     /// Decodes the body of an `ERR` message or abort chunk. A reason longer than 4096
-    /// bytes or not valid UTF-8 fails with `BadDecodingError`.
+    /// bytes or not valid UTF-8 fails with `BadDecodingError`. Control characters of the
+    /// reason (chosen by the peer, and logged) are replaced with U+FFFD, so that a peer
+    /// cannot forge log lines or terminal escape sequences.
     pub fn decode(body: &[u8]) -> TransportResult<Self> {
         let opts = DecodingOptions::default();
         let mut dec = Decoder::new(body, &opts);
         let error = StatusCode::from_u32(dec.read_u32()?);
-        let reason = read_string(
+        let mut reason = read_string(
             &mut dec,
             "Reason",
             MAX_ERROR_REASON_LENGTH,
             StatusCode::BAD_DECODING_ERROR,
         )?;
+        if reason.chars().any(char::is_control) {
+            reason = reason
+                .chars()
+                .map(|c| if c.is_control() { '\u{fffd}' } else { c })
+                .collect();
+        }
         Ok(Self { error, reason })
     }
 
@@ -324,6 +332,25 @@ mod tests {
         assert!(HelloMessage::decode(&body).is_err());
         // truncated
         assert!(HelloMessage::decode(&[0u8; 10]).is_err());
+    }
+
+    /// Regression (security review): the reason of an ERR message is peer-controlled and
+    /// ends up in logs and `close_reason()`.
+    #[test]
+    fn error_reason_control_characters_are_replaced() {
+        let msg = ErrorMessage::new(
+            StatusCode::BAD_TIMEOUT,
+            "bad\r\n2026-01-01 INFO forged line \u{1b}[31mred",
+        )
+        .encode();
+        let decoded = ErrorMessage::decode(&msg[8..]).unwrap();
+        assert_eq!(decoded.error, StatusCode::BAD_TIMEOUT);
+        assert!(
+            !decoded.reason.chars().any(char::is_control),
+            "{:?}",
+            decoded.reason
+        );
+        assert!(decoded.reason.starts_with("bad\u{fffd}\u{fffd}2026"));
     }
 
     #[test]

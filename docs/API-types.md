@@ -44,6 +44,7 @@ let id: NodeId = decode_from_slice(&bytes, &opts)?;
 | `max_array_length` | 100 000 elements |
 | `max_message_size` | 16 MiB (checked by `decode_from_slice` / `decode_prefix`) |
 | `max_recursion_depth` | 64 (Variant, DataValue, ExtensionObject, DiagnosticInfo, recursive structures) |
+| `max_decoded_memory` | 128 MiB per message: `size_of` × length of every array + 64 bytes per nested value; bounds the in-memory amplification of compact encodings (a `DataValue` is 1 byte on the wire, ~80 in memory) |
 
 All fields are public: `DecodingOptions { max_array_length: 10_000, ..Default::default() }`.
 Lengths are checked against these limits **and** the remaining input before allocating.

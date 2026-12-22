@@ -282,6 +282,7 @@ macro_rules! with_array {
 }
 
 fn decode_elems<T: BinaryDecode>(dec: &mut Decoder<'_>, n: usize) -> EncodingResult<Vec<T>> {
+    dec.charge_array::<T>(n)?;
     let mut v = Vec::with_capacity(prealloc_len::<T>(n));
     for _ in 0..n {
         v.push(T::decode(dec)?);
@@ -421,6 +422,7 @@ static NO_LIMITS: crate::DecodingOptions = crate::DecodingOptions {
     max_array_length: 0,
     max_message_size: 0,
     max_recursion_depth: 0,
+    max_decoded_memory: 0,
 };
 
 /// An array value of a [`Variant`], with optional dimensions for multi-dimensional arrays.

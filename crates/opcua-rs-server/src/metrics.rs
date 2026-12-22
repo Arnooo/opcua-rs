@@ -23,6 +23,9 @@ pub(crate) struct Metrics {
     pub failed_logins: AtomicU64,
 }
 
+// `fetch_update` is deprecated in favour of `try_update` on recent toolchains, which the
+// MSRV (1.88) does not have.
+#[allow(deprecated)]
 impl Metrics {
     pub fn subscription_created(&self) {
         self.subscriptions.fetch_add(1, Ordering::Relaxed);

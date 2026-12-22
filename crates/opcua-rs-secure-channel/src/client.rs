@@ -587,6 +587,15 @@ where
     })
 }
 
+/// Shortest delay between two renewals: a server revising the lifetime to 0 (or a few ms)
+/// must not make the client renew in a tight loop (one RSA operation pair per renewal).
+const MIN_RENEWAL_DELAY: Duration = Duration::from_secs(1);
+
+/// 75 % of the token lifetime, at least [`MIN_RENEWAL_DELAY`].
+fn renewal_delay(lifetime: Duration) -> Duration {
+    (lifetime * 3 / 4).max(MIN_RENEWAL_DELAY)
+}
+
 /// Renews the security token at 75 % of its lifetime.
 async fn renew_loop(
     shared: std::sync::Weak<ClientShared>,
@@ -594,7 +603,7 @@ async fn renew_loop(
     cancel: CancellationToken,
 ) {
     loop {
-        let wait = lifetime * 3 / 4;
+        let wait = renewal_delay(lifetime);
         tokio::select! {
             _ = cancel.cancelled() => return,
             _ = tokio::time::sleep(wait) => {}
@@ -788,5 +797,22 @@ impl<S: AsyncRead + Send + 'static> ClientReader<S> {
             .map_err(|_| ChannelError::Closed)?;
         self.shared.complete(request_id, Ok(response));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Regression (security review): a revised lifetime of 0 made the client renew in a
+    /// tight loop.
+    #[test]
+    fn renewal_delay_has_a_floor() {
+        assert_eq!(renewal_delay(Duration::ZERO), MIN_RENEWAL_DELAY);
+        assert_eq!(renewal_delay(Duration::from_millis(10)), MIN_RENEWAL_DELAY);
+        assert_eq!(
+            renewal_delay(Duration::from_secs(10)),
+            Duration::from_millis(7500)
+        );
     }
 }

@@ -373,12 +373,15 @@ fn node_info(space: &AddressSpace, id: &NodeId, inner: &ServerInner) -> Option<N
 
 fn revise_sampling(inner: &ServerInner, requested: f64, publishing_ms: f64, node_min: f64) -> f64 {
     let l = &inner.config.limits;
-    let min = (l.min_sampling_interval.as_secs_f64() * 1000.0).max(if node_min.is_finite() {
-        node_min
-    } else {
-        0.0
-    });
-    let max = (l.max_sampling_interval.as_secs_f64() * 1000.0).max(min);
+    let limit_min = l.min_sampling_interval.as_secs_f64() * 1000.0;
+    let limit_max = (l.max_sampling_interval.as_secs_f64() * 1000.0).max(limit_min);
+    // the node's MinimumSamplingInterval comes from the address space (nodesets, writes):
+    // it may raise the minimum, never above the configured maximum (a huge value would
+    // overflow the sampling timers)
+    let min = limit_min
+        .max(if node_min.is_finite() { node_min } else { 0.0 })
+        .min(limit_max);
+    let max = limit_max;
     let v = if requested.is_nan() || requested < 0.0 {
         publishing_ms
     } else {
