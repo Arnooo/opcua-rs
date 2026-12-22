@@ -1,0 +1,3 @@
+Test fixtures copied from https://github.com/node-opcua/node-opcua-crypto
+(packages/node-opcua-crypto-test/test-fixtures/certs), MIT licence,
+Copyright (c) Etienne Rossignon / Sterfive SAS. Test keys only - never use them for real.
