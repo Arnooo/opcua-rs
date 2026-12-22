@@ -575,8 +575,9 @@ impl Client {
         let mut acks = Vec::new();
         let deadline = tokio::time::Instant::now() + timeout;
         while values.len() < n && tokio::time::Instant::now() < deadline {
-            let Ok(Ok(r)) = tokio::time::timeout_at(deadline, self.publish(std::mem::take(&mut acks))).await
-            else {
+            // not cancelled on timeout: an abandoned Publish request would swallow a message
+            // (the subscriptions of the tests send keep-alives well within the deadline)
+            let Ok(r) = self.publish(std::mem::take(&mut acks)).await else {
                 break;
             };
             if r.notification_message
