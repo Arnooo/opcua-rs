@@ -248,7 +248,20 @@ cargo test --release -p opcua-rs-server --test throughput -- --ignored --nocaptu
 
 ## Performance
 
-See [BENCHMARKS.md](BENCHMARKS.md).
+Same machine, same opcua-rs load client against both servers, server pinned to one CPU
+(medians of 3 runs — methodology, caveats and how to reproduce in [BENCHMARKS.md](BENCHMARKS.md)):
+
+| Scenario | opcua-rs | node-opcua 2.197.1 |
+|---|---|---|
+| Read, 1 node per request | 59.2k req/s | 28.5k req/s |
+| Read, 100 nodes per request | 1.69M values/s | 0.48M values/s |
+| 10 × 1000 monitored items, 100k changes/s | 99.5k notif/s at 20 % CPU, p99 60 ms | 91.1k notif/s at 88 % CPU, p99 254 ms |
+| New sessions per second (None / Basic256Sha256 SignAndEncrypt) | 2362 / 234 | 39 / 30 |
+| Memory per open session | 36 KiB | 381 KiB |
+| Start-up to ready | 30 ms, 15 MiB | 3.4 s, 192 MiB |
+
+Single shared VPS, client and server on the same host: treat the figures as orders of
+magnitude (±10 % run to run).
 
 ## Crates
 
