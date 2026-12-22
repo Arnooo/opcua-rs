@@ -61,9 +61,10 @@ fn decode_attributes<T: UaStructure>(eo: &ExtensionObject) -> Option<T> {
     }
 }
 
-/// `true` when bit `b` of the mask is set (a mask of 0 means "every attribute").
+/// `true` when bit `b` of the `SpecifiedAttributes` mask is set (unspecified attributes take
+/// their default value).
 fn has(m: u32, b: u32) -> bool {
-    m == 0 || m & b != 0
+    m & b != 0
 }
 
 fn display(m: u32, d: &LocalizedText, browse_name: &str) -> LocalizedText {
