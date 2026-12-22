@@ -616,9 +616,10 @@ fn is_known_type(type_id: &NodeId) -> bool {
     let options = crate::DecodingOptions::default();
     let ctx = super::JsonContext::default();
     let mut probe = JsonDecoder::new(&options, &ctx);
-    type_id
-        .as_ns0_numeric()
-        .is_some_and(|id| crate::generated::registry::json_decode_by_type_id(id, &JsonValue::Object(Vec::new()), &mut probe).is_some())
+    type_id.as_ns0_numeric().is_some_and(|id| {
+        crate::generated::registry::json_decode_by_type_id(id, &JsonValue::Object(Vec::new()), &mut probe)
+            .is_some()
+    })
 }
 
 fn decode_typed(
