@@ -1,0 +1,37 @@
+# opcua-rs fuzz targets
+
+[cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) / libFuzzer targets for everything that
+parses untrusted input. The crate has its own workspace (it needs nightly and is not part of
+the main build); `fuzz/target`, `fuzz/corpus` and `fuzz/artifacts` are git-ignored.
+
+| target | what it exercises | oracle besides "no panic / OOM / timeout" |
+|---|---|---|
+| `service_messages` | `ServiceRequest` / `ServiceResponse::decode_with_type_id`, default `DecodingOptions` | round trip: `byte_len` = encoded size, re-decode, stable re-encode |
+| `builtin_types` | `Variant`, `DataValue`, `ExtensionObject`, `DiagnosticInfo`, `NodeId`, `ExpandedNodeId`, `LocalizedText`, `QualifiedName`, Variant arrays; default and tiny limits (first byte) | round trip |
+| `transport` | `TcpCodec` framing (split reads), Hello / Acknowledge / Error parsing, limit negotiation, `ChunkAssembler` operation sequences | chunk size ≤ limit, assembler buffered bytes / partial messages ≤ limits |
+| `symmetric_open` | `chunk::open_symmetric` (MSG / CLO) for every policy and mode with fixed keys: decryption, HMAC, padding; then request decoding | body inside the chunk |
+| `asymmetric_open` | OPN: `AsymmetricSecurityHeader`, sender certificate chain parsing, `open_asymmetric` with the fixed 2048-bit server key (RSA-OAEP, signature, padding) | |
+| `text_parsing` | `NodeId` / `ExpandedNodeId` / `QualifiedName` / `Guid` `FromStr`, `NodeId::resolve`, `parse_relative_path` | `Display` output parses back to the same value |
+| `nodeset_xml` | `load_nodeset_xml_with_options` (bounded options) into the standard address space | |
+| `server_requests` | a real `opcua-rs-server` on loopback (security None, anonymous session): any decoded request is sent through a real secure channel and dispatched | server-side panics abort the process (libFuzzer panic hook) |
+
+## Running
+
+```sh
+rustup toolchain install nightly --profile minimal
+cargo install cargo-fuzz
+cargo run --manifest-path fuzz/Cargo.toml --bin gen_seeds   # seed corpora
+cargo +nightly fuzz run service_messages -- -max_total_time=300 -rss_limit_mb=2048 -timeout=10
+```
+
+`gen_seeds` writes `fuzz/corpus/<target>/` from the node-opcua recorded packets of the
+integration tests, every service message of the standard dictionary, sample values,
+chunks sealed with the fixed keys of the channel targets, OPN requests sealed for the fixed
+server certificate (node-opcua test fixture) and the NodeSet2 test fixture.
+
+A crash is written to `fuzz/artifacts/<target>/`; reproduce it with
+`cargo +nightly fuzz run <target> fuzz/artifacts/<target>/<file>`, then add a regression test
+in the crate concerned before fixing it.
+
+CI (`.github/workflows/fuzz.yml`) builds all targets on nightly and runs each for 60 s every
+week and on manual dispatch.
