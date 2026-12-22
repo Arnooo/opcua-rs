@@ -1,0 +1,75 @@
+[package]
+name = "opcua-rs-nodesets"
+description = "Companion specification nodesets (DI, Machinery, Robotics...) preprocessed for opcua-rs (port of node-opcua-nodesets)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+include = ["src/**", "snapshots/**", "examples/**", "tests/**", "Cargo.toml", "LICENSE.OPCFoundation.md"]
+
+[lints]
+workspace = true
+
+[dependencies]
+opcua-rs-address-space.workspace = true
+miniz_oxide.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+opcua-rs-types.workspace = true
+
+# One feature per nodeset; a feature enables the nodesets the model requires.
+[features]
+default = []
+# Every nodeset (about 2 MiB of compressed snapshots).
+all = [
+  "adi", "amb", "autoid", "cnc", "commercial-kitchen-equipment", "di", "eumabois", "fx-ac", "fx-cm",
+  "fx-data", "gds", "glass-flat", "i4aas", "ia", "ijt-base", "ijt-tightening", "io-link", "io-link-iodd",
+  "irdi", "isa95", "isa95-jobcontrol", "lads", "machine-tool", "machine-vision", "machinery",
+  "machinery-jobs", "machinery-process-values", "machinery-result", "metal-forming", "packml", "padim",
+  "robotics", "scales", "st-general-types", "st-mss", "weihenstephan", "woodworking",
+]
+di = []
+ia = ["di"]
+machinery = ["di", "ia"]
+machinery-result = []
+isa95-jobcontrol = []
+machinery-jobs = ["isa95-jobcontrol"]
+irdi = []
+padim = ["di", "irdi"]
+machinery-process-values = ["di", "irdi", "padim"]
+adi = ["di"]
+amb = []
+autoid = ["di"]
+cnc = []
+commercial-kitchen-equipment = ["di"]
+fx-data = []
+fx-ac = ["di", "fx-data"]
+fx-cm = ["di", "fx-data"]
+gds = []
+glass-flat = ["di", "machinery"]
+i4aas = []
+ijt-base = ["di", "amb", "ia", "machinery", "machinery-result"]
+ijt-tightening = ["ijt-base"]
+io-link = ["di"]
+io-link-iodd = []
+isa95 = []
+lads = ["di", "amb", "machinery"]
+machine-tool = ["di", "machinery", "ia", "isa95-jobcontrol", "machinery-jobs"]
+machine-vision = []
+metal-forming = ["di", "ia", "machinery", "irdi", "padim", "machinery-process-values", "machine-tool"]
+packml = []
+robotics = ["di", "ia"]
+scales = ["di", "ia", "machinery", "packml"]
+st-general-types = ["di", "ia", "machinery", "isa95-jobcontrol", "machinery-jobs"]
+st-mss = ["st-general-types", "irdi", "padim", "machinery-process-values"]
+weihenstephan = ["di", "machinery", "packml"]
+woodworking = ["di", "machinery", "isa95-jobcontrol", "machinery-jobs"]
+eumabois = ["di", "machinery", "woodworking"]
+
+[package.metadata.docs.rs]
+all-features = true

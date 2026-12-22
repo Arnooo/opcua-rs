@@ -49,11 +49,16 @@
 
 mod address_space;
 mod builder;
+pub mod dynamic;
 mod error;
 mod ids;
+mod instantiate;
 mod node;
+mod node_management;
 mod range;
 mod relative_path;
+mod roles;
+mod security;
 mod server_object;
 mod services;
 mod snapshot;
@@ -63,6 +68,12 @@ pub use address_space::AddressSpace;
 pub use builder::{MethodOptions, NamespaceBuilder, ObjectOptions, VariableOptions};
 pub use error::AddressSpaceError;
 pub use ids::OPC_UA_NAMESPACE;
+pub use instantiate::{
+    InstantiateOptions, MAX_INSTANTIATE_DEPTH, MAX_INSTANTIATE_NODES, ModellingRule, NodeIdStrategy,
+};
+pub use roles::{IdentityCriteria, MAX_ROLE_ENTRIES, MAX_ROLES, RoleClaims, RoleInfo, WellKnownRole};
+pub use security::{ADMIN_ONLY_PERMISSIONS, ALL_PERMISSIONS};
+pub use snapshot::NamespaceSnapshotInfo;
 pub use node::{
     AccessContext, DataTypeAttributes, MethodAttributes, MethodContext, MethodHandler, Node, NodeKind,
     ObjectAttributes, ObjectTypeAttributes, Reference, ReferenceTypeAttributes, ValueGetter, ValueSetter,

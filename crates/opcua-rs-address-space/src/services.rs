@@ -3,7 +3,7 @@
 //! `browseNode`, `browsePath`, `UAMethod`).
 
 use opcua_rs_types::{
-    AccessLevelType, Argument, AttributeId, BrowseDescription, BrowseDirection, BrowsePath, BrowsePathResult,
+    AccessLevelType, AccessRestrictionType, Argument, AttributeId, PermissionType, RolePermissionType, BrowseDescription, BrowseDirection, BrowsePath, BrowsePathResult,
     BrowsePathTarget, DataValue, DateTime, ExpandedNodeId, NodeClass, NodeId, NumericRange, QualifiedName,
     ReferenceDescription, StatusCode, TimestampsToReturn, Variant, VariantTypeId, ViewDescription,
 };
@@ -222,6 +222,44 @@ impl AddressSpace {
         }
     }
 
+    /// Access level and user access level, the latter also masked by the role permissions
+    /// (Read => CurrentRead, Write => CurrentWrite, ReadHistory => HistoryRead,
+    /// Insert/Modify/DeleteHistory => HistoryWrite) when RolePermissions apply.
+    fn user_access(&self, node: &Node, v: &VariableAttributes, ctx: &AccessContext) -> (AccessLevelType, AccessLevelType) {
+        let (access, mut user) = Self::effective_access(v, ctx);
+        if let Some(p) = self.enforced_permissions(&node.node_id, ctx) {
+            let mut mask = !(AccessLevelType::CURRENT_READ.0
+                | AccessLevelType::CURRENT_WRITE.0
+                | AccessLevelType::HISTORY_READ.0
+                | AccessLevelType::HISTORY_WRITE.0);
+            if p.contains(PermissionType::READ) {
+                mask |= AccessLevelType::CURRENT_READ.0;
+            }
+            if p.contains(PermissionType::WRITE) {
+                mask |= AccessLevelType::CURRENT_WRITE.0;
+            }
+            if p.contains(PermissionType::READ_HISTORY) {
+                mask |= AccessLevelType::HISTORY_READ.0;
+            }
+            if p.0 & (PermissionType::INSERT_HISTORY.0 | PermissionType::MODIFY_HISTORY.0 | PermissionType::DELETE_HISTORY.0)
+                != 0
+            {
+                mask |= AccessLevelType::HISTORY_WRITE.0;
+            }
+            user = AccessLevelType(user.0 & mask);
+        }
+        (access, user)
+    }
+
+    /// UserWriteMask, also cleared when the role permissions deny WriteAttribute.
+    fn user_write_mask(&self, node: &Node, ctx: &AccessContext) -> u32 {
+        let m = Self::effective_write_mask(node, ctx);
+        match self.enforced_permissions(&node.node_id, ctx) {
+            Some(p) if !p.contains(PermissionType::WRITE_ATTRIBUTE) => 0,
+            _ => m,
+        }
+    }
+
     // ----------------------------------------------------------------- Read
 
     /// Read one attribute (Read service, one ReadValueId).
@@ -262,6 +300,16 @@ impl AddressSpace {
             if !data_encoding.is_null() {
                 return DataValue::from_status(StatusCode::BAD_DATA_ENCODING_INVALID);
             }
+            if let Some(p) = self.enforced_permissions(id, ctx) {
+                let needed = if attribute == AttributeId::RolePermissions {
+                    PermissionType::READ_ROLE_PERMISSIONS
+                } else {
+                    PermissionType::BROWSE
+                };
+                if !p.contains(needed) {
+                    return DataValue::from_status(StatusCode::BAD_USER_ACCESS_DENIED);
+                }
+            }
             return match self.read_non_value(node, attribute, ctx) {
                 Ok(v) => match range {
                     None => DataValue::new(v),
@@ -275,7 +323,7 @@ impl AddressSpace {
         }
         let mut dv = match &node.kind {
             NodeKind::Variable(v) => {
-                let (access, user) = Self::effective_access(v, ctx);
+                let (access, user) = self.user_access(node, v, ctx);
                 if !access.contains(AccessLevelType::CURRENT_READ) {
                     return DataValue::from_status(StatusCode::BAD_NOT_READABLE);
                 }
@@ -352,7 +400,7 @@ impl AddressSpace {
             (A::DisplayName, _) => Variant::from(node.display_name.clone()),
             (A::Description, _) => Variant::from(node.description.clone()),
             (A::WriteMask, _) => Variant::UInt32(node.write_mask),
-            (A::UserWriteMask, _) => Variant::UInt32(Self::effective_write_mask(node, ctx)),
+            (A::UserWriteMask, _) => Variant::UInt32(self.user_write_mask(node, ctx)),
             (A::IsAbstract, NodeKind::ObjectType(t)) => Variant::Boolean(t.is_abstract),
             (A::IsAbstract, NodeKind::VariableType(t)) => Variant::Boolean(t.is_abstract),
             (A::IsAbstract, NodeKind::ReferenceType(t)) => Variant::Boolean(t.is_abstract),
@@ -371,16 +419,32 @@ impl AddressSpace {
             (A::ArrayDimensions, NodeKind::Variable(v)) => dims_variant(v.array_dimensions.as_deref()),
             (A::ArrayDimensions, NodeKind::VariableType(v)) => dims_variant(v.array_dimensions.as_deref()),
             (A::AccessLevel, NodeKind::Variable(v)) => Variant::Byte(v.access_level.0),
-            (A::UserAccessLevel, NodeKind::Variable(v)) => Variant::Byte(Self::effective_access(v, ctx).1.0),
+            (A::UserAccessLevel, NodeKind::Variable(v)) => Variant::Byte(self.user_access(node, v, ctx).1.0),
             (A::AccessLevelEx, NodeKind::Variable(v)) => Variant::UInt32(u32::from(v.access_level.0)),
             (A::MinimumSamplingInterval, NodeKind::Variable(v)) => {
                 Variant::Double(v.minimum_sampling_interval)
             }
             (A::Historizing, NodeKind::Variable(v)) => Variant::Boolean(v.historizing),
             (A::Executable, NodeKind::Method(m)) => Variant::Boolean(m.executable),
-            (A::UserExecutable, NodeKind::Method(m)) => {
-                Variant::Boolean(m.executable && (ctx.user_is_admin || m.user_executable))
-            }
+            (A::UserExecutable, NodeKind::Method(m)) => Variant::Boolean(
+                m.executable
+                    && (ctx.user_is_admin || m.user_executable)
+                    && self
+                        .enforced_permissions(&node.node_id, ctx)
+                        .is_none_or(|p| p.contains(PermissionType::CALL)),
+            ),
+            (A::RolePermissions, _) => match self.effective_role_permissions(&node.node_id) {
+                Some(list) => role_permissions_variant(list.to_vec()),
+                None => return invalid,
+            },
+            (A::UserRolePermissions, _) => match self.user_role_permissions(&node.node_id, ctx) {
+                Some(list) => role_permissions_variant(list),
+                None => return invalid,
+            },
+            (A::AccessRestrictions, _) => match self.access_restrictions(&node.node_id) {
+                Some(r) => Variant::UInt16(r.0),
+                None => return invalid,
+            },
             (A::DataTypeDefinition, NodeKind::DataType(d)) => match &d.definition {
                 Some(eo) => Variant::from(eo.clone()),
                 None => return invalid,
@@ -434,7 +498,7 @@ impl AddressSpace {
                 StatusCode::BAD_ATTRIBUTE_ID_INVALID
             };
         };
-        let (access, user) = Self::effective_access(v, ctx);
+        let (access, user) = self.user_access(node, v, ctx);
         if !access.contains(AccessLevelType::CURRENT_WRITE) {
             return StatusCode::BAD_NOT_WRITABLE;
         }
@@ -523,6 +587,19 @@ impl AddressSpace {
         let Some(node) = self.nodes.get(id) else {
             return StatusCode::BAD_NODE_ID_UNKNOWN;
         };
+        if matches!(attribute, A::RolePermissions | A::AccessRestrictions) {
+            return self.write_security_attribute(id, attribute, value, ctx);
+        }
+        if let Some(p) = self.enforced_permissions(id, ctx) {
+            let needed = if attribute == A::Historizing {
+                PermissionType::WRITE_HISTORIZING
+            } else {
+                PermissionType::WRITE_ATTRIBUTE
+            };
+            if !p.contains(needed) {
+                return StatusCode::BAD_USER_ACCESS_DENIED;
+            }
+        }
         // attribute must exist on this node class
         if self.read_non_value(node, attribute, ctx).is_err() {
             return StatusCode::BAD_ATTRIBUTE_ID_INVALID;
@@ -592,6 +669,49 @@ impl AddressSpace {
         StatusCode::GOOD
     }
 
+    /// Write RolePermissions / AccessRestrictions: needs the WriteRolePermissions
+    /// permission (SecurityAdmin when no RolePermissions apply) and, for callers without the
+    /// SecurityAdmin role, the corresponding WriteMask / UserWriteMask bit.
+    fn write_security_attribute(
+        &mut self,
+        id: &NodeId,
+        attribute: AttributeId,
+        value: &DataValue,
+        ctx: &AccessContext,
+    ) -> StatusCode {
+        let Some(node) = self.nodes.get(id) else {
+            return StatusCode::BAD_NODE_ID_UNKNOWN;
+        };
+        let bit = write_mask_bit(attribute).unwrap_or(0);
+        if !self.is_security_admin(ctx) {
+            if node.write_mask & bit == 0 {
+                return StatusCode::BAD_NOT_WRITABLE;
+            }
+            if Self::effective_write_mask(node, ctx) & bit == 0 {
+                return StatusCode::BAD_USER_ACCESS_DENIED;
+            }
+        }
+        if !self.has_permission(id, ctx, PermissionType::WRITE_ROLE_PERMISSIONS) {
+            return StatusCode::BAD_USER_ACCESS_DENIED;
+        }
+        let result = match (attribute, value.value.as_ref()) {
+            (AttributeId::AccessRestrictions, Some(Variant::UInt16(r))) => {
+                self.set_access_restrictions(id, Some(AccessRestrictionType(*r)))
+            }
+            (AttributeId::AccessRestrictions, None | Some(Variant::Empty)) => self.set_access_restrictions(id, None),
+            (AttributeId::RolePermissions, None | Some(Variant::Empty)) => self.set_role_permissions(id, None),
+            (AttributeId::RolePermissions, Some(v)) => match role_permissions_from_variant(v) {
+                Some(list) => self.set_role_permissions(id, Some(list)),
+                None => return StatusCode::BAD_TYPE_MISMATCH,
+            },
+            _ => return StatusCode::BAD_TYPE_MISMATCH,
+        };
+        match result {
+            Ok(()) => StatusCode::GOOD,
+            Err(e) => e.status_code(),
+        }
+    }
+
     // ----------------------------------------------------------------- Browse
 
     /// Check the view of a Browse request: the null view is accepted; any other view must
@@ -616,11 +736,18 @@ impl AddressSpace {
         desc: &BrowseDescription,
         ctx: &AccessContext,
     ) -> Result<Vec<ReferenceDescription>, StatusCode> {
-        let _ = ctx;
         let node = self
             .nodes
             .get(&desc.node_id)
             .ok_or(StatusCode::BAD_NODE_ID_UNKNOWN)?;
+        let check_browse = self.has_any_role_permissions();
+        if check_browse
+            && self
+                .enforced_permissions(&desc.node_id, ctx)
+                .is_some_and(|p| !p.contains(PermissionType::BROWSE))
+        {
+            return Err(StatusCode::BAD_NODE_ID_UNKNOWN);
+        }
         let (fwd, inv) = match desc.browse_direction {
             BrowseDirection::Forward => (true, false),
             BrowseDirection::Inverse => (false, true),
@@ -650,6 +777,13 @@ impl AddressSpace {
                 if !ok {
                     continue;
                 }
+            }
+            if check_browse
+                && self
+                    .enforced_permissions(&r.target, ctx)
+                    .is_some_and(|p| !p.contains(PermissionType::BROWSE))
+            {
+                continue;
             }
             let target = self.nodes.get(&r.target);
             let class = target.map_or(NodeClass::Unspecified, Node::node_class);
@@ -834,6 +968,13 @@ impl AddressSpace {
         if !ctx.user_is_admin && !m.user_executable {
             return Err(StatusCode::BAD_USER_ACCESS_DENIED);
         }
+        let denied = |id: &NodeId| {
+            self.enforced_permissions(id, ctx)
+                .is_some_and(|p| !p.contains(PermissionType::CALL))
+        };
+        if denied(object_id) || denied(method_id) {
+            return Err(StatusCode::BAD_USER_ACCESS_DENIED);
+        }
         let handler = match &m.handler {
             Some(h) => h.clone(),
             None => owners
@@ -858,6 +999,30 @@ impl AddressSpace {
         };
         let value = self.current_value(id);
         arguments_from_variant(value.as_ref().and_then(|v| v.value.as_ref()))
+    }
+}
+
+fn role_permissions_variant(list: Vec<RolePermissionType>) -> Variant {
+    let list: Vec<opcua_rs_types::ExtensionObject> =
+        list.into_iter().map(opcua_rs_types::ExtensionObject::from_value).collect();
+    Variant::Array(Box::new(opcua_rs_types::VariantArray::new(list.into())))
+}
+
+/// Decode a RolePermissions value (array of `RolePermissionType` extension objects).
+pub(crate) fn role_permissions_from_variant(v: &Variant) -> Option<Vec<RolePermissionType>> {
+    let decode = |eo: &opcua_rs_types::ExtensionObject| {
+        eo.inner_as::<RolePermissionType>().cloned().or_else(|| {
+            eo.decode_inner::<RolePermissionType>(&opcua_rs_types::DecodingOptions::default())
+                .ok()
+        })
+    };
+    match v {
+        Variant::ExtensionObject(eo) => decode(eo).map(|r| vec![r]),
+        Variant::Array(a) => match &a.values {
+            opcua_rs_types::ArrayValues::ExtensionObject(list) => list.iter().map(decode).collect(),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
