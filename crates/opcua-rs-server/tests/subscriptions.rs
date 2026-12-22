@@ -741,3 +741,59 @@ async fn triggering_reports_sampling_items() {
         Some(Variant::from("changed"))
     );
 }
+
+#[tokio::test]
+async fn transfer_subscriptions() {
+    let server = start().await;
+    let a = Client::user(&server, "user1", PASSWORD).await;
+    let s = a.create_subscription(100.0, 300, 10).await;
+    a.monitor(
+        s.subscription_id,
+        &server.nodes.double,
+        1,
+        0.0,
+        10,
+        ExtensionObject::null(),
+    )
+    .await;
+    assert_eq!(values(&a.collect(1, 1, 5 * SECOND).await), vec![0.0]);
+    let transfer = |c: &Client| TransferSubscriptionsRequest {
+        request_header: c.header(),
+        subscription_ids: Some(vec![s.subscription_id, 9999]),
+        send_initial_values: true,
+    };
+    // another user may not take it
+    let other = Client::anonymous(&server).await;
+    let r = other.send(transfer(&other)).await;
+    let ServiceResponse::TransferSubscriptions(r) = r else {
+        panic!("{r:?}")
+    };
+    let res = r.results.unwrap();
+    assert_eq!(res[0].status_code, StatusCode::BAD_USER_ACCESS_DENIED);
+    assert_eq!(res[1].status_code, StatusCode::BAD_SUBSCRIPTION_ID_INVALID);
+    // a parked publish of the old session receives GoodSubscriptionTransferred
+    let parked = {
+        let channel = a.channel.clone();
+        let req = a.publish_request(vec![]);
+        tokio::spawn(async move { channel.send(req.into()).await.unwrap() })
+    };
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let b = Client::user(&server, "user1", PASSWORD).await;
+    let r = b.send(transfer(&b)).await;
+    let ServiceResponse::TransferSubscriptions(r) = r else {
+        panic!("{r:?}")
+    };
+    assert!(r.results.unwrap()[0].status_code.is_good());
+    let ServiceResponse::Publish(p) = parked.await.unwrap() else {
+        panic!()
+    };
+    // either the transfer notice or a keep-alive sent just before the transfer
+    if let Some(data) = p.notification_message.notification_data {
+        let st: StatusChangeNotification = data[0].decode_inner(&DecodingOptions::default()).unwrap();
+        assert_eq!(st.status, StatusCode::GOOD_SUBSCRIPTION_TRANSFERRED);
+    }
+    // the new session gets the initial value again, then the changes
+    assert_eq!(values(&b.collect(1, 1, 5 * SECOND).await), vec![0.0]);
+    server.set_value(&server.nodes.double, 4.0f64);
+    assert_eq!(values(&b.collect(1, 1, 5 * SECOND).await), vec![4.0]);
+}

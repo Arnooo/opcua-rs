@@ -509,3 +509,66 @@ async fn shutdown_state_is_visible() {
         Some(Variant::Int32(ServerState::Shutdown.as_i32()))
     );
 }
+
+#[tokio::test]
+async fn x509_user_token() {
+    use opcua_rs_crypto::{Certificate, OwnCertificateParams, PrivateKey, create_self_signed_certificate};
+    use opcua_rs_server::{UserIdentity, X509UserStore};
+    let (user_cert, user_key) =
+        create_self_signed_certificate(&OwnCertificateParams::new("urn:user:alice", "alice")).unwrap();
+    let (other_cert, other_key) =
+        create_self_signed_certificate(&OwnCertificateParams::new("urn:user:mallory", "mallory")).unwrap();
+    let store = X509UserStore::new().with(&user_cert, UserIdentity::admin("alice"));
+    let server = start_with(move |b| b.x509_users(store)).await;
+    let mut c = Client::connect(&server, SecurityPolicy::None, MessageSecurityMode::None).await;
+    c.create_session().await;
+    let policy = c.endpoints[0]
+        .user_identity_tokens
+        .iter()
+        .flatten()
+        .find(|t| t.token_type == UserTokenType::Certificate)
+        .cloned()
+        .unwrap();
+    assert_eq!(
+        policy.security_policy_uri.as_str(),
+        SecurityPolicy::Basic256Sha256.uri()
+    );
+    let token = |cert: &Certificate| {
+        ExtensionObject::from_value(X509IdentityToken {
+            policy_id: policy.policy_id.clone(),
+            certificate_data: ByteString::from(cert.to_der()),
+        })
+    };
+    let sign = |c: &Client, key: &PrivateKey| {
+        let p = SecurityPolicy::Basic256Sha256;
+        let mut data = c.server_certificate.as_ref().unwrap().to_der();
+        data.extend_from_slice(&c.server_nonce);
+        SignatureData {
+            algorithm: p.asymmetric_signature_algorithm_uri().into(),
+            signature: ByteString::from(p.asymmetric_sign(key, &data).unwrap()),
+        }
+    };
+    let activate = |c: &Client, token: ExtensionObject, signature: SignatureData| ActivateSessionRequest {
+        request_header: c.header(),
+        user_identity_token: token,
+        user_token_signature: signature,
+        ..Default::default()
+    };
+    // signed with another key
+    let r = c
+        .send(activate(&c, token(&user_cert), sign(&c, &other_key)))
+        .await;
+    assert_eq!(r.service_result(), StatusCode::BAD_USER_SIGNATURE_INVALID);
+    // unknown certificate
+    let r = c
+        .send(activate(&c, token(&other_cert), sign(&c, &other_key)))
+        .await;
+    assert_eq!(r.service_result(), StatusCode::BAD_IDENTITY_TOKEN_REJECTED);
+    // accepted, administrator
+    let r = c.send(activate(&c, token(&user_cert), sign(&c, &user_key))).await;
+    assert!(r.service_result().is_good(), "{}", r.service_result());
+    assert_eq!(
+        c.write_value(&server.nodes.admin_only, 3i32).await,
+        StatusCode::GOOD
+    );
+}
