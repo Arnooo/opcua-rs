@@ -883,7 +883,9 @@ dependencies = [
  "opcua-rs-server",
  "opcua-rs-transport",
  "opcua-rs-types",
+ "rcgen",
  "tempfile",
+ "time",
  "tokio",
 ]
 

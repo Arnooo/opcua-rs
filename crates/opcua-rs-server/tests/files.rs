@@ -231,6 +231,13 @@ async fn open_mode_rules() {
     assert_eq!(f.open(WRITE).await, Err(StatusCode::BAD_NOT_WRITABLE));
     f.close(w).await.unwrap();
     f.open(READ).await.unwrap();
+    // with the methods of the type, as some clients do
+    let mut by_type = f.with(&c);
+    by_type
+        .methods
+        .insert("Open".into(), MethodId::FileType_Open.into());
+    by_type.open(READ).await.unwrap();
+    assert_eq!(by_type.open(WRITE).await, Err(StatusCode::BAD_NOT_WRITABLE));
     server.handle.shutdown().await;
 }
 

@@ -1024,6 +1024,20 @@ impl AddressSpace {
         if !owners.iter().any(|o| is_component_of(o)) {
             return Err(StatusCode::BAD_METHOD_INVALID);
         }
+        // the method of a type called on an instance is the one of the instance, with its
+        // permissions, when it has its own
+        if !is_component_of(object) {
+            // a component of the object (HasComponent): the second call never gets here
+            let own = object
+                .references
+                .iter()
+                .filter(|r| r.is_forward && self.is_subtype_of(&r.reference_type, &ids::HAS_COMPONENT))
+                .filter_map(|r| self.nodes.get(&r.target))
+                .find(|n| n.as_method().is_some() && n.browse_name == method.browse_name);
+            if let Some(own) = own {
+                return self.method_handler_for(object_id, &own.node_id, ctx);
+            }
+        }
         if !m.executable {
             return Err(StatusCode::BAD_NOT_EXECUTABLE);
         }

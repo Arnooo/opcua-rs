@@ -12,7 +12,7 @@
     "test": "node run.mjs",
     "test:server": "node run.mjs --only server",
     "test:client": "node run.mjs --only client",
-    "test:scenarios": "node scenarios/model/run.mjs && node scenarios/events/run.mjs && node scenarios/history/run.mjs",
+    "test:scenarios": "node scenarios/model/run.mjs && node scenarios/events/run.mjs && node scenarios/history/run.mjs && node scenarios/files/run.mjs",
     "sample-server": "node sample_server.mjs"
   },
   "dependencies": {
