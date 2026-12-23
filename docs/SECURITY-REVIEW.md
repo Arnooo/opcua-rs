@@ -138,7 +138,7 @@ aggregate filters are bounded per item and for the whole server, and forgotten w
 changes. FindAlias works within a budget and filters its result by the Browse permission. The command
 line refuses unknown certificates and unprotected endpoints by default, takes no secret as an argument,
 and removes the control, bidirectional and invisible characters of everything it prints. Fuzz target
-`decode`: @@FUZZ@@.
+`decode`: 3 min, 909 349 executions, 10 848 edges / 21 118 features, no crash.
 
 Other points checked: ephemeral keys are given for the policy of the channel only, signed, used for
 one successful activation, and bound to the session; the secret is verified (client signature

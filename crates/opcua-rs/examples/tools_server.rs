@@ -108,7 +108,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         n += 1;
         let mut space = handle.address_space().write();
         space.set_value(&ramp, DataValue::new_now(f64::from(n)));
-        if n % 10 == 0 {
+        if n.is_multiple_of(10) {
             space.raise_event(
                 &ObjectId::Server.into(),
                 &ObjectTypeId::BaseEventType.into(),
