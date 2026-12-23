@@ -78,7 +78,7 @@ pub enum NodeIdStrategy {
     #[default]
     Numeric,
     /// Stable string ids built from the browse path: the root id is
-    /// [`InstantiateOptions::node_id`] (its string identifier) or the browse name of the root;
+    /// [`InstantiateOptions::node_id`] (its string or GUID identifier) or the browse name of the root;
     /// a child id is `<parent id>-<child browse name>` (node-opcua convention).
     BrowsePath,
 }
@@ -434,6 +434,7 @@ impl AddressSpace {
             }
             string_ids.push(match &id.identifier {
                 Identifier::String(s) => s.as_str().to_owned(),
+                Identifier::Guid(g) => g.to_string(),
                 _ => opts.browse_name.name.as_str().to_owned(),
             });
             if let Some(p) = plan.get_mut(i) {

@@ -5,22 +5,32 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use opcua_rs_crypto::{Certificate, decrypt_user_secret, random_bytes, zeroize::Zeroizing};
+use opcua_rs_crypto::{
+    Certificate, decrypt_ecc_user_secret, decrypt_user_secret, random_bytes, zeroize::Zeroizing,
+};
 use opcua_rs_secure_channel::{MessageSecurityMode, SecurityPolicy};
+use opcua_rs_types::additional_header::read_ecdh_policy_uri;
 use opcua_rs_types::{
-    ActivateSessionRequest, ActivateSessionResponse, AnonymousIdentityToken, ByteString, CancelRequest,
-    CancelResponse, CloseSessionRequest, CloseSessionResponse, CreateSessionRequest, CreateSessionResponse,
-    ExtensionObject, Guid, NodeId, ResponseHeader, ServiceResponse, SignatureData, StatusCode, UaStructure,
+    ActivateSessionRequest, ActivateSessionResponse, AnonymousIdentityToken, ApplicationDescription,
+    ByteString, CancelRequest, CancelResponse, CloseSessionRequest, CloseSessionResponse,
+    CreateSessionRequest, CreateSessionResponse, DecodingOptions, ExtensionObject, ExtensionObjectBody, Guid,
+    LocalizedText, NodeId, ResponseHeader, ServiceResponse, SignatureData, StatusCode, UaString, UaStructure,
     UserNameIdentityToken, UserTokenPolicy, UserTokenType, X509IdentityToken,
 };
 
 use super::fault;
+use crate::access;
 use crate::auth::SessionIdentity;
+use crate::identities::{key_for_create_session, renew_after_activation};
 use crate::server::{Connection, ServerInner};
-use crate::session::{Session, SessionState};
+use crate::session::{ClientInfo, Session, SessionState};
 
 const NONCE_LENGTH: usize = 32;
 const MAX_SESSION_NAME: usize = 256;
+/// Bytes kept of each client-provided text (diagnostics).
+const MAX_CLIENT_TEXT: usize = 4096;
+const MAX_LOCALE_IDS: usize = 32;
+const MAX_USER_HISTORY: usize = 16;
 
 fn revise_timeout(inner: &ServerInner, requested_ms: f64) -> Duration {
     let l = &inner.config.limits;
@@ -42,6 +52,14 @@ fn security_rejected(
         .security_rejected_sessions
         .fetch_add(1, Ordering::Relaxed);
     fault(header, status)
+}
+
+/// The algorithm of a SignatureData, null for the ECC policies.
+fn signature_algorithm(policy: SecurityPolicy) -> UaString {
+    match policy.signature_data_algorithm() {
+        "" => UaString::null(),
+        uri => uri.into(),
+    }
 }
 
 /// CreateSession.
@@ -80,16 +98,18 @@ pub(crate) fn create_session(
             return security_rejected(inner, h, StatusCode::BAD_NONCE_INVALID);
         }
     }
+    // the certificate this channel was opened with (one per key type)
+    let own = inner.identities.for_channel(policy);
     let server_nonce = random_bytes(NONCE_LENGTH);
     let server_signature = if secure {
-        let (Some(key), Some(cert)) = (&inner.private_key, &client_certificate) else {
+        let (Some(own), Some(cert)) = (own, &client_certificate) else {
             return security_rejected(inner, h, StatusCode::BAD_SECURITY_CHECKS_FAILED);
         };
         let mut data = cert.as_der().to_vec();
         data.extend_from_slice(r.client_nonce.as_bytes());
-        match policy.asymmetric_sign(key, &data) {
+        match policy.asymmetric_sign(&own.key, &data) {
             Ok(sig) => SignatureData {
-                algorithm: policy.asymmetric_signature_algorithm_uri().into(),
+                algorithm: signature_algorithm(policy),
                 signature: ByteString::from(sig),
             },
             Err(_) => return security_rejected(inner, h, StatusCode::BAD_SECURITY_CHECKS_FAILED),
@@ -98,6 +118,17 @@ pub(crate) fn create_session(
         SignatureData::default()
     };
     let timeout = revise_timeout(inner, r.requested_session_timeout);
+    // ephemeral key for the password of an ECC user token (OPC 10000-6 §6.8.2)
+    let token_types: Vec<UserTokenType> = inner
+        .endpoint_for(policy, conn.info.mode)
+        .and_then(|e| e.user_identity_tokens)
+        .unwrap_or_default()
+        .iter()
+        .map(|t| t.token_type)
+        .collect();
+    let requested_policy = read_ecdh_policy_uri(&h.additional_header, &inner.decoding);
+    let (user_token_key, key_header) =
+        key_for_create_session(policy, own, requested_policy.as_ref(), &token_types);
     let session_id = {
         let mut b = [0u8; 16];
         for (d, s) in b.iter_mut().zip(random_bytes(16)) {
@@ -123,6 +154,12 @@ pub(crate) fn create_session(
         name,
         timeout,
         client_certificate,
+        ClientInfo {
+            description: bounded_description(r.client_description),
+            server_uri: bounded(r.server_uri),
+            endpoint_url: bounded(r.endpoint_url),
+            max_response_message_size: r.max_response_message_size,
+        },
         SessionState {
             channel_id: conn.info.channel_id,
             policy,
@@ -130,7 +167,12 @@ pub(crate) fn create_session(
             activated: false,
             identity: None,
             server_nonce: server_nonce.clone(),
-            access: opcua_rs_address_space::AccessContext::anonymous(),
+            access: opcua_rs_address_space::AccessContext::anonymous().with_roles(Vec::new()),
+            role_claims: Default::default(),
+            extra_roles: Vec::new(),
+            user_token_key,
+            locale_ids: Vec::new(),
+            user_history: Vec::new(),
         },
     ));
     match inner
@@ -154,15 +196,15 @@ pub(crate) fn create_session(
     inner.metrics.cumulated_sessions.fetch_add(1, Ordering::Relaxed);
     tracing::info!(session = %session_id, name = %session.name, timeout_ms = timeout.as_millis(), "session created");
     CreateSessionResponse {
-        response_header: ResponseHeader::new(h, StatusCode::GOOD),
+        response_header: ResponseHeader {
+            additional_header: key_header,
+            ..ResponseHeader::new(h, StatusCode::GOOD)
+        },
         session_id,
         authentication_token: auth_token,
         revised_session_timeout: timeout.as_secs_f64() * 1000.0,
         server_nonce: ByteString::from(server_nonce),
-        server_certificate: inner
-            .certificate
-            .as_ref()
-            .map_or_else(ByteString::null, |c| ByteString::from(c.to_der())),
+        server_certificate: own.map_or_else(ByteString::null, |i| ByteString::from(i.certificate.to_der())),
         server_endpoints: Some(inner.endpoints()),
         server_software_certificates: None,
         server_signature,
@@ -195,20 +237,126 @@ fn token_security_policy(
     }
 }
 
+/// The identity token of a request, without leaving a copy of it (it may hold a password).
+fn take_token<T: UaStructure>(token: ExtensionObject, opts: &DecodingOptions) -> Result<T, StatusCode> {
+    match token.body {
+        ExtensionObjectBody::Decoded(b) => b.into_any().downcast::<T>().map(|t| *t).ok(),
+        body => {
+            let type_id = token.type_id;
+            ExtensionObject { type_id, body }.decode_inner(opts).ok()
+        }
+    }
+    .ok_or(StatusCode::BAD_IDENTITY_TOKEN_INVALID)
+}
+
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, StatusCode> {
     tokio::task::spawn_blocking(f)
         .await
         .map_err(|_| StatusCode::BAD_INTERNAL_ERROR)
 }
 
+/// A verified user identity token.
+struct Authenticated {
+    identity: SessionIdentity,
+    /// Subject of the user certificate.
+    subject: Option<String>,
+    /// Roles given by the authenticator.
+    roles: Vec<NodeId>,
+}
+
+impl Authenticated {
+    fn anonymous() -> Self {
+        Self {
+            identity: SessionIdentity::Anonymous,
+            subject: None,
+            roles: Vec::new(),
+        }
+    }
+}
+
+/// Client-provided text kept in the session: bounded.
+fn bounded(s: UaString) -> UaString {
+    if s.as_str().len() <= MAX_CLIENT_TEXT {
+        s
+    } else {
+        UaString::from(s.as_str().chars().take(MAX_CLIENT_TEXT / 4).collect::<String>())
+    }
+}
+
+/// The ClientDescription kept in the session, without what the client has no use for.
+fn bounded_description(d: ApplicationDescription) -> ApplicationDescription {
+    ApplicationDescription {
+        application_uri: bounded(d.application_uri),
+        product_uri: bounded(d.product_uri),
+        application_name: LocalizedText {
+            locale: bounded(d.application_name.locale),
+            text: bounded(d.application_name.text),
+        },
+        application_type: d.application_type,
+        ..Default::default()
+    }
+}
+
+/// The password of a UserNameIdentityToken, decrypted as its security policy requires.
+async fn decrypt_password(
+    inner: &Arc<ServerInner>,
+    session: &Session,
+    conn: &Connection,
+    sec: SecurityPolicy,
+    secret: Zeroizing<Vec<u8>>,
+    server_nonce: &[u8],
+) -> Result<Zeroizing<Vec<u8>>, StatusCode> {
+    let invalid = StatusCode::BAD_IDENTITY_TOKEN_INVALID;
+    let nonce = server_nonce.to_vec();
+    let _permit = inner
+        .auth_permits
+        .acquire()
+        .await
+        .map_err(|_| StatusCode::BAD_INTERNAL_ERROR)?;
+    if sec.is_ecc() {
+        // EccEncryptedSecret for the ephemeral key given to this session, signed by the client
+        // application of this channel
+        let sender = conn.info.remote_certificate.clone().ok_or(invalid)?;
+        let key = {
+            let st = session.state.lock();
+            let k = st.user_token_key.as_ref().filter(|k| k.policy == sec);
+            k.map(|k| k.key.clone()).ok_or(invalid)?
+        };
+        let ephemeral = key.clone();
+        let password =
+            blocking(move || decrypt_ecc_user_secret(sec, &ephemeral, &sender, &secret, &nonce)).await?;
+        let password = password.map_err(|e| {
+            tracing::debug!(error = %e, "user secret refused");
+            invalid
+        })?;
+        if let Some(k) = session.state.lock().user_token_key.as_mut()
+            && Arc::ptr_eq(&k.key, &key)
+        {
+            k.used = true;
+        }
+        return Ok(password);
+    }
+    // on a None channel the token is encrypted with the default (RSA) certificate
+    let own = inner
+        .identities
+        .for_channel(conn.info.policy)
+        .filter(|i| sec.check_private_key(&i.key).is_ok())
+        .ok_or(invalid)?;
+    let key = own.key.clone();
+    blocking(move || decrypt_user_secret(sec, &key, &secret, &nonce))
+        .await?
+        .map_err(|_| invalid)
+}
+
 /// Checks the user identity token of an ActivateSession request.
 async fn identify(
     inner: &Arc<ServerInner>,
+    session: &Session,
     conn: &Connection,
-    token: &ExtensionObject,
+    token: ExtensionObject,
     user_token_signature: &SignatureData,
     server_nonce: &[u8],
-) -> Result<SessionIdentity, StatusCode> {
+) -> Result<Authenticated, StatusCode> {
     let info = &conn.info;
     let policies = inner
         .endpoint_for(info.policy, info.mode)
@@ -218,22 +366,22 @@ async fn identify(
     if token.is_null() {
         // a null token is an anonymous token
         return find_policy(&policies, "", UserTokenType::Anonymous)
-            .map(|_| SessionIdentity::Anonymous)
+            .map(|_| Authenticated::anonymous())
             .ok_or(StatusCode::BAD_IDENTITY_TOKEN_INVALID);
     }
-    let type_id = &token.type_id;
+    let type_id = &token.type_id.clone();
     if *type_id == AnonymousIdentityToken::binary_encoding_id() {
         let t: AnonymousIdentityToken = token
             .decode_inner(opts)
             .map_err(|_| StatusCode::BAD_IDENTITY_TOKEN_INVALID)?;
         find_policy(&policies, t.policy_id.as_str(), UserTokenType::Anonymous)
             .ok_or(StatusCode::BAD_IDENTITY_TOKEN_INVALID)?;
-        return Ok(SessionIdentity::Anonymous);
+        return Ok(Authenticated::anonymous());
     }
     if *type_id == UserNameIdentityToken::binary_encoding_id() {
-        let t: UserNameIdentityToken = token
-            .decode_inner(opts)
-            .map_err(|_| StatusCode::BAD_IDENTITY_TOKEN_INVALID)?;
+        let t = take_token::<UserNameIdentityToken>(token, opts)?;
+        // may be a clear-text password: wiped when dropped
+        let secret = Zeroizing::new(t.password.into_inner().unwrap_or_default());
         let policy = find_policy(&policies, t.policy_id.as_str(), UserTokenType::UserName)
             .ok_or(StatusCode::BAD_IDENTITY_TOKEN_INVALID)?;
         let authenticator = inner
@@ -242,7 +390,6 @@ async fn identify(
             .clone()
             .ok_or(StatusCode::BAD_IDENTITY_TOKEN_INVALID)?;
         let sec = token_security_policy(policy, info.policy)?;
-        let secret = t.password.as_bytes().to_vec();
         let password: Zeroizing<Vec<u8>> = if sec.is_none() {
             if info.mode != MessageSecurityMode::SignAndEncrypt && !inner.config.allow_plaintext_password {
                 tracing::warn!("clear-text password refused on an unencrypted channel");
@@ -251,24 +398,12 @@ async fn identify(
             if !t.encryption_algorithm.as_str().is_empty() {
                 return Err(StatusCode::BAD_IDENTITY_TOKEN_INVALID);
             }
-            Zeroizing::new(secret)
+            secret
         } else {
             if t.encryption_algorithm.as_str() != sec.asymmetric_encryption_algorithm_uri() {
                 return Err(StatusCode::BAD_IDENTITY_TOKEN_INVALID);
             }
-            let key = inner
-                .private_key
-                .clone()
-                .ok_or(StatusCode::BAD_IDENTITY_TOKEN_INVALID)?;
-            let nonce = server_nonce.to_vec();
-            let _permit = inner
-                .auth_permits
-                .acquire()
-                .await
-                .map_err(|_| StatusCode::BAD_INTERNAL_ERROR)?;
-            blocking(move || decrypt_user_secret(sec, &key, &secret, &nonce))
-                .await?
-                .map_err(|_| StatusCode::BAD_IDENTITY_TOKEN_INVALID)?
+            decrypt_password(inner, session, conn, sec, secret, server_nonce).await?
         };
         let user = t.user_name.as_str().to_owned();
         let ip = info.remote_addr.map(|a| a.ip());
@@ -285,12 +420,21 @@ async fn identify(
                 .acquire()
                 .await
                 .map_err(|_| StatusCode::BAD_INTERNAL_ERROR)?;
-            blocking(move || authenticator.authenticate(&name, &password)).await?
+            blocking(move || {
+                let user = authenticator.authenticate(&name, &password)?;
+                let roles = authenticator.roles(&user);
+                Ok::<_, StatusCode>((user, roles))
+            })
+            .await?
         };
         return match result {
-            Ok(identity) => {
+            Ok((user, roles)) => {
                 inner.throttle.success(ip);
-                Ok(SessionIdentity::UserName(identity))
+                Ok(Authenticated {
+                    identity: SessionIdentity::UserName(user),
+                    subject: None,
+                    roles,
+                })
             }
             Err(status) => {
                 inner.throttle.failure(ip);
@@ -322,20 +466,30 @@ async fn identify(
         let cert = Certificate::from_der(t.certificate_data.as_bytes())
             .map_err(|_| StatusCode::BAD_IDENTITY_TOKEN_INVALID)?;
         let own = inner
-            .certificate
-            .as_ref()
+            .identities
+            .for_channel(info.policy)
             .ok_or(StatusCode::BAD_IDENTITY_TOKEN_INVALID)?;
-        if user_token_signature.algorithm.as_str() != sec.asymmetric_signature_algorithm_uri() {
+        if !sec.accepts_signature_algorithm(user_token_signature.algorithm.as_str()) {
             return Err(StatusCode::BAD_USER_SIGNATURE_INVALID);
         }
-        let mut data = own.as_der().to_vec();
+        let mut data = own.certificate.as_der().to_vec();
         data.extend_from_slice(server_nonce);
         sec.asymmetric_verify(&cert, &data, user_token_signature.signature.as_bytes())
             .map_err(|_| StatusCode::BAD_USER_SIGNATURE_INVALID)?;
         let thumbprint = cert.thumbprint();
+        let subject = cert.subject().to_string();
         let ip = info.remote_addr.map(|a| a.ip());
-        return match blocking(move || authenticator.authenticate_certificate(&cert)).await? {
-            Ok(identity) => Ok(SessionIdentity::Certificate(identity, thumbprint)),
+        let result = blocking(move || {
+            let user = authenticator.authenticate_certificate(&cert)?;
+            let roles = authenticator.roles(&user);
+            Ok::<_, StatusCode>((user, roles))
+        });
+        return match result.await? {
+            Ok((user, roles)) => Ok(Authenticated {
+                identity: SessionIdentity::Certificate(user, thumbprint),
+                subject: Some(subject),
+                roles,
+            }),
             Err(status) => {
                 inner.metrics.failed_logins.fetch_add(1, Ordering::Relaxed);
                 tracing::warn!(remote = ?ip, %status, "X.509 user certificate refused");
@@ -361,7 +515,7 @@ pub(crate) async fn activate_session(
         return fault(h, StatusCode::BAD_SESSION_ID_INVALID);
     };
     let info = &conn.info;
-    let (activated, channel_id, nonce, previous) = {
+    let (activated, old_channel_id, nonce, previous) = {
         let st = session.state.lock();
         (
             st.activated,
@@ -370,7 +524,7 @@ pub(crate) async fn activate_session(
             st.identity.clone(),
         )
     };
-    let rebind = channel_id != info.channel_id;
+    let rebind = old_channel_id != info.channel_id;
     if rebind {
         if !activated {
             return security_rejected(inner, h, StatusCode::BAD_SECURE_CHANNEL_ID_INVALID);
@@ -386,13 +540,14 @@ pub(crate) async fn activate_session(
         }
     }
     if !info.policy.is_none() {
-        let (Some(client_cert), Some(own)) = (&session.client_certificate, &inner.certificate) else {
+        let own = inner.identities.for_policy(info.policy);
+        let (Some(client_cert), Some(own)) = (&session.client_certificate, own) else {
             return security_rejected(inner, h, StatusCode::BAD_SECURITY_CHECKS_FAILED);
         };
         let sig = &r.client_signature;
-        let mut data = own.as_der().to_vec();
+        let mut data = own.certificate.as_der().to_vec();
         data.extend_from_slice(&nonce);
-        if sig.algorithm.as_str() != info.policy.asymmetric_signature_algorithm_uri()
+        if !info.policy.accepts_signature_algorithm(sig.algorithm.as_str())
             || info
                 .policy
                 .asymmetric_verify(client_cert, &data, sig.signature.as_bytes())
@@ -402,16 +557,17 @@ pub(crate) async fn activate_session(
             return security_rejected(inner, h, StatusCode::BAD_APPLICATION_SIGNATURE_INVALID);
         }
     }
-    let identity = match identify(
+    let authenticated = match identify(
         inner,
+        &session,
         conn,
-        &r.user_identity_token,
+        r.user_identity_token,
         &r.user_token_signature,
         &nonce,
     )
     .await
     {
-        Ok(i) => i,
+        Ok(a) => a,
         Err(status) => {
             inner.metrics.rejected_sessions.fetch_add(1, Ordering::Relaxed);
             inner
@@ -422,6 +578,11 @@ pub(crate) async fn activate_session(
             return fault(h, status);
         }
     };
+    let Authenticated {
+        identity,
+        subject,
+        roles: extra_roles,
+    } = authenticated;
     if identity == SessionIdentity::Anonymous && !inner.config.allow_anonymous {
         return security_rejected(inner, h, StatusCode::BAD_IDENTITY_TOKEN_INVALID);
     }
@@ -430,20 +591,66 @@ pub(crate) async fn activate_session(
         return security_rejected(inner, h, StatusCode::BAD_USER_ACCESS_DENIED);
     }
     let new_nonce = random_bytes(NONCE_LENGTH);
-    let access = identity.access_context();
-    {
+    let role_claims = access::role_claims(inner, &identity, subject, info);
+    let requested_policy = read_ecdh_policy_uri(&h.additional_header, &inner.decoding);
+    let user_changed = previous.as_ref().is_some_and(|p| *p != identity);
+    let (weaker, key_header) = {
+        // the roles are resolved and stored under the address space lock: a concurrent change
+        // of the role configuration is seen either here or by `access::refresh_roles`
+        let space = inner.address_space.read();
+        let access = access::access_context(&space, &identity, &role_claims, &extra_roles, info.mode);
         let mut st = session.state.lock();
+        if st.server_nonce != nonce {
+            // another ActivateSession completed meanwhile: this one was verified against the
+            // previous nonce and user
+            drop(st);
+            drop(space);
+            return security_rejected(inner, h, StatusCode::BAD_NONCE_INVALID);
+        }
+        let weaker = st.activated && access::is_weaker(access.channel, st.access.channel);
         st.channel_id = info.channel_id;
         st.policy = info.policy;
         st.mode = info.mode;
         st.activated = true;
         st.identity = Some(identity.clone());
         st.server_nonce = new_nonce.clone();
-        st.access = access.clone();
+        st.access = access;
+        st.role_claims = role_claims;
+        st.extra_roles = extra_roles;
+        if let Some(l) = r.locale_ids.filter(|l| !l.is_empty()) {
+            st.locale_ids = l.into_iter().take(MAX_LOCALE_IDS).map(bounded).collect();
+        }
+        let user = UaString::from(identity.user_name().unwrap_or(""));
+        if st.user_history.last() != Some(&user) {
+            if st.user_history.len() >= MAX_USER_HISTORY {
+                st.user_history.remove(0);
+            }
+            st.user_history.push(user);
+        }
+        let key_header = renew_after_activation(
+            &mut st.user_token_key,
+            info.policy,
+            inner.identities.for_policy(info.policy),
+            requested_policy.as_ref(),
+        );
+        (weaker, key_header)
+    };
+    if inner.sessions.get(&h.authentication_token).is_none() {
+        // closed or evicted while the user token was being checked
+        session.state.lock().activated = false;
+        return fault(h, StatusCode::BAD_SESSION_ID_INVALID);
     }
-    for sub in session.subscriptions.all() {
-        sub.state.lock().access = access.clone();
+    inner.update_channel_binding(info.channel_id);
+    if rebind {
+        inner.update_channel_binding(old_channel_id);
     }
+    if user_changed {
+        // browse results computed for the previous user
+        session.continuation_points.lock().clear();
+    }
+    // values read for another user, or for a better protected channel, are not delivered
+    session.propagate_access(&inner.env, user_changed || weaker);
+    crate::diagnostics::add_session(inner, &session);
     session.touch();
     tracing::info!(
         session = %session.session_id,
@@ -453,7 +660,10 @@ pub(crate) async fn activate_session(
     );
     let n = r.client_software_certificates.as_ref().map_or(0, Vec::len);
     ActivateSessionResponse {
-        response_header: ResponseHeader::new(h, StatusCode::GOOD),
+        response_header: ResponseHeader {
+            additional_header: key_header,
+            ..ResponseHeader::new(h, StatusCode::GOOD)
+        },
         server_nonce: ByteString::from(new_nonce),
         results: Some(vec![StatusCode::GOOD; n]),
         diagnostic_infos: None,
@@ -477,11 +687,9 @@ pub(crate) async fn close_session(
     if inner.sessions.remove(&h.authentication_token).is_some() {
         inner.metrics.sessions.fetch_sub(1, Ordering::Relaxed);
     }
-    session
-        .subscriptions
-        .close(&inner.env, StatusCode::BAD_SESSION_CLOSED)
+    inner
+        .session_closed(&session, StatusCode::BAD_SESSION_CLOSED)
         .await;
-    session.continuation_points.lock().clear();
     tracing::info!(session = %session.session_id, "session closed");
     CloseSessionResponse {
         response_header: ResponseHeader::new(h, StatusCode::GOOD),

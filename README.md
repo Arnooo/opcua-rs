@@ -37,21 +37,24 @@ transfer. See [CHANGELOG.md](CHANGELOG.md).
 | Security policy None | ✔ | ✔ (explicit opt-in) | ✔ |
 | Basic256Sha256, Aes128_Sha256_RsaOaep, Aes256_Sha256_RsaPss (Sign, SignAndEncrypt) | ✔ | ✔ | ✔ |
 | Basic128Rsa15, Basic256 (deprecated by the OPC Foundation) | ✔ | — | — |
-| ECC security policies | ✔ | *planned* | *planned* |
+| ECC_nistP256 / ECC_nistP384 (Sign, SignAndEncrypt, encrypted passwords) | nistP256 (experimental) | ✔ | ✔ |
 | PKI: trust list, rejected folder, CA chains, CRLs, self-signed own certificate | ✔ | ✔ | ✔ |
 | Identities: anonymous, user name / password (encrypted), X.509 | ✔ | ✔ | ✔ |
-| GetEndpoints, FindServers | ✔ | ✔ | ✔ (GetEndpoints, `send_request` for others) |
+| GetEndpoints, FindServers | ✔ | ✔ | ✔ |
 | Read, Write (index ranges, timestamps) | ✔ | ✔ | ✔ |
 | Browse, BrowseNext, TranslateBrowsePathsToNodeIds | ✔ | ✔ | ✔ (relative path parser) |
 | Call (methods with argument validation) | ✔ | ✔ | ✔ |
-| RegisterNodes / UnregisterNodes | ✔ | ✔ | via `send_request` |
+| RegisterNodes / UnregisterNodes | ✔ | ✔ | ✔ |
 | Subscriptions, data-change monitored items, deadbands, keep-alive, Republish | ✔ | ✔ | ✔ |
 | TransferSubscriptions | ✔ | ✔ | ✔ (automatic after session loss) |
 | Automatic reconnection (session reactivation / recreation) | ✔ | n/a | ✔ |
 | Standard nodeset (namespace 0), NodeSet2 XML loader | ✔ | ✔ | n/a |
 | Events, alarms & conditions | ✔ | *planned* | *planned* |
 | Historical access | ✔ | *planned* | *planned* |
-| Node management (AddNodes, ...) | ✔ | *planned* | *planned* |
+| Node management services (AddNodes, ...) | — (`BadServiceUnsupported` in 2.197.1) | ✔ (opt-in) | ✔ |
+| Roles, RolePermissions, AccessRestrictions | ✔ | ✔ | n/a |
+| Session, subscription and security diagnostics | ✔ | ✔ (administrators only by default) | n/a |
+| Custom structures decoded from the server's type information | ✔ | n/a | ✔ |
 | Local discovery server, RegisterServer, reverse connect | ✔ | *planned* | *planned* |
 | Companion specifications (DI, ...), object type instantiation | ✔ | *planned* | n/a |
 | JSON encoding, PubSub | partial | *planned* | *planned* |
@@ -287,7 +290,7 @@ Minimum supported Rust version: 1.88.
   Aes256_Sha256_RsaPss), sessions, Read / Write / Browse / TranslateBrowsePaths / Call /
   Subscriptions, client library, interoperability tests against node-opcua.
 - **Later** — alarms & conditions, historical access, discovery server, companion nodesets,
-  JSON encoding, PubSub, ECC security policies.
+  JSON encoding, PubSub.
 
 ## Contributing
 

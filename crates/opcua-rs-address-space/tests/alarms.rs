@@ -728,6 +728,7 @@ fn call(
     let ctx = AccessContext {
         user_is_admin: false,
         user_name: Some("alice".into()),
+        ..Default::default()
     };
     let (handler, inputs, _) = space.read().method_handler_for(object, &method.node_id(), &ctx)?;
     assert_eq!(inputs.len(), args.len(), "{method:?}");

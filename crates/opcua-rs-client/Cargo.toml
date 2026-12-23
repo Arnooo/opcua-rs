@@ -18,6 +18,7 @@ opcua-rs-types = { workspace = true }
 opcua-rs-crypto = { workspace = true }
 opcua-rs-transport = { workspace = true }
 opcua-rs-secure-channel = { workspace = true }
+opcua-rs-address-space = { workspace = true }
 tokio = { workspace = true }
 tokio-util = { workspace = true }
 futures = { workspace = true }

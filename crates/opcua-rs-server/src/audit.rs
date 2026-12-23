@@ -2,7 +2,7 @@
 //! [`ServerBuilder::audit_events`](crate::ServerBuilder::audit_events) is enabled.
 //!
 //! The events are raised after the service, with its result, from the `Server` object (session
-//! events), the variable written or the object called. Only administrators receive them. User
+//! events), the variable written or the object called. Only SecurityAdmin receives them, over SignAndEncrypt. User
 //! identity tokens are never included.
 
 use opcua_rs_address_space::{AccessContext, AddressSpace, EventFields};

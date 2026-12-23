@@ -11,10 +11,11 @@ mod common;
 
 use std::time::Duration;
 
-use common::*;
+use common::{MessageSecurityMode, *};
 use opcua_rs_address_space::{
     ConditionOptions, EventFields, LimitAlarmKind, LimitAlarmOptions, parse_field_path,
 };
+use opcua_rs_address_space::{IdentityCriteria, WellKnownRole};
 use opcua_rs_server::ServerLimits;
 use opcua_rs_types::*;
 
@@ -558,8 +559,10 @@ async fn condition_refresh_is_private() {
 #[tokio::test]
 async fn audit_events() {
     let server = start_with(|b| b.allow_anonymous(true).audit_events(true)).await;
-    let admin = Client::user(&server, "admin", ADMIN_PASSWORD).await;
+    let admin = secure_admin(&server).await;
     let user = Client::anonymous(&server).await;
+    // audit events reveal names and values: not over an unencrypted channel
+    let clear = Client::user(&server, "admin", ADMIN_PASSWORD).await;
     assert_eq!(
         admin.read_value(&VariableId::Server_Auditing.into()).await.value,
         Some(Variant::Boolean(true))
@@ -573,7 +576,7 @@ async fn audit_events() {
         "NewValue",
         "MethodId",
     ];
-    for c in [&admin, &user] {
+    for c in [&admin, &user, &clear] {
         let s = c.create_subscription(50.0, 1000, 5).await.subscription_id;
         let r = monitor(c, s, Item::new(&SERVER, 1, filter(&fields, vec![]))).await;
         assert!(r.status_code.is_good());
@@ -616,6 +619,7 @@ async fn audit_events() {
     assert_eq!(got[1].1[2], Variant::Boolean(false));
     assert_eq!(got[2].1[6], Variant::from(server.nodes.add.clone()));
     assert!(events(&user, 0).await.is_empty(), "not an administrator");
+    assert!(events(&clear, 0).await.is_empty(), "not encrypted");
     server.handle.shutdown().await;
 }
 
@@ -643,5 +647,177 @@ async fn event_item_limit() {
             StatusCode::BAD_TOO_MANY_MONITORED_ITEMS
         ]
     );
+    server.handle.shutdown().await;
+}
+
+async fn secure_admin(server: &TestServer) -> Client {
+    let mut c = Client::connect(
+        server,
+        SecurityPolicy::Basic256Sha256,
+        MessageSecurityMode::SignAndEncrypt,
+    )
+    .await;
+    c.create_session().await;
+    c.activate_user("admin", ADMIN_PASSWORD).await.unwrap();
+    c
+}
+
+fn restrict(server: &TestServer, node: &NodeId, role: WellKnownRole) {
+    let permissions = PermissionType::BROWSE | PermissionType::RECEIVE_EVENTS;
+    let entry = RolePermissionType {
+        role_id: role.node_id(),
+        permissions,
+    };
+    let mut space = server.handle.address_space().write();
+    space.set_role_permissions(node, Some(vec![entry])).unwrap();
+}
+
+/// Long enough for the subscription task to queue the events, no Publish request sent.
+async fn settle() {
+    tokio::time::sleep(SECOND / 5).await;
+}
+
+/// The events received for a user are not given to the next user of the session: neither those
+/// in the queue, nor the messages kept for Republish.
+#[tokio::test]
+async fn events_of_the_previous_user_are_dropped() {
+    let server = start().await;
+    let mut c = Client::user(&server, "admin", ADMIN_PASSWORD).await;
+    let s = c.create_subscription(50.0, 1000, 5).await.subscription_id;
+    monitor(&c, s, Item::new(&SERVER, 1, filter(&["Message"], vec![]))).await;
+    raise(&server, &SERVER, "sent", 1);
+    let sequence_number = loop {
+        let m = c.publish(vec![]).await.unwrap().notification_message;
+        if m.notification_data.is_some_and(|d| !d.is_empty()) {
+            break m.sequence_number;
+        }
+    };
+    raise(&server, &SERVER, "queued", 1);
+    settle().await;
+    c.activate_user("user1", PASSWORD).await.unwrap();
+    raise(&server, &SERVER, "new", 1);
+    assert_eq!(messages(&events(&c, 1).await), ["new"]);
+    let r = c
+        .send(RepublishRequest {
+            request_header: c.header(),
+            subscription_id: s,
+            retransmit_sequence_number: sequence_number,
+        })
+        .await;
+    assert_eq!(r.service_result(), StatusCode::BAD_MESSAGE_NOT_AVAILABLE);
+    server.handle.shutdown().await;
+}
+
+/// Revoking a role drops the queued events it gave access to, and stops the item monitoring a
+/// node the user may no longer observe.
+#[tokio::test]
+async fn revoked_role_stops_the_events() {
+    let user1 = || IdentityCriteria::UserName("user1".into());
+    let server = start_with(|b| b.role_mapping(WellKnownRole::Operator, user1())).await;
+    let device = server.nodes.device.clone();
+    server
+        .handle
+        .address_space()
+        .write()
+        .add_notifier(&SERVER, &device)
+        .unwrap();
+    restrict(&server, &device, WellKnownRole::Operator);
+    let c = Client::user(&server, "user1", PASSWORD).await;
+    let s = c.create_subscription(50.0, 1000, 5).await.subscription_id;
+    for (node, handle) in [(&SERVER, 1), (&device, 2)] {
+        let r = monitor(&c, s, Item::new(node, handle, filter(&["Message"], vec![]))).await;
+        assert_eq!(r.status_code, StatusCode::GOOD);
+    }
+    raise(&server, &device, "secret", 1);
+    raise(&server, &SERVER, "public", 1);
+    settle().await;
+    server
+        .handle
+        .address_space()
+        .write()
+        .remove_role_identity(&WellKnownRole::Operator.node_id(), &user1().to_rule())
+        .unwrap();
+    tokio::time::sleep(SECOND).await;
+    raise(&server, &device, "secret 2", 1);
+    raise(&server, &SERVER, "public 2", 1);
+    let got = events(&c, 2).await;
+    assert_eq!(messages(&got), ["public", "public 2"]);
+    assert!(got.iter().all(|(h, _)| *h == 1));
+    server.handle.shutdown().await;
+}
+
+/// AccessRestrictions apply to events: nothing about an encryption-only node in clear.
+#[tokio::test]
+async fn restricted_sources_need_an_encrypted_channel() {
+    let server = start().await;
+    let device = server.nodes.device.clone();
+    {
+        let mut space = server.handle.address_space().write();
+        space.add_notifier(&SERVER, &device).unwrap();
+        space
+            .set_access_restrictions(&device, Some(AccessRestrictionType::ENCRYPTION_REQUIRED))
+            .unwrap();
+    }
+    let clear = Client::user(&server, "admin", ADMIN_PASSWORD).await;
+    let secure = secure_admin(&server).await;
+    let mut own = Vec::new();
+    for c in [&clear, &secure] {
+        let s = c.create_subscription(50.0, 1000, 5).await.subscription_id;
+        monitor(c, s, Item::new(&SERVER, 1, filter(&["Message"], vec![]))).await;
+        let r = monitor(c, s, Item::new(&device, 2, filter(&["Message"], vec![]))).await;
+        own.push(r.status_code);
+    }
+    assert_eq!(
+        own,
+        [StatusCode::BAD_SECURITY_MODE_INSUFFICIENT, StatusCode::GOOD]
+    );
+    raise(&server, &device, "secret", 1);
+    raise(&server, &SERVER, "public", 1);
+    assert_eq!(messages(&events(&clear, 1).await), ["public"]);
+    assert_eq!(events(&secure, 3).await.len(), 3);
+    server.handle.shutdown().await;
+}
+
+#[tokio::test]
+async fn model_change_event() {
+    let server = start_with(|b| b.node_management(true)).await;
+    let c = Client::user(&server, "admin", ADMIN_PASSWORD).await;
+    let s = c.create_subscription(50.0, 1000, 5).await.subscription_id;
+    let f = filter(&["EventType", "Changes"], vec![]);
+    monitor(&c, s, Item::new(&SERVER, 1, f)).await;
+    let attributes = ObjectAttributes {
+        display_name: "Added".into(),
+        specified_attributes: 1 << 6,
+        ..Default::default()
+    };
+    let r = c
+        .send(AddNodesRequest {
+            request_header: c.header(),
+            nodes_to_add: Some(vec![AddNodesItem {
+                parent_node_id: ObjectId::ObjectsFolder.into(),
+                reference_type_id: ReferenceTypeId::Organizes.into(),
+                requested_new_node_id: ExpandedNodeId::new(NodeId::string(server.nodes.ns, "Added")),
+                browse_name: QualifiedName::new(server.nodes.ns, "Added"),
+                node_class: NodeClass::Object,
+                node_attributes: ExtensionObject::from_value(attributes),
+                type_definition: ObjectTypeId::BaseObjectType.into(),
+            }]),
+        })
+        .await;
+    let ServiceResponse::AddNodes(r) = r else {
+        panic!("{r:?}")
+    };
+    assert_eq!(r.results.unwrap()[0].status_code, StatusCode::GOOD);
+    let e = events(&c, 1).await.remove(0).1;
+    assert_eq!(
+        e[0],
+        Variant::from(ObjectTypeId::GeneralModelChangeEventType.node_id())
+    );
+    let changes = e[1].as_array().unwrap();
+    let Some(Variant::ExtensionObject(first)) = changes.values.get(0) else {
+        panic!("{:?}", e[1])
+    };
+    let first: ModelChangeStructureDataType = first.decode_inner(&DecodingOptions::default()).unwrap();
+    assert_eq!(first.affected, NodeId::string(server.nodes.ns, "Added"));
     server.handle.shutdown().await;
 }

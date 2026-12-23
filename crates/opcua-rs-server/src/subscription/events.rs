@@ -7,7 +7,7 @@
 //! queues hold shared references to the events; the select clauses are evaluated when a
 //! Publish response is built.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use opcua_rs_address_space::{
@@ -74,7 +74,10 @@ pub(crate) fn check_notifier(
     match space.accepts_event_subscriptions(node) {
         None => Err(StatusCode::BAD_ATTRIBUTE_ID_INVALID),
         Some(false) => Err(StatusCode::BAD_NOT_SUPPORTED),
-        Some(true) => space.check_permission(node, ctx, PermissionType::RECEIVE_EVENTS),
+        Some(true) => {
+            space.check_permission(node, ctx, PermissionType::RECEIVE_EVENTS)?;
+            space.check_channel_access(node, ctx, false)
+        }
     }
 }
 
@@ -168,25 +171,52 @@ impl EventItem {
     }
 }
 
-/// `true` when the user may receive this event: `ReceiveEvents` permission on the source,
-/// the event type and the condition; audit events only for administrators.
+/// `true` when the user may receive this event: `ReceiveEvents` permission and
+/// AccessRestrictions of the source, the event type and the condition. Audit events reveal user
+/// names and written values: SecurityAdmin over an encrypted channel only.
 fn may_receive(space: &AddressSpace, ctx: &AccessContext, event: &Event) -> bool {
     if event.bypasses_where_clause() {
         return true;
     }
-    let allowed = |id: &NodeId| space.has_permission(id, ctx, PermissionType::RECEIVE_EVENTS);
+    let allowed = |id: &NodeId| {
+        space.has_permission(id, ctx, PermissionType::RECEIVE_EVENTS)
+            && space.check_channel_access(id, ctx, false).is_ok()
+    };
     if !allowed(event.source_node()) || !allowed(event.event_type()) {
         return false;
     }
     if event.condition_id().is_some_and(|c| !allowed(c)) {
         return false;
     }
-    !event.is_of_type(&ObjectTypeId::AuditEventType.node_id()) || space.is_admin_context(ctx)
+    !event.is_of_type(&ObjectTypeId::AuditEventType.node_id())
+        || (space.is_security_admin(ctx) && ctx.channel.is_none_or(|c| c.encrypted))
 }
 
 impl SubState {
     fn has_event_items(&self) -> bool {
         self.items.values().any(|i| i.event.is_some())
+    }
+
+    /// Nodes of the event items.
+    fn event_nodes(&self) -> HashSet<NodeId> {
+        self.items
+            .values()
+            .filter(|i| i.event.is_some())
+            .map(|i| i.node_id.clone())
+            .collect()
+    }
+
+    /// Drops every event received for the previous user: queued, waiting in the receiver, or
+    /// being checked by [`deliver`].
+    pub fn forget_events(&mut self) {
+        for e in self.items.values_mut().filter_map(|i| i.event.as_mut()) {
+            e.clear();
+        }
+        if let Some(rx) = &self.events {
+            rx.drain(usize::MAX);
+            self.events_dropped = rx.dropped();
+        }
+        self.events_epoch = self.events_epoch.wrapping_add(1);
     }
 
     /// Forgets the receiver when the last event item is gone.
@@ -198,8 +228,12 @@ impl SubState {
 }
 
 /// Moves the events received by a subscription to the queues of its items.
+///
+/// The permissions are checked without holding the subscription lock. When the access context
+/// changes meanwhile, they are checked again with the new one; when the user changed, the
+/// events are dropped.
 pub(crate) fn deliver(sub: &Subscription, env: &SubscriptionEnv) {
-    let (deliveries, lost, ctx, may_overflow) = {
+    let (deliveries, lost, may_overflow, forget_epoch) = {
         let mut st = sub.state.lock();
         st.release_events();
         let Some(rx) = st.events.clone() else { return };
@@ -220,58 +254,94 @@ pub(crate) fn deliver(sub: &Subscription, env: &SubscriptionEnv) {
                     .as_ref()
                     .is_some_and(|e| e.queue.len() + incoming > i.queue_size)
             });
-        (deliveries, lost, st.access.clone(), may_overflow)
+        (deliveries, lost, may_overflow, st.events_epoch)
     };
     if deliveries.is_empty() && !lost {
         return;
     }
-    // permissions, without holding the subscription lock
-    let mut allowed: Vec<EventDelivery> = Vec::with_capacity(deliveries.len());
-    let overflow = {
-        let space = env.address_space.read();
-        for d in deliveries {
-            match d {
-                EventDelivery::Event(e) if may_receive(&space, &ctx, &e) => {
-                    allowed.push(EventDelivery::Event(e));
-                }
-                EventDelivery::Refresh { tag, mut events } => {
-                    events.retain(|e| may_receive(&space, &ctx, e));
-                    allowed.push(EventDelivery::Refresh { tag, events });
-                }
-                _ => {}
-            }
+    loop {
+        let (ctx, epoch, nodes) = {
+            let st = sub.state.lock();
+            (st.access.clone(), st.access_epoch, st.event_nodes())
+        };
+        let checked = check_deliveries(&env.address_space.read(), &ctx, &deliveries, nodes, may_overflow);
+        let mut st = sub.state.lock();
+        if st.events_epoch != forget_epoch {
+            return;
         }
-        may_overflow
-            .then(|| {
-                space
-                    .build_system_event(
-                        &ObjectTypeId::EventQueueOverflowEventType.node_id(),
-                        EventFields::new().message("Event queue overflow: events were lost"),
-                    )
-                    .ok()
-            })
-            .flatten()
-    };
-    let mut st = sub.state.lock();
+        if st.access_epoch != epoch {
+            continue;
+        }
+        enqueue(&mut st, &checked, lost);
+        return;
+    }
+}
+
+/// Deliveries the user may receive.
+struct Checked {
+    deliveries: Vec<EventDelivery>,
+    /// Monitored nodes the user may still observe.
+    nodes: HashSet<NodeId>,
+    overflow: Option<Arc<Event>>,
+}
+
+fn check_deliveries(
+    space: &AddressSpace,
+    ctx: &AccessContext,
+    deliveries: &[EventDelivery],
+    mut nodes: HashSet<NodeId>,
+    may_overflow: bool,
+) -> Checked {
+    nodes.retain(|n| check_notifier(space, n, ctx).is_ok());
+    let deliveries = deliveries
+        .iter()
+        .filter_map(|d| match d {
+            EventDelivery::Event(e) => may_receive(space, ctx, e).then(|| d.clone()),
+            EventDelivery::Refresh { tag, events } => Some(EventDelivery::Refresh {
+                tag: *tag,
+                events: events
+                    .iter()
+                    .filter(|e| may_receive(space, ctx, e))
+                    .cloned()
+                    .collect(),
+            }),
+            _ => None,
+        })
+        .collect();
+    let overflow = may_overflow.then(|| {
+        space.build_system_event(
+            &ObjectTypeId::EventQueueOverflowEventType.node_id(),
+            EventFields::new().message("Event queue overflow: events were lost"),
+        )
+    });
+    Checked {
+        deliveries,
+        nodes,
+        overflow: overflow.and_then(Result::ok),
+    }
+}
+
+fn enqueue(st: &mut SubState, checked: &Checked, lost: bool) {
+    let overflow = checked.overflow.as_ref();
     for item in st.items.values_mut() {
         let (id, size, discard_oldest) = (item.id, item.queue_size, item.discard_oldest);
         let Some(events) = item.event.as_mut() else {
             continue;
         };
-        if item.mode == MonitoringMode::Disabled {
+        if item.mode == MonitoringMode::Disabled || !checked.nodes.contains(&item.node_id) {
             continue;
         }
         if lost {
-            events.set_overflow(true, overflow.as_ref());
+            events.set_overflow(true, overflow);
         }
-        for d in &allowed {
+        for d in &checked.deliveries {
             match d {
                 EventDelivery::Event(e) => {
                     if e.sequence() > events.from_sequence
                         && e.is_notified_by(&item.node_id)
                         && events.filter.matches(&**e)
                     {
-                        events.push(e.clone(), size, discard_oldest, overflow.as_ref());
+                        events.push(e.clone(), size, discard_oldest, overflow);
                     }
                 }
                 EventDelivery::Refresh { tag, events: list } => {
@@ -282,11 +352,53 @@ pub(crate) fn deliver(sub: &Subscription, env: &SubscriptionEnv) {
                         if e.bypasses_where_clause()
                             || (e.is_notified_by(&item.node_id) && events.filter.matches(&**e))
                         {
-                            events.push(e.clone(), size, discard_oldest, overflow.as_ref());
+                            events.push(e.clone(), size, discard_oldest, overflow);
                         }
                     }
                 }
                 _ => {}
+            }
+        }
+    }
+}
+
+/// Drops the queued events that the new access context may not receive any more. `epoch`: the
+/// change of context being applied; a later one does its own check.
+pub(crate) fn recheck(sub: &Subscription, env: &SubscriptionEnv, ctx: &AccessContext, epoch: u64) {
+    let (queued, mut nodes) = {
+        let st = sub.state.lock();
+        let queued: HashMap<*const Event, Arc<Event>> = st
+            .items
+            .values()
+            .filter_map(|i| i.event.as_ref())
+            .flat_map(|e| e.queue.iter())
+            .map(|e| (Arc::as_ptr(e), e.clone()))
+            .collect();
+        (queued, st.event_nodes())
+    };
+    if queued.is_empty() {
+        return;
+    }
+    let denied: HashSet<*const Event> = {
+        let space = env.address_space.read();
+        nodes.retain(|n| check_notifier(&space, n, ctx).is_ok());
+        queued
+            .iter()
+            .filter(|(_, e)| !may_receive(&space, ctx, e))
+            .map(|(p, _)| *p)
+            .collect()
+    };
+    let mut st = sub.state.lock();
+    if st.access_epoch != epoch {
+        return;
+    }
+    for item in st.items.values_mut() {
+        let allowed = nodes.contains(&item.node_id);
+        if let Some(events) = &mut item.event {
+            if allowed {
+                events.queue.retain(|e| !denied.contains(&Arc::as_ptr(e)));
+            } else {
+                events.clear();
             }
         }
     }

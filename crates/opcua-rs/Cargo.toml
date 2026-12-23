@@ -31,6 +31,8 @@ opcua-rs-server = { workspace = true, optional = true }
 opcua-rs-client = { workspace = true, optional = true }
 
 [dev-dependencies]
+opcua-rs-address-space = { workspace = true }
+tempfile = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
 
 [package.metadata.docs.rs]
@@ -51,3 +53,7 @@ required-features = ["server"]
 [[example]]
 name = "alarms_client"
 required-features = ["client"]
+
+[[test]]
+name = "end_to_end"
+required-features = ["server", "client"]

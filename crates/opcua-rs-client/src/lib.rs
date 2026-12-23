@@ -56,11 +56,13 @@ pub mod endpoint;
 mod error;
 pub mod events;
 pub mod identity;
+mod management;
 pub mod path;
 pub mod sequence;
 mod session;
 mod stream;
 mod subscription;
+mod types;
 
 pub use client::Client;
 pub use config::{ClientBuilder, ClientConfig, IdentityToken, ReconnectPolicy, SecurityChoice};
@@ -72,6 +74,12 @@ pub use subscription::{
     MonitoredItem, MonitoredItemRequest, MonitoredItems, PublishEngineStats, Subscription,
     SubscriptionOptions, SubscriptionStats,
 };
+
+pub use types::MAX_DATA_TYPES;
+
+/// Structures known only by the type information of the server (see
+/// [`Session::type_dictionary`]).
+pub use opcua_rs_address_space::dynamic;
 
 /// Re-exports used in the public API.
 pub use opcua_rs_crypto::{Certificate, CertificateManager, PrivateKey};

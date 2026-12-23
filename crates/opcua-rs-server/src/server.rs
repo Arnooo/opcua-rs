@@ -5,42 +5,48 @@ use std::future::Future;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::Duration;
 
-use opcua_rs_address_space::AddressSpace;
+use opcua_rs_address_space::{AddressSpace, IdentityCriteria};
 use opcua_rs_crypto::{Certificate, CertificateManager, OwnCertificateParams, PkiOptions, PrivateKey};
 use opcua_rs_secure_channel::{
     ChannelInfo, MessageSecurityMode, ResponseSender, SecurityPolicy, ServerChannelConfig, TransportLimits,
     accept,
 };
 use opcua_rs_types::{
-    ApplicationDescription, DecodingOptions, EndpointDescription, LocalizedText, ServerState, StatusCode,
+    ApplicationDescription, DecodingOptions, EndpointDescription, LocalizedText, MemoryBudget,
+    ModelChangeStructureDataType, NodeId, ServerState, StatusCode,
 };
 use parking_lot::{Mutex, RwLock};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::Instrument;
 
+use crate::access;
 use crate::auth::{Authenticator, LoginThrottle, X509Authenticator};
 use crate::config::{BuildInfo, ServerConfig, ServerLimits};
 use crate::endpoints;
 use crate::error::ServerError;
+use crate::identities::OwnIdentities;
 use crate::metrics::{Metrics, ServerMetrics};
 use crate::server_object::{self, StatusShared};
 use crate::services;
-use crate::session::SessionManager;
+use crate::session::{Session, SessionManager};
 use crate::subscription::SubscriptionEnv;
+use crate::system_events;
+
+/// Messages kept for the slowest receiver of [`ServerHandle::model_changes`].
+const MODEL_CHANGE_QUEUE: usize = 64;
 
 /// Shared server state.
 pub(crate) struct ServerInner {
     pub config: ServerConfig,
     pub address_space: Arc<RwLock<AddressSpace>>,
-    pub certificate: Option<Arc<Certificate>>,
-    pub private_key: Option<Arc<PrivateKey>>,
+    pub identities: OwnIdentities,
     pub pki: Option<Arc<CertificateManager>>,
     pub endpoints: RwLock<Vec<EndpointDescription>>,
     pub application: RwLock<ApplicationDescription>,
@@ -56,6 +62,12 @@ pub(crate) struct ServerInner {
     pub shutdown: CancellationToken,
     pub status: Arc<StatusShared>,
     pub decoding: DecodingOptions,
+    /// Memory of the requests of every channel (A-02), `None` without limit.
+    pub memory: Option<Arc<MemoryBudget>>,
+    /// Revision of the role configuration the sessions were evaluated with.
+    pub role_revision: AtomicU64,
+    /// Changes of the address space made by the NodeManagement services.
+    pub model_changes: broadcast::Sender<Arc<Vec<ModelChangeStructureDataType>>>,
     /// `host:port` part of the advertised URL and the resource path.
     pub advertised_host: String,
     pub resource_path: String,
@@ -86,6 +98,30 @@ impl ServerInner {
 
     pub fn endpoints(&self) -> Vec<EndpointDescription> {
         self.endpoints.read().clone()
+    }
+
+    /// Tells a channel whether a session is bound to it, after a session was activated on
+    /// it, closed or moved to another channel (A-01). The channel table lock serializes the
+    /// updates: the last one always sees the current sessions.
+    pub fn update_channel_binding(&self, channel_id: u32) {
+        let channels = self.channels.lock();
+        if let Some(sender) = channels.get(&channel_id) {
+            sender.set_session_bound(self.sessions.is_bound(channel_id));
+        }
+    }
+
+    /// End of a session already removed from the session table.
+    pub async fn session_closed(&self, session: &Session, status: StatusCode) {
+        session.subscriptions.close(&self.env, status).await;
+        session.continuation_points.lock().clear();
+        let channel_id = {
+            let mut st = session.state.lock();
+            st.activated = false;
+            st.user_token_key = None;
+            st.channel_id
+        };
+        crate::diagnostics::remove_session(self, session);
+        self.update_channel_binding(channel_id);
     }
 }
 
@@ -169,6 +205,67 @@ impl ServerBuilder {
         self
     }
 
+    /// Adds an own certificate and key of another key type (ECC P-256 / P-384 for the
+    /// `ECC_nistP256` / `ECC_nistP384` endpoints). Not needed with a PKI folder, which creates
+    /// them.
+    pub fn additional_certificate(mut self, certificate: Certificate, key: PrivateKey) -> Self {
+        self.config
+            .additional_certificates
+            .push((Arc::new(certificate), Arc::new(key)));
+        self
+    }
+
+    /// Grants `role` to the sessions matching `criteria` (user name, thumbprint of the user
+    /// certificate, client application URI...), in addition to the default mapping. Repeatable.
+    ///
+    /// ```
+    /// # use opcua_rs_server::*;
+    /// let builder = Server::builder()
+    ///     .role_mapping(WellKnownRole::Operator, IdentityCriteria::UserName("joe".into()))
+    ///     .role_mapping(WellKnownRole::ConfigureAdmin, IdentityCriteria::UserName("ann".into()));
+    /// ```
+    pub fn role_mapping(mut self, role: impl Into<NodeId>, criteria: IdentityCriteria) -> Self {
+        self.config.role_mappings.push((role.into(), criteria));
+        self
+    }
+
+    /// Binds the RoleSet methods (AddRole, RemoveRole, AddIdentity...), for SecurityAdmin
+    /// (default `false`).
+    pub fn role_management(mut self, enable: bool) -> Self {
+        self.config.role_management = enable;
+        self
+    }
+
+    /// Enforces the RolePermissions and AccessRestrictions of the standard nodeset on
+    /// namespace 0 (default `false`).
+    pub fn enforce_standard_role_permissions(mut self, enforce: bool) -> Self {
+        self.config.enforce_standard_role_permissions = enforce;
+        self
+    }
+
+    /// Enables AddNodes, AddReferences, DeleteNodes and DeleteReferences (default `false`),
+    /// for the ConfigureAdmin and SecurityAdmin roles.
+    pub fn node_management(mut self, enable: bool) -> Self {
+        self.config.node_management = enable;
+        self
+    }
+
+    /// Diagnostics: initial `EnabledFlag` (default `true`), and whether every session may
+    /// read the session and subscription diagnostics (default `false`: administrators only).
+    pub fn diagnostics(mut self, enabled: bool, public: bool) -> Self {
+        self.config.diagnostics_enabled = enabled;
+        self.config.public_session_diagnostics = public;
+        self
+    }
+
+    /// Closes the secure channels without activated session after this delay (default 30 s,
+    /// `None` = never) and the silent ones after `idle` (default `None`).
+    pub fn channel_timeouts(mut self, session_bind: Option<Duration>, idle: Option<Duration>) -> Self {
+        self.config.session_bind_timeout = session_bind;
+        self.config.channel_idle_timeout = idle;
+        self
+    }
+
     /// Extra DNS names for the generated own certificate.
     pub fn certificate_dns_names(mut self, names: Vec<String>) -> Self {
         self.config.certificate_dns_names = names;
@@ -222,7 +319,7 @@ impl ServerBuilder {
 
     /// Raises audit events (AuditCreateSessionEventType, AuditActivateSessionEventType,
     /// AuditSessionEventType, AuditWriteUpdateEventType, AuditUpdateMethodEventType), received by
-    /// administrators only (default `false`).
+    /// SecurityAdmin over an encrypted channel only (default `false`).
     pub fn audit_events(mut self, enabled: bool) -> Self {
         self.config.audit_events = enabled;
         self
@@ -257,6 +354,25 @@ fn split_url(url: &str) -> Result<(String, u16, String), ServerError> {
     let rest = url.get("opc.tcp://".len()..).unwrap_or("");
     let path = rest.find('/').and_then(|i| rest.get(i..)).unwrap_or("");
     Ok((address.host, address.port, path.to_owned()))
+}
+
+/// Parameters of the generated own certificates.
+fn certificate_params(config: &ServerConfig, advertised: &str) -> OwnCertificateParams {
+    let mut params = OwnCertificateParams::new(&config.application_uri, &config.application_name);
+    let mut dns = vec![advertised.to_owned()];
+    if advertised != "localhost" {
+        dns.push("localhost".into());
+    }
+    dns.extend(config.certificate_dns_names.iter().cloned());
+    let (ips, names): (Vec<String>, Vec<String>) = dns
+        .into_iter()
+        .partition(|h| h.parse::<std::net::IpAddr>().is_ok());
+    params.dns_names = names;
+    params.ip_addresses = ips.iter().filter_map(|h| h.parse().ok()).collect();
+    if let Ok(ip) = "127.0.0.1".parse() {
+        params.ip_addresses.push(ip);
+    }
+    params
 }
 
 /// An OPC UA server, configured and with its address space, not yet listening.
@@ -295,7 +411,6 @@ impl Server {
             None if bind_host == "0.0.0.0" || bind_host == "::" || bind_host == "[::]" => machine_host_name(),
             None => bind_host.clone(),
         };
-        let needs_cert = config.security.iter().any(|(p, _)| !p.is_none());
         let pki = match &config.pki_dir {
             Some(dir) => Some(Arc::new(CertificateManager::new(
                 dir,
@@ -303,52 +418,28 @@ impl Server {
             )?)),
             None => None,
         };
-        let (certificate, private_key) = match (&config.certificate, &pki) {
-            (Some((c, k)), _) => (Some(c.clone()), Some(k.clone())),
-            (None, Some(pki)) => {
-                let mut params = OwnCertificateParams::new(&config.application_uri, &config.application_name);
-                let mut dns = vec![advertised.clone()];
-                if advertised != "localhost" {
-                    dns.push("localhost".into());
-                }
-                dns.extend(config.certificate_dns_names.iter().cloned());
-                let (ips, names): (Vec<String>, Vec<String>) = dns
-                    .into_iter()
-                    .partition(|h| h.parse::<std::net::IpAddr>().is_ok());
-                params.dns_names = names;
-                params.ip_addresses = ips.iter().filter_map(|h| h.parse().ok()).collect();
-                if let Ok(ip) = "127.0.0.1".parse() {
-                    params.ip_addresses.push(ip);
-                }
-                let (c, k) = pki.ensure_own_certificate(&params)?;
-                (Some(Arc::new(c)), Some(Arc::new(k)))
-            }
-            (None, None) => (None, None),
-        };
-        if needs_cert && (certificate.is_none() || pki.is_none()) {
+        if pki.is_none() && config.security.iter().any(|(p, _)| !p.is_none()) {
             return Err(ServerError::Config(
                 "secure endpoints need a PKI folder (pki_dir) to verify client certificates".into(),
             ));
         }
-        if let (Some(c), Some(k)) = (&certificate, &private_key)
-            && !k.matches_certificate(c)
-        {
-            return Err(ServerError::Config(
-                "private key does not match the certificate".into(),
-            ));
-        }
-        let metrics = Arc::new(Metrics::default());
+        let identities =
+            OwnIdentities::load(&config, pki.as_deref(), &certificate_params(&config, &advertised))?;
+        let metrics = Arc::new(Metrics::new(config.diagnostics_enabled));
         let mut space = AddressSpace::new_standard()?;
         let status = server_object::install(&mut space, &config, &metrics)?;
         let address_space = Arc::new(RwLock::new(space));
         AddressSpace::bind_condition_methods(&address_space)?;
         let url = format!("opc.tcp://{advertised}:{port}{path}");
-        let endpoints = endpoints::endpoint_descriptions(&config, &url, certificate.as_deref());
+        let endpoints = endpoints::endpoint_descriptions(&config, &url, &identities);
         let application = endpoints::application_description(&config, &url);
         let decoding = DecodingOptions {
             max_message_size: usize::try_from(config.limits.max_request_size).unwrap_or(usize::MAX),
             ..Default::default()
         };
+        let memory = (config.limits.max_total_request_memory > 0)
+            .then(|| MemoryBudget::new(config.limits.max_total_request_memory));
+        access::configure(&address_space, &config)?;
         let env = Arc::new(SubscriptionEnv {
             address_space: address_space.clone(),
             limits: config.limits.clone(),
@@ -356,8 +447,7 @@ impl Server {
         });
         let inner = Arc::new(ServerInner {
             address_space,
-            certificate,
-            private_key,
+            identities,
             pki,
             endpoints: RwLock::new(endpoints),
             application: RwLock::new(application),
@@ -376,10 +466,14 @@ impl Server {
             shutdown: CancellationToken::new(),
             status,
             decoding,
+            memory,
+            role_revision: AtomicU64::new(0),
+            model_changes: broadcast::channel(MODEL_CHANGE_QUEUE).0,
             advertised_host: format!("{advertised}:{port}"),
             resource_path: path,
             config,
         });
+        crate::diagnostics::install(&inner)?;
         Ok(Server {
             inner,
             bind: (bind_host, port),
@@ -398,7 +492,7 @@ impl Server {
 
     /// The server certificate (when secure endpoints are configured).
     pub fn certificate(&self) -> Option<&Certificate> {
-        self.inner.certificate.as_deref()
+        self.inner.identities.primary().map(|i| &*i.certificate)
     }
 
     /// The certificate manager (trust / reject client certificates).
@@ -427,7 +521,7 @@ impl Server {
                 .to_owned();
             let url = format!("opc.tcp://{host}:{}{}", local_addr.port(), inner.resource_path);
             *inner.endpoints.write() =
-                endpoints::endpoint_descriptions(&inner.config, &url, inner.certificate.as_deref());
+                endpoints::endpoint_descriptions(&inner.config, &url, &inner.identities);
             *inner.application.write() = endpoints::application_description(&inner.config, &url);
         }
         let l = &inner.config.limits;
@@ -436,19 +530,21 @@ impl Server {
                 max_message_size: l.max_request_size,
                 ..TransportLimits::default()
             },
-            decoding: inner.decoding.clone(),
-            certificate: inner.certificate.clone(),
-            private_key: inner.private_key.clone(),
+            decoding: DecodingOptions {
+                memory_budget: inner.memory.clone(),
+                ..inner.decoding.clone()
+            },
+            certificate: inner.identities.primary().map(|i| i.certificate.clone()),
+            private_key: inner.identities.primary().map(|i| i.key.clone()),
+            additional_certificates: inner.identities.additional(),
             certificate_manager: inner.pki.clone(),
             allowed: inner.config.security.clone(),
             min_token_lifetime: inner.config.min_token_lifetime,
             max_token_lifetime: inner.config.max_token_lifetime,
             max_pending_requests: l.max_pending_requests_per_channel.max(1),
             hello_timeout: inner.config.hello_timeout,
-            // TODO(server): call `ResponseSender::mark_session_bound()` on ActivateSession and
-            // enable the A-01 idle-channel timeout (the secure-channel default is 30 s)
-            session_bind_timeout: None,
-            ..Default::default()
+            session_bind_timeout: inner.config.session_bind_timeout,
+            idle_timeout: inner.config.channel_idle_timeout,
         });
         let tracker = TaskTracker::new();
         let acceptor = tokio::spawn(accept_loop(
@@ -458,7 +554,11 @@ impl Server {
             tracker.clone(),
         ));
         let housekeeping = tokio::spawn(housekeeping(inner.clone()));
-        tracker.spawn(alarm_timer(inner.clone()));
+        tracker.spawn(system_events::alarm_timer(inner.clone()));
+        tracker.spawn(system_events::model_change_events(
+            inner.clone(),
+            inner.model_changes.subscribe(),
+        ));
         tracing::info!(%local_addr, endpoints = inner.config.security.len(), "OPC UA server listening");
         Ok(ServerHandle {
             inner,
@@ -518,9 +618,22 @@ impl ServerHandle {
         self.inner.pki.as_ref()
     }
 
+    /// Structure changes made by clients through the NodeManagement services, one message per
+    /// request that changed something (model change events are generated from them). A slow
+    /// receiver loses the oldest messages (`RecvError::Lagged`).
+    pub fn model_changes(&self) -> broadcast::Receiver<Arc<Vec<ModelChangeStructureDataType>>> {
+        self.inner.model_changes.subscribe()
+    }
+
+    /// Memory held by the requests being received and processed, and its limit
+    /// ([`ServerLimits::max_total_request_memory`]; `None` = no limit).
+    pub fn request_memory(&self) -> Option<(usize, usize)> {
+        self.inner.memory.as_ref().map(|m| (m.used(), m.limit()))
+    }
+
     /// The server certificate.
     pub fn certificate(&self) -> Option<&Certificate> {
-        self.inner.certificate.as_deref()
+        self.inner.identities.primary().map(|i| &*i.certificate)
     }
 
     /// Current counters.
@@ -551,10 +664,7 @@ impl ServerHandle {
         housekeeping.abort();
         for session in inner.sessions.drain() {
             inner.metrics.sessions.fetch_sub(1, Ordering::Relaxed);
-            session
-                .subscriptions
-                .close(&inner.env, StatusCode::BAD_SHUTDOWN)
-                .await;
+            inner.session_closed(&session, StatusCode::BAD_SHUTDOWN).await;
         }
         let channels: Vec<ResponseSender> = inner.channels.lock().drain().map(|(_, s)| s).collect();
         for c in channels {
@@ -689,6 +799,8 @@ async fn connection(
                     tokio::spawn(
                         async move {
                             services::handle(inner, conn, request.request_id, request.request).await;
+                            // held until the response was handed to the writer (A-02)
+                            drop(request.reservation);
                             drop(permit);
                         }
                         .in_current_span(),
@@ -705,18 +817,6 @@ async fn connection(
 }
 
 /// Session timeouts and expired publish requests (every 500 ms).
-/// Shelving timers and sampling of the alarm inputs bound to getters.
-async fn alarm_timer(inner: Arc<ServerInner>) {
-    let mut tick = tokio::time::interval(Duration::from_millis(200));
-    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    loop {
-        tokio::select! {
-            _ = inner.shutdown.cancelled() => return,
-            _ = tick.tick() => AddressSpace::poll_alarms(&inner.address_space),
-        }
-    }
-}
-
 async fn housekeeping(inner: Arc<ServerInner>) {
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -731,11 +831,12 @@ async fn housekeeping(inner: Arc<ServerInner>) {
             inner.metrics.sessions.fetch_sub(1, Ordering::Relaxed);
             inner.metrics.session_timeouts.fetch_add(1, Ordering::Relaxed);
             inner.metrics.session_aborts.fetch_add(1, Ordering::Relaxed);
-            session
-                .subscriptions
-                .close(&inner.env, StatusCode::BAD_SESSION_CLOSED)
+            inner
+                .session_closed(&session, StatusCode::BAD_SESSION_CLOSED)
                 .await;
         }
+        access::refresh_roles(&inner);
+        crate::diagnostics::sync_enabled(&inner);
         let now = tokio::time::Instant::now();
         for session in inner.sessions.all() {
             for p in session.subscriptions.queue.expire(now) {

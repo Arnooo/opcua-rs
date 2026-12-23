@@ -7,11 +7,11 @@ use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use opcua_rs_address_space::{AddressSpace, AddressSpaceError, ServerObjectInfo, ValueGetter};
 use opcua_rs_types::{
     BuildInfo as UaBuildInfo, DataValue, DateTime, ExtensionObject, LocalizedText,
-    ServerDiagnosticsSummaryDataType, ServerState, ServerStatusDataType, VariableId, Variant,
+    ServerDiagnosticsSummaryDataType, ServerState, ServerStatusDataType, StatusCode, VariableId, Variant,
 };
 use parking_lot::Mutex;
 
-use crate::config::{ServerConfig, ServerLimits};
+use crate::config::ServerConfig;
 use crate::metrics::Metrics;
 
 /// Shared state behind the `ServerStatus` getters.
@@ -54,7 +54,8 @@ fn to_u16(v: usize) -> u16 {
 }
 
 /// The address-space form of the limits (ServerCapabilities / OperationLimits).
-pub(crate) fn capabilities(l: &ServerLimits) -> opcua_rs_address_space::ServerLimits {
+pub(crate) fn capabilities(config: &ServerConfig) -> opcua_rs_address_space::ServerLimits {
+    let l = &config.limits;
     opcua_rs_address_space::ServerLimits {
         max_browse_continuation_points: to_u16(l.max_browse_continuation_points),
         max_query_continuation_points: 0,
@@ -74,13 +75,31 @@ pub(crate) fn capabilities(l: &ServerLimits) -> opcua_rs_address_space::ServerLi
         max_nodes_per_browse: to_u32(l.max_nodes_per_browse),
         max_nodes_per_register_nodes: to_u32(l.max_nodes_per_register_nodes),
         max_nodes_per_translate_browse_paths_to_node_ids: to_u32(l.max_nodes_per_translate_browse_paths),
-        max_nodes_per_node_management: 0,
+        max_nodes_per_node_management: if config.node_management {
+            to_u32(l.max_nodes_per_node_management)
+        } else {
+            0
+        },
         max_monitored_items_per_call: to_u32(l.max_monitored_items_per_call),
     }
 }
 
 fn getter(f: impl Fn() -> Variant + Send + Sync + 'static) -> ValueGetter {
     Arc::new(move || DataValue::new_now(f()))
+}
+
+/// `BadNotReadable` while the diagnostics are disabled (Part 5 §6.3.3).
+fn diagnostics_getter(
+    metrics: Arc<Metrics>,
+    f: impl Fn(&Metrics) -> Variant + Send + Sync + 'static,
+) -> ValueGetter {
+    Arc::new(move || {
+        if metrics.diagnostics_enabled() {
+            DataValue::new_now(f(&metrics))
+        } else {
+            DataValue::from_status(StatusCode::BAD_NOT_READABLE)
+        }
+    })
 }
 
 fn bind(space: &mut AddressSpace, id: VariableId, get: ValueGetter) {
@@ -109,7 +128,7 @@ pub(crate) fn install(
         application_uri: config.application_uri.clone(),
         server_uris: Vec::new(),
         namespace_array: Some(vec![config.application_uri.clone()]),
-        limits: capabilities(&config.limits),
+        limits: capabilities(config),
         locale_ids: config.locale_ids.clone(),
         server_profiles: vec![
             "http://opcfoundation.org/UA-Profile/Server/StandardUA2017".into(),
@@ -167,15 +186,11 @@ pub(crate) fn install(
     );
 
     // diagnostics summary
-    let _ = space.set_value(
-        &VariableId::Server_ServerDiagnostics_EnabledFlag.node_id(),
-        DataValue::new_now(Variant::Boolean(true)),
-    );
     let m = metrics.clone();
     bind(
         space,
         VariableId::Server_ServerDiagnostics_ServerDiagnosticsSummary,
-        getter(move || Variant::from(ExtensionObject::from_value(summary(&m)))),
+        diagnostics_getter(m, |m| Variant::from(ExtensionObject::from_value(summary(m)))),
     );
     type Field = fn(&ServerDiagnosticsSummaryDataType) -> u32;
     let fields: [(VariableId, Field); 12] = [
@@ -230,7 +245,11 @@ pub(crate) fn install(
     ];
     for (id, f) in fields {
         let m = metrics.clone();
-        bind(space, id, getter(move || Variant::UInt32(f(&summary(&m)))));
+        bind(
+            space,
+            id,
+            diagnostics_getter(m, move |m| Variant::UInt32(f(&summary(m)))),
+        );
     }
     Ok(shared)
 }

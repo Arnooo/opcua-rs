@@ -46,12 +46,13 @@ loop {
         let info = channel.info();                            // channel_id, policy, mode, remote_certificate, endpoint_url, remote_addr
         let (mut requests, responses) = channel.split();
         while let Some(item) = requests.recv().await {        // None: CLO, disconnect or close()
-            let Ok(IncomingRequest { request_id, request }) = item else { break };
+            let Ok(IncomingRequest { request_id, request, reservation }) = item else { break };
             // after a successful ActivateSession: responses.mark_session_bound();
             let responses = responses.clone();                // cheap clone, responses in any order
             tokio::spawn(async move {
                 let response = handle(request).await;         // ServiceResponse
                 let _ = responses.send(request_id, response).await;
+                drop(reservation);                            // memory budget, see below
             });
         }
     });
@@ -94,6 +95,12 @@ the ECDSA signature for ECC (`BadSecurityChecksFailed`) → sequence number → 
 (32, or 64 / 96 for ECC), and for ECC a point of the curve (`BadNonceInvalid`). The application URI of the client certificate is **not** checked here
 (not known before CreateSession): compare `info.remote_certificate.application_uri()` with the
 `ClientDescription` in CreateSession.
+
+**Memory budget**: with `decoding.memory_budget` (one `Arc<MemoryBudget>` for all the channels), the
+chunks of incomplete messages and the decoded requests are reserved from it.
+`IncomingRequest::reservation` holds the share of a request: keep it until the response is sent.
+Exhausted: the request is answered `BadOutOfMemory`, or the channel is closed with
+`BadTcpNotEnoughResources` when a message is still being assembled.
 
 ## Client
 

@@ -3,6 +3,7 @@
 mod attribute;
 mod discovery;
 mod method;
+mod node_management;
 mod session;
 mod subscription;
 mod view;
@@ -13,7 +14,11 @@ use std::sync::atomic::Ordering;
 use opcua_rs_types::{RequestHeader, ServiceRequest, ServiceResponse, StatusCode};
 
 use crate::audit::Audit;
+use crate::diagnostics::Service;
 use crate::server::{Connection, ServerInner};
+use crate::session::Session;
+
+pub(crate) use attribute::read_one;
 
 pub(crate) fn fault(header: &RequestHeader, status: StatusCode) -> ServiceResponse {
     ServiceResponse::fault(header, status)
@@ -88,34 +93,56 @@ async fn dispatch(
         }
     };
     session.touch();
+    let service = Service::of(&request);
+    let response = service_request(inner, conn, &session, request_id, request).await;
+    // Publish answers later: counted here, without error
+    let status = response
+        .as_ref()
+        .map_or(StatusCode::GOOD, ServiceResponse::service_result);
+    session.counters.record(service, status);
+    response
+}
+
+/// Requests of an activated session.
+async fn service_request(
+    inner: &Arc<ServerInner>,
+    conn: &Arc<Connection>,
+    session: &Arc<Session>,
+    request_id: u32,
+    request: ServiceRequest,
+) -> Option<ServiceResponse> {
     let response = match request {
         ServiceRequest::Cancel(r) => session::cancel(&r),
-        ServiceRequest::Read(r) => attribute::read(inner, &session, &r),
-        ServiceRequest::Write(r) => attribute::write(inner, &session, &r),
-        ServiceRequest::Browse(r) => view::browse(inner, &session, &r),
-        ServiceRequest::BrowseNext(r) => view::browse_next(inner, &session, &r),
-        ServiceRequest::TranslateBrowsePathsToNodeIds(r) => view::translate(inner, &session, &r),
+        ServiceRequest::Read(r) => attribute::read(inner, session, &r),
+        ServiceRequest::Write(r) => attribute::write(inner, session, &r),
+        ServiceRequest::Browse(r) => view::browse(inner, session, &r),
+        ServiceRequest::BrowseNext(r) => view::browse_next(inner, session, &r),
+        ServiceRequest::TranslateBrowsePathsToNodeIds(r) => view::translate(inner, session, &r),
         ServiceRequest::RegisterNodes(r) => view::register_nodes(inner, &r),
         ServiceRequest::UnregisterNodes(r) => view::unregister_nodes(inner, &r),
-        ServiceRequest::Call(r) => method::call(inner, &session, *r).await,
-        ServiceRequest::CreateSubscription(r) => subscription::create_subscription(inner, &session, &r),
-        ServiceRequest::ModifySubscription(r) => subscription::modify_subscription(inner, &session, &r),
-        ServiceRequest::SetPublishingMode(r) => subscription::set_publishing_mode(&session, &r),
+        ServiceRequest::Call(r) => method::call(inner, session, *r).await,
+        ServiceRequest::CreateSubscription(r) => subscription::create_subscription(inner, session, &r),
+        ServiceRequest::ModifySubscription(r) => subscription::modify_subscription(inner, session, &r),
+        ServiceRequest::SetPublishingMode(r) => subscription::set_publishing_mode(session, &r),
         ServiceRequest::DeleteSubscriptions(r) => {
-            subscription::delete_subscriptions(inner, &session, &r).await
+            subscription::delete_subscriptions(inner, session, &r).await
         }
         ServiceRequest::TransferSubscriptions(r) => {
-            subscription::transfer_subscriptions(inner, &session, &r).await
+            subscription::transfer_subscriptions(inner, session, &r).await
         }
         ServiceRequest::Publish(r) => {
-            return subscription::publish(inner, &session, conn, request_id, *r).await;
+            return subscription::publish(inner, session, conn, request_id, *r).await;
         }
-        ServiceRequest::Republish(r) => subscription::republish(&session, &r),
-        ServiceRequest::CreateMonitoredItems(r) => subscription::create_monitored_items(inner, &session, &r),
-        ServiceRequest::ModifyMonitoredItems(r) => subscription::modify_monitored_items(inner, &session, &r),
-        ServiceRequest::DeleteMonitoredItems(r) => subscription::delete_monitored_items(inner, &session, &r),
-        ServiceRequest::SetMonitoringMode(r) => subscription::set_monitoring_mode(inner, &session, &r),
-        ServiceRequest::SetTriggering(r) => subscription::set_triggering(&session, &r),
+        ServiceRequest::Republish(r) => subscription::republish(session, &r),
+        ServiceRequest::CreateMonitoredItems(r) => subscription::create_monitored_items(inner, session, &r),
+        ServiceRequest::ModifyMonitoredItems(r) => subscription::modify_monitored_items(inner, session, &r),
+        ServiceRequest::DeleteMonitoredItems(r) => subscription::delete_monitored_items(inner, session, &r),
+        ServiceRequest::SetMonitoringMode(r) => subscription::set_monitoring_mode(inner, session, &r),
+        ServiceRequest::SetTriggering(r) => subscription::set_triggering(session, &r),
+        ServiceRequest::AddNodes(r) => node_management::add_nodes(inner, session, &r),
+        ServiceRequest::AddReferences(r) => node_management::add_references(inner, session, &r),
+        ServiceRequest::DeleteNodes(r) => node_management::delete_nodes(inner, session, &r),
+        ServiceRequest::DeleteReferences(r) => node_management::delete_references(inner, session, &r),
         other => fault(other.request_header(), StatusCode::BAD_SERVICE_UNSUPPORTED),
     };
     Some(response)

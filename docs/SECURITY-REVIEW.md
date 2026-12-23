@@ -102,17 +102,35 @@ secret comparisons, denial of service by bandwidth alone.
 | F-07 | Low | secure-channel (client) | A server revising the token lifetime to 0 made the client renew in a tight loop (RSA sign + encrypt per iteration). | Fixed: renewal delay ≥ 1 s (unit test). |
 | F-08 | Low | transport | ERR reasons are peer-controlled and logged / returned by `close_reason()`: CR/LF and ANSI escapes could forge log lines. | Fixed: control characters replaced with U+FFFD on decode (unit test). |
 | F-09 | Info | supply chain | Licence allow-list contained five unused licences; `ring` (second crypto backend) not banned. | Fixed (`deny.toml`). |
-| A-01 | Medium | server | A secure channel without any session keeps its connection slot until its token expires (≤ `max_token_lifetime`, 1 h, renewable): `max_connections` (200) idle unauthenticated connections deny service. Inherent to connection-limited servers; the Hello / first OPN deadline already prevents slowloris before the channel exists. | Mitigated in the secure channel (0.2): `ServerChannelConfig::session_bind_timeout` (default 30 s) closes a channel with no bound session (`ResponseSender::mark_session_bound` / `set_session_bound`) with ERR `BadTimeout`; `idle_timeout` (opt-in) closes silent channels; a silent channel is anyway closed when its token expires without renewal (`tests/ecc.rs::channel_without_session_is_closed`, `bound_session_keeps_channel_open`, `idle_channel_is_closed`). The server crate must call `mark_session_bound()` on ActivateSession before enabling it (disabled there until then). Per-IP limits remain a deployment recommendation. |
-| A-02 | Medium | server / secure-channel | Worst-case memory per connection: a 16 MiB message being assembled, plus up to `max_pending_requests_per_channel` (100) + `max_requests_in_flight_per_channel` (64) decoded requests of up to `max_decoded_memory` each. F-01 lowers the amplification from ~80× to ≤ 8×, but the product with the default queue sizes and 200 connections is still far above typical device memory. | Accepted for 0.1 (limits are configurable). Recommendation: size `max_request_size`, `max_decoded_memory` (via the server decoding options) and the per-channel queues to the deployment; consider a global decoded-bytes budget. |
-| A-03 | Low | types | Encoding (`encode`, `byte_len`) is recursive without a depth limit. Only values decoded under `max_recursion_depth` or built by the application reach it. | Accepted. |
+| A-01 | Medium | server | A secure channel without any session keeps its connection slot until its token expires (≤ `max_token_lifetime`, 1 h, renewable): `max_connections` (200) idle unauthenticated connections deny service. Inherent to connection-limited servers; the Hello / first OPN deadline already prevents slowloris before the channel exists. | Fixed (0.2): the server marks a channel as bound while an **activated** session uses it (ActivateSession, CloseSession, timeout, move to another channel; updates serialized) and closes it with ERR `BadTimeout` after `ServerConfig::session_bind_timeout` (default 30 s) otherwise; a session created but not activated does not count. `channel_idle_timeout` (opt-in) closes silent channels (`opcua-rs-server/tests/access.rs::channels_without_session_are_closed`). An attacker can still reconnect: per-IP limits remain a deployment recommendation. |
+| A-02 | Medium | server / secure-channel | Worst-case memory per connection: a 16 MiB message being assembled, plus up to `max_pending_requests_per_channel` (100) + `max_requests_in_flight_per_channel` (64) decoded requests of up to `max_decoded_memory` each, times 200 connections. | Fixed (0.2): one `MemoryBudget` for the whole server (`ServerLimits::max_total_request_memory`, default 512 MiB) covers the chunks buffered for incomplete messages, the decoded requests queued and those being processed; the reservation of a request is held until its response is handed to the writer (`access.rs::request_memory_is_shared_by_the_channels_and_released`). Exhaustion refuses requests (`BadOutOfMemory`) instead of growing. Not covered: responses waiting in the writer queues, values stored in the address space and monitored item queues (bounded by their own limits). One client can use the whole budget: a deliberate flood degrades service, not memory. |
+| A-03 | Low | types | Encoding (`encode`, `byte_len`) is recursive. Only values decoded under `max_recursion_depth` or built by the application reach it. | Fixed (0.2, types): `encode` and `byte_len` stop at `MAX_ENCODING_DEPTH` (`EncodeDepthGuard`). The server and client send through these encoders only; the values built from client data (additional headers, diagnostics) have a fixed depth. |
 | A-04 | Low | server | On a `None` channel the authentication token travels in clear: a passive attacker can re-bind an *anonymous* session to their own channel (same identity: anonymous). Sessions with user credentials need the credentials again; secured sessions need the client certificate and its key. | Accepted (inherent to `None`; documented in SECURITY.md). |
-| A-05 | Low | server / secure-channel | Not zeroized: the clear-text password inside the decoded `UserNameIdentityToken` when clear-text passwords are accepted, decrypted OpenSecureChannel bodies (nonces) in some paths, the decoded request buffers. | Partly fixed (0.2): OPN bodies, nonce copies of decoded OPN messages, the plain text left after RSA sealing, ECDH secrets / HKDF output and the decrypted (single or reassembled) request body of SignAndEncrypt channels are zeroized; `EccEncryptedSecret` working buffers too. Remaining: the password field of the decoded `UserNameIdentityToken` (types / server crates), individual chunks of multi-chunk requests, client-side responses. |
+| A-05 | Low | server / secure-channel | Not zeroized: the clear-text password inside the decoded `UserNameIdentityToken` when clear-text passwords are accepted, decrypted OpenSecureChannel bodies (nonces) in some paths, the decoded request buffers. | Fixed for the server (0.2): OPN bodies, nonces, ECDH secrets and decrypted request bodies of SignAndEncrypt channels (secure channel); the server moves the identity token out of the request without copying it, and the password field, encrypted or not, lives in a zeroizing buffer until the authenticator returns. Remaining: individual chunks of multi-chunk requests, request bodies of `None` / Sign channels (already public on the wire), and on the client the encoded ActivateSession request when the password is protected by the channel only. |
 | A-06 | Low | server | One `warn` log line per refused connection / failed login: an attacker can flood the logs. | Accepted. Recommendation: rate-limited logging. |
 | A-07 | Low | crypto | Certificate verification (and the bounded `rejected/` writes) run on the async threads; CRL `nextUpdate` not enforced, no OCSP / CRL download. | Accepted (documented limitations). |
 | A-08 | Low | server | The failed-login throttle is per IP address (10 000 entries): an attacker with many addresses gets no delay. F-02 bounds the global cost. | Accepted. |
 | A-09 | Info | client | Server-provided NodeIds (event notification type ids) are logged at debug level with `Display` (string identifiers not escaped). | Accepted (debug level). |
 
-Totals: 2 High, 3 Medium (+2 accepted Medium), 3 Low fixed (+6 accepted Low / Info),
+### Additions of 0.2 (sessions, roles, node management)
+
+| id | severity | component | description | status |
+|---|---|---|---|---|
+| B-01 | High | address-space / server | **Role escalation through node management.** ConfigureAdmin may add references and nodes; attaching or deleting properties of the roles (`Identities`) would have let it grant itself SecurityAdmin. | Fixed before release: the RoleSet, the roles and their properties can only be changed by SecurityAdmin, in both reference directions (`session_access.rs::configure_admin_cannot_touch_the_role_set`). |
+| B-02 | Medium | address-space | **Excluded applications.** A role with `ApplicationsExclude` was granted to a client whose application URI was unknown (`None` channel), and a role limited to an endpoint matched its URL only, whatever the security mode. | Fixed: no authenticated URI, no role with an application list; endpoints match URL, mode and policy (`role_claims_need_an_authenticated_application_and_the_whole_endpoint`). |
+| B-03 | Medium | server | **Values of the previous user.** When ActivateSession changed the user of a session, the values queued in its monitored items, the messages kept for Republish and its browse continuation points stayed available to the new user; change-driven items never checked the access again. | Fixed: dropped on a change of user or a less protected channel; access checked at every change; samples read with an older context are discarded, also when an activation, a role change and the sampling overlap (`access.rs::another_user_of_the_session_gets_nothing_from_the_previous_one`, `roles_are_granted_and_revoked_at_run_time`). |
+| B-04 | Medium | server | **Anonymous subscriptions** could be taken over by any anonymous session with TransferSubscriptions. | Fixed: same application URI and certificate required. On a `None` channel the URI is only claimed: see A-04. |
+| B-05 | Low | server | Session and subscription diagnostics reveal the names, applications and activity of the other clients; the standard nodeset and node-opcua give them to everybody. | ConfigureAdmin / SecurityAdmin only by default (`public_session_diagnostics` to change it). User names and certificates: SecurityAdmin over SignAndEncrypt, always. |
+| B-07 | Medium | server | **Events of another user.** Events queued, waiting in the subscription or being checked when the user or the roles of a session change must not reach the new user; audit events reveal user names and written values. | By design: permissions and AccessRestrictions checked at delivery and again on a role change, everything dropped on a change of user; audit events for SecurityAdmin over SignAndEncrypt only (`events.rs::events_of_the_previous_user_are_dropped`, `revoked_role_stops_the_events`, `restricted_sources_need_an_encrypted_channel`, `audit_events`). |
+| B-06 | Low | client | A hostile server could answer BrowseNext with empty pages and a continuation point forever. | Fixed: the point is released after an empty page. |
+
+Other points checked: ephemeral keys are given for the policy of the channel only, signed, used for
+one successful activation, and bound to the session; the secret is verified (client signature
+first) before it is decrypted; the claims used for roles are authenticated facts; concurrent
+ActivateSession requests verified against the same nonce are refused (`BadNonceInvalid`);
+NodeManagement and the RoleSet methods are off by default.
+
+Totals (0.1): 2 High, 3 Medium (+2 accepted Medium), 3 Low fixed (+6 accepted Low / Info),
 1 Info fixed. Every fix has a regression test; all fixes are in separate commits.
 
 ## Fuzzing
@@ -139,12 +157,21 @@ the 16 KiB `max_len` is too small for an amplification payload to exceed 2 GiB, 
 F-01 was found by review, not by the fuzzer. CI runs every target for 60 s each week
 (`.github/workflows/fuzz.yml`).
 
+Session work of 0.2 (short runs, development VPS shared with other builds):
+
+| target | time | execs | exec/s | coverage (edges / features) | corpus | crashes |
+|---|---|---|---|---|---|---|
+| `additional_header` | 2 min | 1128006 | 9322 | 5380 / 8851 | 1270 | 0 |
+| `server_requests` | 2 min | 269317 | 2225 | 16997 / 27489 | 1642 | 0 |
+
+`server_requests` runs with the default configuration: the NodeManagement services are only
+exercised up to their refusal.
+
 ## Remaining risks and recommendations
 
 1. **Resource budgets per deployment** (A-01, A-02): the defaults favour compatibility.
-   Small devices should lower `max_connections`, `max_request_size`,
-   `max_pending_requests_per_channel`, `max_requests_in_flight_per_channel` and the decoded
-   memory budget, and put an idle-channel timeout / per-IP connection limit in front.
+   Small devices should lower `max_connections`, `max_request_size` and
+   `max_total_request_memory`, and put a per-IP connection limit in front.
 2. **`None` endpoints** give no confidentiality or integrity; enable them only for
    discovery or isolated networks, never with clear-text passwords.
 3. **`auto_accept_unknown` / `trust_server_certificate_on_first_use`** are development
