@@ -14,6 +14,7 @@
 mod bsd;
 mod csv;
 mod gen_ids;
+mod gen_nodeset;
 mod gen_services;
 mod gen_types;
 mod names;
@@ -24,6 +25,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+pub use gen_nodeset::{GeneratedNodeset, NodesetOptions, generate_nodeset, module_name};
 use gen_types::{Model, StructIds};
 
 /// Generator error.
@@ -246,4 +248,25 @@ pub fn write(paths: &Paths) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+/// Generate the modules of a nodeset ([`generate_nodeset`]) formatted with the repository
+/// rustfmt configuration (when `rustfmt_config_dir` is given) and write them to `out_dir`.
+/// Returns the warnings (data types that could not be generated).
+pub fn write_nodeset(
+    opts: &NodesetOptions,
+    out_dir: &Path,
+    rustfmt_config_dir: Option<&Path>,
+) -> Result<Vec<String>, Error> {
+    let (files, warnings) = generate_nodeset(opts, rustfmt_config_dir)?;
+    std::fs::create_dir_all(out_dir)
+        .map_err(|e| Error(format!("cannot create {}: {e}", out_dir.display())))?;
+    for (name, content) in files {
+        let path = out_dir.join(&name);
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(content.as_str()) {
+            std::fs::write(&path, content)
+                .map_err(|e| Error(format!("cannot write {}: {e}", path.display())))?;
+        }
+    }
+    Ok(warnings)
 }

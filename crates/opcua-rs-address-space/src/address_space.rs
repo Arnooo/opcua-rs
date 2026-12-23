@@ -41,6 +41,13 @@ pub struct AddressSpace {
     /// next generated numeric id per namespace.
     pub(crate) next_ids: HashMap<u16, u32>,
     pub(crate) watchers: Mutex<NodeMap<watch::Sender<DataValue>>>,
+    /// RolePermissions / AccessRestrictions of the nodes that have them.
+    pub(crate) security: NodeMap<crate::security::NodeSecurity>,
+    /// DefaultRolePermissions per namespace index.
+    pub(crate) default_role_permissions: HashMap<u16, Vec<opcua_rs_types::RolePermissionType>>,
+    /// Enforce the RolePermissions of namespace 0 nodes (off by default, see
+    /// [`set_enforce_standard_role_permissions`](Self::set_enforce_standard_role_permissions)).
+    pub(crate) enforce_ns0_role_permissions: bool,
 }
 
 impl fmt::Debug for AddressSpace {
@@ -68,6 +75,9 @@ impl AddressSpace {
             supertypes: NodeMap::default(),
             next_ids: HashMap::new(),
             watchers: Mutex::new(NodeMap::default()),
+            security: NodeMap::default(),
+            default_role_permissions: HashMap::new(),
+            enforce_ns0_role_permissions: false,
         }
     }
 
@@ -76,6 +86,7 @@ impl AddressSpace {
     pub fn new_standard() -> Result<AddressSpace, AddressSpaceError> {
         let mut space = crate::snapshot::decode_snapshot(crate::snapshot::NS0_SNAPSHOT)?;
         space.update_namespace_array();
+        space.setup_role_set();
         Ok(space)
     }
 
@@ -308,6 +319,7 @@ impl AddressSpace {
         self.supertypes.remove(id);
         self.supertypes.retain(|_, parent| parent != id);
         self.watchers.get_mut().remove(id);
+        self.security.remove(id);
         Ok(())
     }
 

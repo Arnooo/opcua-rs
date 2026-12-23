@@ -16,3 +16,9 @@ workspace = true
 
 [dependencies]
 quick-xml.workspace = true
+opcua-rs-address-space.workspace = true
+opcua-rs-types.workspace = true
+
+[dev-dependencies]
+bytes.workspace = true
+opcua-rs-nodesets.workspace = true

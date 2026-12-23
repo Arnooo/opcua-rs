@@ -57,7 +57,9 @@ map, so `is_subtype_of` costs one hash lookup per level.
 Access rules: administrators (`user_is_admin`) get the node `AccessLevel` / `WriteMask` /
 `Executable`; other users get `AccessLevel & UserAccessLevel`, `WriteMask & UserWriteMask`,
 `Executable && UserExecutable` (set with `VariableOptions::user_access_level`,
-`MethodOptions::user_executable`).
+`MethodOptions::user_executable`). On top of that, nodes with RolePermissions (or in a
+namespace with DefaultRolePermissions) are restricted by the permissions of the caller's
+roles (see [Roles and permissions](#roles-and-permissions)).
 
 ## node-opcua → opcua-rs
 
@@ -137,11 +139,11 @@ with `AddressSpaceError::NodeIdExists` (`BadNodeIdExists`).
 
 | method | behaviour |
 |---|---|
-| `read` | all attributes per node class; unsupported → `BadAttributeIdInvalid` (also RolePermissions, UserRolePermissions, AccessRestrictions); Value: `BadNotReadable` / `BadUserAccessDenied`, index range (`BadIndexRangeInvalid` syntax, `BadIndexRangeNoData` outside / non-Value attribute), data encoding (`Default Binary` only, `BadDataEncodingInvalid` for non-structured values or non-Value attributes, `BadDataEncodingUnsupported` otherwise), timestamps filtered per `TimestampsToReturn` (server timestamp = now, source timestamp kept, now for getters without one), `Invalid` → `BadTimestampsToReturnInvalid`. `max_age` is ignored (values are always current). |
+| `read` | all attributes per node class; unsupported → `BadAttributeIdInvalid` (also RolePermissions, UserRolePermissions, AccessRestrictions when the node has none); role permissions (`BadUserAccessDenied`); Value: `BadNotReadable` / `BadUserAccessDenied`, index range (`BadIndexRangeInvalid` syntax, `BadIndexRangeNoData` outside / non-Value attribute), data encoding (`Default Binary` only, `BadDataEncodingInvalid` for non-structured values or non-Value attributes, `BadDataEncodingUnsupported` otherwise), timestamps filtered per `TimestampsToReturn` (server timestamp = now, source timestamp kept, now for getters without one), `Invalid` → `BadTimestampsToReturnInvalid`. `max_age` is ignored (values are always current). |
 | `write` | Value: `BadNotWritable` (AccessLevel), `BadUserAccessDenied`, `BadTypeMismatch` (DataType incl. subtypes, enumerations as Int32, structures checked through their encoding id, ValueRank, ArrayDimensions, null), `BadWriteNotSupported` for status / timestamps without StatusWrite / TimestampWrite, index range writes on arrays / strings / byte strings (exact size). Bound variables call the setter (`BadNotWritable` without one). Other attributes: WriteMask / UserWriteMask bits (`BadNotWritable` / `BadUserAccessDenied`). Watchers are notified on success. |
-| `browse` | direction, reference type + `include_subtypes`, node class mask, result mask, deterministic order; `BadNodeIdUnknown`, `BadBrowseDirectionInvalid`, `BadReferenceTypeIdInvalid`. All references are returned: the server cuts them per `requestedMaxReferencesPerNode` and manages continuation points. Check the request view first with `check_view` (null view ok, other → must be a View node, else `BadViewIdUnknown`; view filtering itself is not implemented). |
+| `browse` | targets without the Browse permission are hidden (starting node: `BadNodeIdUnknown`); direction, reference type + `include_subtypes`, node class mask, result mask, deterministic order; `BadNodeIdUnknown`, `BadBrowseDirectionInvalid`, `BadReferenceTypeIdInvalid`. All references are returned: the server cuts them per `requestedMaxReferencesPerNode` and manages continuation points. Check the request view first with `check_view` (null view ok, other → must be a View node, else `BadViewIdUnknown`; view filtering itself is not implemented). |
 | `translate_browse_path` | reference type / inverse / include_subtypes per element, null reference type = any, target names compared with namespace; `BadNothingToDo`, `BadBrowseNameInvalid`, `BadNoMatch`, `BadNodeIdUnknown`; `remaining_path_index = u32::MAX`. |
-| `method_handler` | object exists (`BadNodeIdUnknown`), method is a `HasComponent` (or subtype) child of the object, its type definition or a supertype (`BadMethodInvalid`), Executable (`BadNotExecutable`), handler bound on the method or on the same-named method of the type (`BadNotImplemented`). `method_handler_for(.., &ctx)` also checks UserExecutable (`BadUserAccessDenied`). Returns the input / output `Argument`s for argument validation. |
+| `method_handler` | object exists (`BadNodeIdUnknown`), method is a `HasComponent` (or subtype) child of the object, its type definition or a supertype (`BadMethodInvalid`), Executable (`BadNotExecutable`), handler bound on the method or on the same-named method of the type (`BadNotImplemented`). `method_handler_for(.., &ctx)` also checks UserExecutable and the Call permission on the object and the method (`BadUserAccessDenied`). Returns the input / output `Argument`s for argument validation. |
 | `watch_value` | `tokio::sync::watch` receiver, created lazily per variable, initialised with the current value, updated by successful `write` and `set_value`. Values of bound variables that change on their own are not seen: sample them (`Node::is_bound`). |
 | `set_value` | server-side update without checks, sets missing timestamps to now, notifies watchers; on a bound variable only notifies. |
 
@@ -149,7 +151,203 @@ Additional helpers: `check_value` (type check), `builtin_type_of`, `supertype`,
 `binary_encoding_of`, `data_type_of_encoding`, `find_child`, `reference_type_by_name`,
 `current_value`, `value_binding`, `method_arguments`, `generate_node_id`, `add_node`,
 `add_reference`, `delete_reference`, `IndexRange` (NumericRange parsing / application),
-`to_snapshot` / `from_snapshot`.
+`to_snapshot` / `from_snapshot`, `is_data_type`.
+
+## Type instantiation
+
+Port of node-opcua `objectType.instantiate()` / `variableType.instantiate()`.
+
+```rust
+let boiler = space.instantiate_object(&boiler_type, InstantiateOptions {
+    browse_name: QualifiedName::new(ns, "Boiler1"),
+    organized_by: Some(ObjectId::ObjectsFolder.into()),   // or component_of / property_of
+    node_id_strategy: NodeIdStrategy::BrowsePath,          // ns=<ns>;s=Boiler1, s=Boiler1-Pipe...
+    optionals: vec!["Pipe.Material".into()],               // optional children to create
+    ..Default::default()
+})?;
+let temperature = space.instantiate_variable(&VariableTypeId::AnalogItemType.into(), InstantiateOptions {
+    browse_name: QualifiedName::new(ns, "Temperature"),
+    component_of: Some(boiler.clone()),
+    data_type: Some(DataTypeId::Double.into()),
+    value: Some(VariableValue::Static(DataValue::new(21.5f64))),
+    access_level: Some(AccessLevelType::CURRENT_READ | AccessLevelType::CURRENT_WRITE),
+    ..Default::default()
+})?;                                                       // EURange (Mandatory) is created
+```
+
+* Copies every InstanceDeclaration of the type, of its supertypes and of the interfaces they
+  implement (`HasInterface`) whose ModellingRule is `Mandatory`, plus the `Optional` ones
+  listed in `optionals` (browse-name paths relative to the instance, names without namespace
+  prefix) or all of them with `all_optionals`. `MandatoryPlaceholder`, `OptionalPlaceholder`,
+  `ExposesItsArray` and declarations without ModellingRule are not instantiated. When a
+  subtype redeclares a child (same browse name), the most derived declaration wins.
+* Recursive: each child gets the children of its own declaration and the mandatory members of
+  its type definition. HasComponent / HasProperty / Organizes / HasOrderedComponent... are
+  preserved, as are type definitions, attributes (value, data type, value rank, access
+  levels, write masks, executable flags) and default values (timestamped now).
+* Non-hierarchical references between declarations (`HasCause`, `HasEffect`, ...) are
+  recreated between the copies; those to outside nodes are copied as is.
+* Methods are copied **without handler**: `method_handler` falls back to the handler bound on
+  the same-named method of the type definition (bind it once on the type), or bind one per
+  instance with `bind_method`.
+* NodeIds: `NodeIdStrategy::Numeric` (default, generated `i=1000...` in the target namespace)
+  or `NodeIdStrategy::BrowsePath` (stable strings `<parent>-<BrowseName>`, node-opcua
+  convention); `node_id` fixes the root id. Namespace: `namespace`, else that of `node_id`,
+  else that of `browse_name` when not 0, else 1 (0 when no other namespace exists).
+* `copy_modelling_rules` keeps the ModellingRule on the copies and `modelling_rule` sets the
+  one of the root (instantiation inside a type, to build InstanceDeclarations).
+* Atomic: everything is planned and validated (ids, collisions) before the first insertion.
+  Errors: `NodeNotFound`, `InvalidNodeClass`, `InvalidArgument` (abstract type, empty browse
+  name, several parents), `NodeIdExists`, `NamespaceUnknown`, `LimitExceeded` (more than
+  `MAX_INSTANTIATE_DEPTH` = 32 levels, e.g. a recursive mandatory child, or
+  `MAX_INSTANTIATE_NODES` = 100 000 nodes).
+* `space.set_modelling_rule(&id, Some(ModellingRule::Mandatory))` /
+  `space.modelling_rule(&id)`: the builders do not set ModellingRules on InstanceDeclarations
+  (except `add_method` on an ObjectType, which adds `Mandatory`); set them before
+  instantiating a type built in Rust.
+
+## Node management (AddNodes / AddReferences / DeleteNodes / DeleteReferences)
+
+Model-level implementation of Part 4 §5.7, one result per item (the server only decodes the
+request and calls these under the write lock):
+
+```rust
+let results: Vec<AddNodesResult> = space.add_nodes(&request.nodes_to_add.unwrap_or_default(), &ctx);
+let results: Vec<StatusCode> = space.add_references(&items, &ctx);
+let results: Vec<StatusCode> = space.delete_nodes(&items, &ctx);
+let results: Vec<StatusCode> = space.delete_references(&items, &ctx);
+```
+
+| operation | status codes |
+|---|---|
+| `add_nodes` | `BadParentNodeIdInvalid` (unknown / remote parent), `BadReferenceTypeIdInvalid`, `BadReferenceNotAllowed` (abstract or non-hierarchical reference type, or one that cannot link the parent and the new node class: HasSubtype between types of the same class only, HasProperty to Variables, HasComponent to Objects / Variables / Methods from a suitable parent, types only under their supertype), `BadNodeIdRejected` (remote, unknown namespace, namespace 0, no namespace 1 for generated ids), `BadNodeIdExists`, `BadBrowseNameInvalid`, `BadBrowseNameDuplicated` (sibling with the same browse name), `BadNodeClassInvalid`, `BadTypeDefinitionInvalid` (missing, unknown, abstract or of the wrong class for Objects / Variables, PropertyType required under HasProperty, present for the other classes), `BadNodeAttributesInvalid` (attributes of another class, undecodable, unknown DataType), `BadTypeMismatch` (value vs data type), `BadUserAccessDenied` (no AddNode permission on the parent), `BadTooManyOperations` (> 10 000 items). Objects and Variables are **instantiated** from their type definition (mandatory children created). `SpecifiedAttributes` is honoured: unspecified attributes take defaults (display name = browse name, Executable = true...). |
+| `add_references` | `BadSourceNodeIdInvalid`, `BadReferenceTypeIdInvalid`, `BadReferenceNotAllowed` (abstract type, HasSubtype across classes or creating a second supertype / a cycle, a second HasTypeDefinition, HasTypeDefinition to a non type), `BadReferenceLocalOnly` (target server URI / index), `BadTargetNodeIdInvalid`, `BadNodeClassInvalid` (`target_node_class` mismatch), `BadDuplicateReferenceNotAllowed`, `BadUserAccessDenied` (no AddReference permission on the source, or both ends in namespace 0). |
+| `delete_nodes` | `BadNodeIdUnknown`, `BadUserAccessDenied` (no DeleteNode permission, namespace 0 nodes). Aggregated children without another parent are deleted too. `delete_target_references = true` removes every reference to the node; `false` removes only the references whose source is the node (the forward references of other nodes are left dangling, per spec). |
+| `delete_references` | `BadSourceNodeIdInvalid`, `BadReferenceTypeIdInvalid`, `BadTargetNodeIdInvalid` (remote), `BadUserAccessDenied` (no RemoveReference permission, both ends in namespace 0), `BadNotFound`. `delete_bidirectional` also removes the opposite direction stored on the target. |
+
+Default policy: when no RolePermissions apply, AddNode / DeleteNode / AddReference /
+RemoveReference are granted to the ConfigureAdmin and SecurityAdmin roles only (and so to
+administrators): anonymous and plain authenticated users get `BadUserAccessDenied`.
+
+## Roles and permissions
+
+Port of node-opcua `node-opcua-role-set-*`, `SessionContext.checkPermission` and
+`userManager.getUserRoles`.
+
+* **Well-known roles** (`WellKnownRole::{Anonymous, AuthenticatedUser, Observer, Operator,
+  Engineer, Supervisor, ConfigureAdmin, SecurityAdmin, TrustedApplication}`, `.node_id()`)
+  are the ns0 objects of `Server.ServerCapabilities.RoleSet`. `new_standard()` maps the
+  `Anonymous` role to anonymous sessions and `AuthenticatedUser` to authenticated ones
+  (their `Identities` properties).
+* **Identity mapping**: `IdentityCriteria::{UserName, Thumbprint (case insensitive),
+  Role, GroupId, Anonymous, AuthenticatedUser, Application, X509Subject,
+  TrustedApplication}` (`to_rule()` / `from_rule()` ⇄ `IdentityMappingRuleType`).
+  `space.roles_for_session(&RoleClaims { identities, application_uri, endpoint_url })` —
+  what the server calls at ActivateSession — returns every role whose `Identities` match a
+  claim and whose `Applications` / `Endpoints` (allow lists, or deny lists with
+  `ApplicationsExclude` / `EndpointsExclude`) accept the client. `roles_for_identity(&c)`
+  resolves one claim; `role_info(&role)` returns the configuration of a role.
+* **Roles of an `AccessContext`** (`roles_for_context`): anonymous ⇒ claims `[Anonymous]`;
+  user name ⇒ `[AuthenticatedUser, UserName(name)]`; `user_is_admin` ⇒ also
+  `SecurityAdmin` and `ConfigureAdmin`. `AccessContext` itself is unchanged (no roles
+  field, to keep 0.1 struct literals compiling): identities other than the user name
+  (certificate thumbprint, application...) only count through `roles_for_session` +
+  `permissions_for_roles`.
+* **RoleSet management** (server side, no permission check): `add_role(name,
+  namespace_uri)` (a `RoleType` instance under the RoleSet; `InvalidArgument` when empty or
+  duplicated), `remove_role` (not the well-known ones), `add_role_identity` /
+  `remove_role_identity`, `add_role_application` / `remove_role_application`,
+  `add_role_endpoint` / `remove_role_endpoint`, `set_role_exclude_flags`, `role_ids`,
+  `is_role`, `role_identities`. Bounds: `MAX_ROLES`, `MAX_ROLE_ENTRIES` (1 000).
+* **RoleSet / Role methods**: `AddressSpace::bind_role_methods(&Arc<RwLock<AddressSpace>>)`
+  binds `AddRole`, `RemoveRole` (RoleSet and RoleSetType) and `AddIdentity`,
+  `RemoveIdentity`, `AddApplication`, `RemoveApplication`, `AddEndpoint`, `RemoveEndpoint`
+  (on RoleType, so they serve every role). The handlers keep a `Weak`, take the write lock
+  themselves (the server must call method handlers without holding the lock, as
+  documented) and require the SecurityAdmin role (`BadUserAccessDenied`); errors:
+  `BadInvalidArgument`, `BadBrowseNameDuplicated`, `BadNodeIdUnknown`, `BadNotFound`,
+  `BadTypeMismatch`, `BadArgumentsMissing`.
+* **Attributes**: `RolePermissions` (the node's own list, else the namespace
+  DefaultRolePermissions; `BadAttributeIdInvalid` when neither exists), `UserRolePermissions`
+  (the entries of the caller's roles) and `AccessRestrictions` are readable; RolePermissions
+  and AccessRestrictions are writable by callers with the WriteRolePermissions permission
+  (SecurityAdmin only when no RolePermissions apply) — callers without the SecurityAdmin role
+  also need the WriteMask / UserWriteMask bit. Server-side API: `role_permissions`,
+  `set_role_permissions`, `effective_role_permissions`, `access_restrictions`,
+  `set_access_restrictions`, `default_role_permissions`, `set_default_role_permissions`.
+  The XML loader reads `<RolePermissions>`, `AccessRestrictions="..."` and the
+  RolePermissions of `<Model>` (DefaultRolePermissions); snapshots keep them.
+* **Effective permissions**: `permissions_for(&id, &ctx) -> PermissionType` (union of the
+  entries of the caller's roles; without RolePermissions: every permission except
+  `ADMIN_ONLY_PERMISSIONS` = AddNode, DeleteNode, AddReference, RemoveReference,
+  WriteRolePermissions, which need ConfigureAdmin / SecurityAdmin), `permissions_for_roles`,
+  `has_permission`, `check_permission` (→ `BadUserAccessDenied`; use it for HistoryRead /
+  HistoryUpdate / event subscriptions: `READ_HISTORY`, `INSERT_HISTORY`...,
+  `RECEIVE_EVENTS`), `is_admin_context`, `is_security_admin`,
+  `check_access_restrictions(&id, signed, encrypted, in_session)` (→
+  `BadSecurityModeInsufficient`).
+* **Enforcement in the services**: Read of the Value needs `Read` and other attributes
+  `Browse` (RolePermissions: `ReadRolePermissions`); Write of the Value needs `Write`,
+  Historizing `WriteHistorizing`, other attributes `WriteAttribute`; UserAccessLevel /
+  UserWriteMask / UserExecutable reflect Read, Write, ReadHistory, history updates,
+  WriteAttribute and Call; Browse hides targets without `Browse` and a starting node
+  without it is `BadNodeIdUnknown`; Call needs `Call` on the object and on the method; node
+  management as above. Denials are `BadUserAccessDenied`.
+* **0.1 compatibility**: nodes without RolePermissions (in a namespace without
+  DefaultRolePermissions) behave exactly as before for read / write / browse / call. The
+  standard nodeset carries RolePermissions on ~1 400 security related nodes that would hide
+  them from authenticated users: they are served by Read but **not enforced** unless
+  `space.set_enforce_standard_role_permissions(true)`.
+
+## Dynamic structures
+
+`opcua_rs_address_space::dynamic` (port of node-opcua
+`node-opcua-client-dynamic-extension-object`, model part) encodes and decodes structures
+known only by their DataTypeDefinition. It needs no address space at decoding time, so the
+client can use it with definitions read from a server.
+
+```rust
+use opcua_rs_address_space::dynamic::*;
+let dict = TypeDictionary::from_address_space(&space);     // or TypeDictionary::new() +
+                                                           // add_structure / add_enum /
+                                                           // add_subtype / add_encoding
+let s: DynamicStructure = dict.decode_extension_object(&eo, &DecodingOptions::default())?;
+if let Some(DynamicValue::Scalar(Variant::Double(x))) = s.get("Speed") { .. }
+let eo = dict.to_extension_object(&s)?;                    // binary body + encoding id
+```
+
+* `DynamicStructure { data_type, fields: Vec<DynamicField { name, value }> }` (definition
+  order; absent optional fields and unselected union fields are omitted), `DynamicValue::
+  {Null (null array), Scalar(Variant), Enum(i32), Structure(Box<..>), Array(Vec<..>),
+  Matrix { dimensions, values }}`; `get` / `set` / `remove`.
+* Supported: Structure, StructureWithOptionalFields (encoding mask), Union (switch = field
+  index + 1), StructureWithSubtypedValues / UnionWithSubtypedValues (fields that allow
+  subtypes travel as ExtensionObject or Variant), arrays, matrices (ValueRank > 1), nested
+  and recursive structures, enumerations, simple subtypes of built-in types, namespace 0
+  structures (from their definitions), fields of the abstract `Structure` type
+  (ExtensionObject, decoded into `Structure` when the encoding is known) and of
+  `BaseDataType` / `Number` / `Integer` / `UInteger` (Variant).
+* Bounds: the `DecodingOptions` (string / array lengths, `max_recursion_depth` — nested
+  structures count —, decoded memory) plus `DynamicLimits { max_depth: 32, max_values:
+  1 000 000 }` (`set_limits`). `TypeDictionary::decode_body(&data_type, &bytes, &options)`
+  never panics and is the fuzzing entry point.
+* Helpers: `structure_definition`, `enum_definition`, `type_name`, `enum_value_name`,
+  `data_type_of_encoding`, `binary_encoding_of`, `space.type_dictionary()`.
+
+## Namespace snapshots
+
+`space.to_namespace_snapshot(ns, &required_model_uris)` serializes the nodes of one
+namespace (a companion model) in the compact snapshot format;
+`space.load_namespace_snapshot(&bytes)` loads it into another address space, registering the
+namespaces and remapping every namespace index (node ids, browse names, references, data
+types and definitions, values, extension object type ids, NodeIds / QualifiedNames inside
+decoded ns0 structures and — through the dynamic codec — inside companion structure values),
+validates that no node exists before inserting, and completes the references on the nodes of
+the other namespaces. `AddressSpace::namespace_snapshot_info(&bytes)` reads the header. This
+is what `opcua-rs-nodesets` uses (see `docs/API-nodesets.md`). The full snapshot format is
+version 2 (RolePermissions, AccessRestrictions and DefaultRolePermissions added); version 1
+snapshots still load.
+
 
 ## Locking guidance for the server
 
@@ -195,11 +393,19 @@ invalid values become warnings (`summary.warnings`) unless `strict_values` is se
 ## Known limitations
 
 * Views are not filtered (any existing View is accepted as the whole address space).
-* RolePermissions / UserRolePermissions / AccessRestrictions are not supported
-  (`BadAttributeIdInvalid`); user access is admin / non-admin only.
+* `AccessContext` carries no role list (a new field would break the 0.1 struct literals of
+  the server): the service checks derive the roles from the user name / admin flag; roles
+  granted through other claims (certificate thumbprint, application, endpoint) need
+  `roles_for_session` + `permissions_for_roles`. AccessRestrictions are stored and served
+  but checked by the server (`check_access_restrictions`), not by the services.
+* TranslateBrowsePaths does not check the Browse permission (no access context).
 * `max_age` is ignored; no history.
 * XML values: `XmlElement` values keep their text only, `DiagnosticInfo` values are empty,
   `DataValue` values keep only their value.
-* Instantiating object types (copying mandatory children) is not implemented yet: the
-  builders create the node and its `HasTypeDefinition` reference only.
+* The builders (`add_object`...) create the node and its `HasTypeDefinition` reference only;
+  use `instantiate_object` / `instantiate_variable` to get the children of the type.
+* Instantiation does not copy RolePermissions of InstanceDeclarations; `ExposesItsArray`
+  is not instantiated.
+* Dynamic structures: XML bodies are not decoded; optional arrays decoded as present but
+  null re-encode as empty arrays.
 * Snapshots do not keep value bindings, method handlers or value timestamps.

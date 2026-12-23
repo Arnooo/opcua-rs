@@ -19,8 +19,9 @@ mod values;
 use std::collections::{HashMap, HashSet};
 
 use opcua_rs_types::{
-    AccessLevelType, DataValue, EnumDefinition, EnumField, ExtensionObject, LocalizedText, NodeId,
-    StructureDefinition, StructureField, StructureType,
+    AccessLevelType, AccessRestrictionType, DataValue, EnumDefinition, EnumField, ExtensionObject,
+    LocalizedText, NodeId, PermissionType, RolePermissionType, StructureDefinition, StructureField,
+    StructureType,
 };
 
 use crate::address_space::AddressSpace;
@@ -30,6 +31,7 @@ use crate::node::{
     DataTypeAttributes, MethodAttributes, Node, NodeKind, ObjectAttributes, ObjectTypeAttributes,
     ReferenceTypeAttributes, VariableAttributes, VariableTypeAttributes, VariableValue, ViewAttributes,
 };
+use crate::security::NodeSecurity;
 use values::XmlCtx;
 
 /// Limits and behaviour of [`load_nodeset_xml_with_options`].
@@ -94,6 +96,7 @@ pub fn load_nodeset_xml(
 
 struct ParsedNode<'a> {
     node: Node,
+    security: NodeSecurity,
     refs: Vec<(NodeId, bool, NodeId)>,
     value: Option<&'a dom::Element>,
     definition: Option<&'a dom::Element>,
@@ -135,6 +138,34 @@ fn array_dimensions(e: &dom::Element) -> Result<Option<Vec<u32>>, AddressSpaceEr
             .map(Some),
         _ => Ok(None),
     }
+}
+
+/// `<RolePermissions><RolePermission Permissions="..">i=..</RolePermission>...`
+fn role_permissions(
+    ctx: &XmlCtx<'_>,
+    e: &dom::Element,
+) -> Result<Option<Vec<RolePermissionType>>, AddressSpaceError> {
+    let Some(list) = e.child("RolePermissions") else {
+        return Ok(None);
+    };
+    let mut out = Vec::new();
+    for r in list.children_named("RolePermission") {
+        out.push(RolePermissionType {
+            role_id: ctx.node_id(r.text())?,
+            permissions: PermissionType(attr_parse(r, "Permissions", 0u32)?),
+        });
+    }
+    Ok(Some(out))
+}
+
+fn security(ctx: &XmlCtx<'_>, e: &dom::Element) -> Result<NodeSecurity, AddressSpaceError> {
+    Ok(NodeSecurity {
+        role_permissions: role_permissions(ctx, e)?,
+        access_restrictions: match e.attr("AccessRestrictions") {
+            Some(_) => Some(AccessRestrictionType(attr_parse(e, "AccessRestrictions", 0u16)?)),
+            None => None,
+        },
+    })
 }
 
 fn parse_node<'a>(
@@ -222,8 +253,10 @@ fn parse_node<'a>(
     node.description = description;
     node.write_mask = attr_parse(e, "WriteMask", 0u32)?;
     node.user_write_mask = attr_parse(e, "UserWriteMask", node.write_mask)?;
+    let security = security(ctx, e)?;
     Ok(Some(ParsedNode {
         node,
+        security,
         refs,
         value: e.child("Value"),
         definition: e.child("Definition"),
@@ -354,12 +387,23 @@ pub fn load_nodeset_xml_with_options(
 
     // pass 1: parse and validate every node without touching the address space
     let mut parsed = Vec::new();
+    let mut model_defaults: Vec<(u16, Vec<RolePermissionType>)> = Vec::new();
     {
         let ctx = XmlCtx {
             space,
             ns_map: &ns_map,
             aliases: &aliases,
         };
+        if let Some(models) = root.child("Models") {
+            for m in models.children_named("Model") {
+                let (Some(uri), Some(rp)) = (m.attr("ModelUri"), role_permissions(&ctx, m)?) else {
+                    continue;
+                };
+                if let Some(ns) = space.namespace_index(uri) {
+                    model_defaults.push((ns, rp));
+                }
+            }
+        }
         let mut seen = HashSet::new();
         for e in &root.children {
             if let Some(p) = parse_node(&ctx, e)? {
@@ -378,8 +422,14 @@ pub fn load_nodeset_xml_with_options(
 
     // pass 2: insert nodes, then references
     let mut pending = Vec::with_capacity(parsed.len());
+    for (ns, rp) in model_defaults {
+        space.default_role_permissions.insert(ns, rp);
+    }
     for p in parsed {
         let id = p.node.node_id.clone();
+        if !p.security.is_empty() {
+            space.security.insert(id.clone(), p.security);
+        }
         space.nodes.insert(id.clone(), p.node);
         pending.push((id, p.refs, p.value, p.definition));
     }

@@ -304,8 +304,12 @@ fn read_attributes() {
         read(&s, ObjectId::Server, AttributeId::IsAbstract).status(),
         StatusCode::BAD_ATTRIBUTE_ID_INVALID
     );
+    // RolePermissions of the standard nodeset are served (but not enforced by default)
+    let rp = read(&s, ObjectId::Server, AttributeId::RolePermissions);
+    assert!(rp.status().is_good());
+    assert!(matches!(rp.value, Some(Variant::Array(_))));
     assert_eq!(
-        read(&s, ObjectId::Server, AttributeId::RolePermissions).status(),
+        read(&s, ObjectId::ObjectsFolder, AttributeId::AccessRestrictions).status(),
         StatusCode::BAD_ATTRIBUTE_ID_INVALID
     );
     assert_eq!(
