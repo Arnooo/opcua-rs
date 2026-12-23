@@ -26,6 +26,10 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - run: cargo test -p opcua-rs-nodesets --features all
+      # mDNS, in a network namespace (allowed to unprivileged users first)
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: cargo clippy -p opcua-rs-discovery -p opcua-rs --all-targets --features opcua-rs-discovery/mdns,opcua-rs/discovery -- -D warnings
+      - run: cargo test -p opcua-rs-discovery --features mdns
       # SQLite history: optional, needs a newer Rust than the MSRV
       - run: cargo clippy -p opcua-rs-history -p opcua-rs --all-targets --features opcua-rs-history/sqlite,opcua-rs/history-sqlite -- -D warnings
       - run: cargo test -p opcua-rs-history -p opcua-rs --features opcua-rs-history/sqlite,opcua-rs/history-sqlite
@@ -78,6 +82,7 @@ jobs:
           cargo build -p opcua-rs-server --example model_server --example history_server
           cargo build -p opcua-rs-client --example history_client
           cargo build -p opcua-rs --example alarms_server --example alarms_client
+          cargo build -p opcua-rs-discovery --bins --examples
       - name: Install node-opcua
         working-directory: tests/interop
         run: npm ci --no-audit --no-fund
@@ -86,6 +91,8 @@ jobs:
         env:
           INTEROP_TIMEOUT_MINUTES: "12"
         run: npm test
-      - name: Run the scenarios (model and roles, events and alarms, history)
+      - name: Allow network namespaces (discovery scenario)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: Run the scenarios (model and roles, events and alarms, history, discovery)
         working-directory: tests/interop
         run: npm run test:scenarios

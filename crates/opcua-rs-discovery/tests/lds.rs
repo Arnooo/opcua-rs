@@ -396,6 +396,30 @@ async fn rates_are_limited() {
     lds.handle.shutdown().await;
 }
 
+/// What an administrator does: moves a certificate from `rejected` to `trusted/certs`.
+#[tokio::test]
+async fn trust_list_changes_are_noticed() {
+    let lds = start_lds(|b| b.registration_lifetime(Duration::from_secs(1))).await;
+    let a = identity("urn:a");
+    let policy = SecurityPolicy::Basic256Sha256;
+    assert!(lds.channel(policy, Mode::SignAndEncrypt, &a).await.is_err());
+    let rejected = std::fs::read_dir(lds.pki.path().join("rejected")).unwrap();
+    let file = rejected.flatten().next().unwrap().path();
+    let trusted = lds
+        .pki
+        .path()
+        .join("trusted/certs")
+        .join(file.file_name().unwrap());
+    std::fs::rename(&file, &trusted).unwrap();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let c = lds.secure(&a).await;
+    assert_eq!(register(&c, registered("urn:a")).await, StatusCode::GOOD);
+    std::fs::remove_file(&trusted).unwrap();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(lds.channel(policy, Mode::SignAndEncrypt, &a).await.is_err());
+    lds.handle.shutdown().await;
+}
+
 #[test]
 fn invalid_options() {
     let pki = tempfile::tempdir().unwrap();

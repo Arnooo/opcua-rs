@@ -230,9 +230,15 @@ impl Registrar<'_> {
             ..Default::default()
         };
         let (pki, checked) = (pki.clone(), peer.clone());
-        tokio::task::spawn_blocking(move || pki.verify(&checked, &context))
-            .await
-            .map_err(|_| failure(StatusCode::BAD_INTERNAL_ERROR, "certificate verification"))??;
+        tokio::task::spawn_blocking(move || {
+            // an administrator may have trusted it since the last attempt
+            if !pki.is_trusted(&checked) {
+                pki.reload()?;
+            }
+            pki.verify(&checked, &context)
+        })
+        .await
+        .map_err(|_| failure(StatusCode::BAD_INTERNAL_ERROR, "certificate verification"))??;
         let mut config = self.channel_config(ChannelSecurity::new(
             policy,
             mode,

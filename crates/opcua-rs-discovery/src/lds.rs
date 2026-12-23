@@ -3,8 +3,9 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
+use opcua_rs_crypto::CertificateManager;
 use opcua_rs_secure_channel::ChannelInfo;
 use opcua_rs_server::{
     DiscoveryService, MessageSecurityMode, PkiOptions, SecurityPolicy, Server, ServerBuilder, ServerError,
@@ -342,7 +343,8 @@ impl DiscoveryServerBuilder {
         self.configure_server(|s| s.advertised_host(host))
     }
 
-    /// PKI folder. Servers can register once their certificate is in `trusted/certs`.
+    /// PKI folder. Servers can register once their certificate is in `trusted/certs`; the
+    /// changes of the trust list are noticed within 5 seconds.
     pub fn pki_dir(self, dir: impl Into<PathBuf>) -> Self {
         self.configure_server(|s| s.pki_dir(dir))
     }
@@ -465,9 +467,11 @@ impl DiscoveryServer {
     /// Listens, and starts the multicast discovery when it was asked for.
     pub async fn start(self) -> Result<DiscoveryServerHandle, DiscoveryError> {
         let stop = CancellationToken::new();
+        // before listening: the changes made from now on are seen
+        let trust = self.server.certificate_manager().cloned().map(TrustWatch::new);
         let server = self.server.start().await?;
         #[allow(unused_mut)]
-        let mut tasks = vec![tokio::spawn(checks(self.lds.clone(), stop.clone()))];
+        let mut tasks = vec![tokio::spawn(checks(self.lds.clone(), trust, stop.clone()))];
         #[cfg(feature = "mdns")]
         if let Some(options) = self.mdns {
             let mdns = match Mdns::start(options) {
@@ -504,8 +508,48 @@ impl DiscoveryServer {
     }
 }
 
-/// Expiry of the registrations.
-async fn checks(lds: Arc<Lds>, stop: CancellationToken) {
+/// Loads the trust list again when an administrator adds or removes certificates.
+#[derive(Debug)]
+struct TrustWatch {
+    pki: Arc<CertificateManager>,
+    seen: Vec<Option<SystemTime>>,
+    /// Loaded once more at the next check: a file may still be being copied.
+    again: bool,
+}
+
+impl TrustWatch {
+    fn new(pki: Arc<CertificateManager>) -> Self {
+        let mut w = Self {
+            pki,
+            seen: Vec::new(),
+            again: false,
+        };
+        w.seen = w.times();
+        w
+    }
+
+    fn times(&self) -> Vec<Option<SystemTime>> {
+        ["trusted/certs", "trusted/crl", "issuers/certs", "issuers/crl"]
+            .iter()
+            .map(|d| std::fs::metadata(self.pki.root().join(d)).ok()?.modified().ok())
+            .collect()
+    }
+
+    fn check(&mut self) {
+        let times = self.times();
+        let changed = times != self.seen;
+        if changed || self.again {
+            self.seen = times;
+            self.again = changed;
+            if let Err(error) = self.pki.reload() {
+                tracing::warn!(%error, "trust list not loaded");
+            }
+        }
+    }
+}
+
+/// Expiry of the registrations, changes of the trust list.
+async fn checks(lds: Arc<Lds>, mut trust: Option<TrustWatch>, stop: CancellationToken) {
     let period = (lds.options.lifetime / 4).clamp(Duration::from_millis(50), MAX_CHECK_PERIOD);
     let mut tick = tokio::time::interval(period);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -514,8 +558,15 @@ async fn checks(lds: Arc<Lds>, stop: CancellationToken) {
             _ = stop.cancelled() => return,
             _ = tick.tick() => {}
         }
-        let lds = lds.clone();
-        let _ = tokio::task::spawn_blocking(move || lds.expire()).await;
+        let (lds, mut watch) = (lds.clone(), trust.take());
+        let done = tokio::task::spawn_blocking(move || {
+            lds.expire();
+            if let Some(w) = &mut watch {
+                w.check();
+            }
+            watch
+        });
+        trust = done.await.unwrap_or_default();
     }
 }
 
