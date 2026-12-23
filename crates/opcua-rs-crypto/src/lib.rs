@@ -29,18 +29,22 @@
 #![warn(missing_docs)]
 
 mod certificate;
+mod csr;
 mod ecc;
 mod ecc_secret;
 mod encoding;
 mod error;
 mod keys;
+mod own_certificate;
 mod password;
 mod pki;
 mod policy;
 mod random;
+mod trust_list;
 mod user_token;
 
 pub use certificate::{Certificate, ExtendedKeyUsage, KeyUsage, MAX_CERTIFICATE_SIZE};
+pub use csr::{CertificateRequestParams, RequestSubject, create_certificate_request};
 pub use ecc::{EccCurve, EphemeralKey, KeyType};
 pub use ecc_secret::{
     ECC_ENCRYPTED_SECRET_TYPE_ID, EccSecretOptions, decrypt_ecc_user_secret, encrypt_ecc_user_secret,
@@ -55,6 +59,7 @@ pub use pki::{
 };
 pub use policy::{MessageSecurityMode, RsaPadding, SecurityPolicy, SymmetricKeys, p_sha256};
 pub use random::{random_bytes, random_nonce, try_random_bytes};
+pub use trust_list::TrustListContent;
 pub use user_token::{decrypt_user_secret, encrypt_user_secret};
 
 /// Re-export of `zeroize` (used in return types).

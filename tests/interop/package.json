@@ -16,6 +16,8 @@
     "sample-server": "node sample_server.mjs"
   },
   "dependencies": {
-    "node-opcua": "2.197.1"
+    "node-opcua": "2.197.1",
+    "node-opcua-file-transfer": "2.197.1",
+    "node-opcua-server-configuration": "2.197.1"
   }
 }
