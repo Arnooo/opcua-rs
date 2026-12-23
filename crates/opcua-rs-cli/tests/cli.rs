@@ -444,3 +444,23 @@ fn decode_and_pki_without_server() {
     );
     assert_eq!(pki(&["trust", "0123456789"]).status.code(), Some(2));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_without_security_is_refused_by_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::builder()
+        .application_uri("urn:test:cli-none")
+        .endpoint_url("opc.tcp://127.0.0.1:0")
+        .security(SecurityPolicy::None, MessageSecurityMode::None)
+        .allow_anonymous(true)
+        .build()
+        .unwrap();
+    let server = server.start().await.unwrap();
+    let url = server.endpoint_url();
+    let f = Fixture { server, url, dir };
+    let r = f.run_with(&[], &["read", &f.url, "i=2258"]).await;
+    assert_eq!(r.code, 2, "{}{}", r.out, r.err);
+    assert!(r.err.contains("--policy None"), "{}", r.err);
+    f.ok(&["read", &f.url, "i=2258"]).await;
+    f.server.shutdown().await;
+}

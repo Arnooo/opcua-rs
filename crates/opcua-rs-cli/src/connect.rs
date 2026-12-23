@@ -209,8 +209,9 @@ async fn explain(e: ClientError, client: &Client, global: &Global, url: &str) ->
     }
     if matches!(e, ClientError::Config(_)) {
         return CliError::Usage(format!(
-            "{e}\n\"opcua-rs endpoints <URL>\" lists what the server offers; --policy None accepts an \
-             unprotected connection."
+            "{e}\n\"opcua-rs endpoints <URL>\" lists what the server offers (this answer is not protected: \
+             someone on the network can hide endpoints); --policy None accepts a connection that \
+             anyone on the network can read and change."
         ));
     }
     e.into()
