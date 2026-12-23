@@ -159,3 +159,38 @@ async fn overlapping_creations_and_deletions_release_the_limits() {
     let m = s.handle.metrics();
     assert_eq!((m.sessions, m.subscriptions, m.monitored_items), (0, 0, 0));
 }
+
+async fn transfer(c: &Client, ids: Vec<u32>) -> Vec<StatusCode> {
+    let r = TransferSubscriptionsRequest {
+        request_header: c.header(),
+        subscription_ids: Some(ids),
+        send_initial_values: false,
+    };
+    match c.send(r).await {
+        ServiceResponse::TransferSubscriptions(r) => {
+            r.results.unwrap().into_iter().map(|r| r.status_code).collect()
+        }
+        other => panic!("{}", other.service_result()),
+    }
+}
+
+#[tokio::test]
+async fn transferred_subscriptions_count_in_the_limit_of_the_session() {
+    let s = start_with(|b| {
+        b.allow_anonymous(true).limits(ServerLimits {
+            max_subscriptions_per_session: 2,
+            ..Default::default()
+        })
+    })
+    .await;
+    let a = Client::anonymous(&s).await;
+    let b = Client::anonymous(&s).await;
+    let mut ids = Vec::new();
+    for c in [&a, &a, &b] {
+        ids.push(c.create_subscription(1000.0, 100, 10).await.subscription_id);
+    }
+    let (good, too_many) = (StatusCode::GOOD, StatusCode::BAD_TOO_MANY_SUBSCRIPTIONS);
+    assert_eq!(transfer(&b, ids[..2].to_vec()).await, [good, too_many]);
+    // its own subscriptions are not concerned
+    assert_eq!(transfer(&b, ids[2..].to_vec()).await, [good]);
+}

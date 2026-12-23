@@ -195,6 +195,16 @@ fn may_transfer(source: &Session, target: &Session, identity: Option<&SessionIde
                 == target.client_certificate.as_ref().map(Certificate::as_der))
 }
 
+/// `true` when `new` has the roles and the channel protection of `old`: the same user may have
+/// less of them with another application or on another endpoint.
+fn keeps_rights(old: &AccessContext, new: &AccessContext) -> bool {
+    let roles = |c: &AccessContext| c.roles.clone().unwrap_or_default();
+    let new_roles = roles(new);
+    !crate::access::is_weaker(new.channel, old.channel)
+        && (new.user_is_admin || !old.user_is_admin)
+        && roles(old).iter().all(|r| new_roles.contains(r))
+}
+
 /// TransferSubscriptions: moves subscriptions of another session of the same user to this
 /// session; the old session gets a `StatusChangeNotification(GoodSubscriptionTransferred)`.
 pub(crate) async fn transfer_subscriptions(
@@ -230,11 +240,23 @@ pub(crate) async fn transfer_subscriptions(
             });
             continue;
         }
-        let moved = if std::ptr::eq(Arc::as_ptr(&source), session) {
+        let own = std::ptr::eq(Arc::as_ptr(&source), session);
+        if !own && session.subscriptions.count() >= inner.config.limits.max_subscriptions_per_session {
+            results.push(TransferResult {
+                status_code: StatusCode::BAD_TOO_MANY_SUBSCRIPTIONS,
+                available_sequence_numbers: None,
+            });
+            continue;
+        }
+        let moved = if own {
             session.subscriptions.get(*id)
         } else {
             let sub = source.subscriptions.subscriptions.lock().remove(id);
             if let Some(sub) = &sub {
+                // before the first Publish of this session can take a value read with the rights
+                // of the other one
+                let forget = !keeps_rights(&sub.state.lock().access, &access);
+                sub.set_access(&inner.env, access.clone(), forget);
                 session.subscriptions.insert(sub, &inner.env);
                 sub.set_owner(&session.subscriptions);
                 let seq = sub
@@ -278,8 +300,7 @@ pub(crate) async fn transfer_subscriptions(
         } else {
             sub.counters.transferred_to_alt_client.add(1);
         }
-        let weaker = crate::access::is_weaker(access.channel, sub.state.lock().access.channel);
-        sub.set_access(&inner.env, access.clone(), weaker);
+        // the rights of this session may have changed meanwhile
         session.propagate_access(&inner.env, false);
         let available = {
             let mut st = sub.state.lock();
@@ -1079,4 +1100,28 @@ pub(crate) fn set_triggering(session: &Session, r: &SetTriggeringRequest) -> Ser
         remove_diagnostic_infos: None,
     }
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use opcua_rs_address_space::{ChannelProtection, WellKnownRole};
+
+    #[test]
+    fn rights_kept_by_a_transfer() {
+        let operator = WellKnownRole::Operator.node_id();
+        let user = WellKnownRole::AuthenticatedUser.node_id();
+        let context = |roles: &[&NodeId], encrypted| {
+            AccessContext::anonymous()
+                .with_roles(roles.iter().map(|r| (*r).clone()).collect())
+                .with_channel(ChannelProtection {
+                    signed: true,
+                    encrypted,
+                })
+        };
+        let (more, less) = (context(&[&user, &operator], true), context(&[&user], true));
+        assert!(keeps_rights(&less, &more) && keeps_rights(&more, &more));
+        assert!(!keeps_rights(&more, &less));
+        assert!(!keeps_rights(&less, &context(&[&user], false)));
+    }
 }
