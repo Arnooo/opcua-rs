@@ -675,6 +675,23 @@ fn main() {
     }
     println!("additional_header: {} seeds", c.count);
 
+    // (e4) trust lists: a self-signed certificate in each list, then CRLs that are not
+    let mut c = Corpus::new(&fuzz, "trust_list");
+    let der = || Some(vec![ByteString::from(ecc_cert.to_der())]);
+    let crl = || Some(vec![ByteString::from(vec![0x30, 0])]);
+    for specified_lists in [0, 1, 4, 5, 15, 16] {
+        for (certificates, crls) in [(None, None), (der(), None), (der(), crl())] {
+            c.add(&enc(&TrustListDataType {
+                specified_lists,
+                trusted_certificates: certificates.clone(),
+                trusted_crls: crls.clone(),
+                issuer_certificates: certificates,
+                issuer_crls: crls,
+            }));
+        }
+    }
+    println!("trust_list: {} seeds", c.count);
+
     // (f) text
     let mut c = Corpus::new(&fuzz, "text_parsing");
     for s in [

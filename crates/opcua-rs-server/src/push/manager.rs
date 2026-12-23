@@ -537,28 +537,38 @@ impl PushManager {
         // the server does not have to trust its CA, only to know it
         let mut content = trust_list.clone();
         content.trusted_certificates.push(certificate.clone());
-        let verify = VerifyContext {
-            application_uri: Some(server.config.application_uri.clone()),
-            usage: Some(CertificateUsage::Server),
-            ..Default::default()
-        };
-        match self.pki.verify_with(&content, certificate, &verify) {
-            Ok(()) => Ok(()),
-            Err(
-                e @ (CryptoError::CertificateRevocationUnknown
-                | CryptoError::CertificateIssuerRevocationUnknown),
-            ) => {
-                tracing::warn!(error = %e, "revocation of the new server certificate not checked");
-                Ok(())
-            }
-            Err(e) => {
-                tracing::warn!(error = %e, "server certificate refused");
-                Err(match e {
-                    CryptoError::CertificateChainIncomplete => StatusCode::BAD_SECURITY_CHECKS_FAILED,
-                    e => status(&e),
-                })
+        // with each policy that will use it: key size, key usage
+        let mut policies: Vec<_> = server.config.security.iter().map(|(p, _)| Some(*p)).collect();
+        policies.retain(|p| p.and_then(|p| p.key_type()) == certificate.key_type());
+        if policies.is_empty() {
+            // the RSA certificate of the None endpoints: the other checks still apply
+            policies.push(None);
+        }
+        for security_policy in policies {
+            let verify = VerifyContext {
+                security_policy,
+                application_uri: Some(server.config.application_uri.clone()),
+                usage: Some(CertificateUsage::Server),
+                ..Default::default()
+            };
+            match self.pki.verify_with(&content, certificate, &verify) {
+                Ok(()) => {}
+                Err(
+                    e @ (CryptoError::CertificateRevocationUnknown
+                    | CryptoError::CertificateIssuerRevocationUnknown),
+                ) => {
+                    tracing::warn!(error = %e, "revocation of the new server certificate not checked");
+                }
+                Err(e) => {
+                    tracing::warn!(error = %e, "server certificate refused");
+                    return Err(match e {
+                        CryptoError::CertificateChainIncomplete => StatusCode::BAD_SECURITY_CHECKS_FAILED,
+                        e => status(&e),
+                    });
+                }
             }
         }
+        Ok(())
     }
 
     // ----------------------------------------------------------------- transaction

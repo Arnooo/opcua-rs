@@ -132,6 +132,38 @@ parameters. An operator accepting HistoryUpdate (`writable`) opens it to every u
 permissions restrict it. Fuzz target `history_read`: 7 min, 1 834 779 executions, 9 396 edges /
 25 287 features, then 3 min and 1 292 070 executions with the session access context, no crash.
 
+### Files and push certificate management (0.2)
+
+New attack surface: a client with a role can write files chosen by the application, and an administrator can
+change the trust anchors and the identity of the server. Both are off by default
+([API-files](API-files.md)). Assets: files of the server, trust list, private key, availability (lockout).
+
+| id | severity | component | description | status |
+|---|---|---|---|---|
+| P-01 | High | server | **Handles and transactions of the previous user.** A session changes its user with ActivateSession: a file handle or staged certificates would have passed to the next user, also when the Open of the previous user ends after the activation. | By design: a `SessionScope` per session and user, ended by a change of user, a less protected channel or the end of the session; what is opened late is refused (`files.rs::a_change_of_user_closes_the_handles`, `push.rs::a_change_of_user_ends_the_transaction`). |
+| P-02 | High | server | **Private key in the audit events.** The method events carry the input arguments: with auditing on, the private key given to UpdateCertificate would have been sent to every SecurityAdmin subscriber. | Fixed: arguments after the certificate and its issuers are removed; file content above 4 KiB too (`audit_events_without_private_key`). |
+| P-03 | High | server | **Certificate checks skipped.** The checks of a new server certificate ran once for each policy using it: none for the RSA certificate of a server with ECC and `None` endpoints. | Fixed before release: always at least once. |
+| P-04 | Medium | address-space | **Recursion on a crafted model.** Resolving a method of a type to the one of the instance through any hierarchical reference could loop for ever on references added by a client (AddReferences). | Fixed before release: components only, one step. |
+| P-05 | Medium | server | **Lockout.** A wrong trust list or certificate prevents every administrator from connecting. | `prevent_lockout` (default): the client applying a trust list must be accepted by it; an expired, foreign or unusable server certificate is refused (`trust_list_limits_and_lockout`, `invalid_certificates_and_keys`). |
+| P-06 | Medium | server | **Handshake during a change.** A channel verified against the old trust list, or opened with the old certificate, could be registered after the open channels were examined. | Fixed: a channel is closed when the security configuration changed since its handshake started. |
+| P-07 | Low | server | A client could hold the write lock of a file, or a transaction, as long as its session. | Handles time out (5 min, 60 s for the trust list), transactions too (10 min). |
+| P-08 | Low | crypto | A crash during a replacement: the trust list may keep certificates to remove (additions are written first, CRLs before everything). | Accepted: never fewer revocations, and never a key without its certificate (finished at the next start: `own_certificate_replacement`). |
+| P-09 | Low | server | A replaced private key stays in memory until its channels are closed (`apply_delay`), and its file is unlinked, not overwritten on the disk. | Accepted. |
+
+Checked: every method of the ServerConfiguration and of the trust list is refused without SecurityAdmin, and
+on `None` and `Sign` channels (`role_and_encryption_are_required_by_every_method` enumerates them from
+the address space); role permissions and AccessRestrictions on the nodes repeat the check. No path, file name
+or extension comes from a client: certificates and CRLs are named after their hash, FileType objects have the
+path given by the application, and FileDirectoryType is not implemented. Handles are random and the handle of
+another session looks like an unknown one. Sizes: trust list (encoded, before and after merging), entries
+per list, file size, chunk size, rejected list (512 KiB). `AddCertificate`, `RemoveCertificate` and
+`ApplyChanges` re-evaluate the open channels and sessions; an unreadable trust list closes them (fail closed).
+Private keys: no method returns one, `Debug` hides them, errors name the reason only, buffers are zeroized.
+I/O errors, which contain paths, are logged and not sent.
+
+Deployment: anyone holding SecurityAdmin controls the identity of the server and who may connect. Give the role to
+a dedicated identity, preferably with an X.509 token; do not combine with `auto_accept_unknown`.
+
 Other points checked: ephemeral keys are given for the policy of the channel only, signed, used for
 one successful activation, and bound to the session; the secret is verified (client signature
 first) before it is decrypted; the claims used for roles are authenticated facts; concurrent

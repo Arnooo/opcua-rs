@@ -488,6 +488,14 @@ version 2 (RolePermissions, AccessRestrictions and DefaultRolePermissions added)
 snapshots still load.
 
 
+## Sessions and users in handlers
+
+* `MethodContext::session` is the `SessionScope` of the caller: one per session **and user**. A handler
+  that opens something for a client registers a `SessionListener` with `listen` (which answers `false` when the
+  session ended meanwhile) and releases it in `session_ended`.
+* `bind_user_value(&id, getter)`: the value read depends on the `AccessContext` of the reader
+  (`UserWritable` of a file).
+
 ## Locking guidance for the server
 
 * Share the address space as `Arc<parking_lot::RwLock<AddressSpace>>`. Lock granularity is

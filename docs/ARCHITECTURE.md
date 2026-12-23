@@ -24,8 +24,8 @@ opcua-rs (facade)
 | `opcua-rs-secure-channel` | secure-channel, service-secure-channel |
 | `opcua-rs-address-space` | address-space, address-space-base, nodesets, model |
 | `opcua-rs-history` | aggregates, history-sql, history stores of address-space |
-| `opcua-rs-server` | service-history, server, server-configuration, service-browse/read/write/call/subscription/session/discovery/translate-browse-path |
-| `opcua-rs-client` | client, pseudo-session, client-proxy (later) |
+| `opcua-rs-server` | service-history, server, server-configuration, file-transfer, service-browse/read/write/call/subscription/session/discovery/translate-browse-path |
+| `opcua-rs-client` | client, pseudo-session, file-transfer and server-configuration clients, client-proxy (later) |
 | `opcua-rs` | node-opcua (meta package) |
 
 ## Conventions

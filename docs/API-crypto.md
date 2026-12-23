@@ -194,6 +194,20 @@ keyAgreement and keyCertSign, as node-opcua's. `KeyUsage::key_agreement` is new.
 being written to `rejected/`). The manager is
 `Send + Sync`; the trust store is cached in memory behind a `RwLock`.
 
+### Replacing the trust list and the own certificate
+
+For push certificate management ([API-files](API-files.md)):
+
+* `trust_list()` reads the certificates and CRLs of the PKI folders in a `TrustListContent`;
+  `check_trust_list(&content)`, `verify_with(&content, cert, ctx)` and `trust_list_without(..)` evaluate
+  another one without side effect; `replace_trust_list(&content)` writes it, additions first, and undoes what
+  it did on error.
+* `install_own_certificate(&cert, &key)` replaces both files (written completely, then renamed);
+  `ensure_own_certificate_for` finishes an interrupted replacement.
+* `create_certificate_request(&params, &key)`: PKCS #10. `store_pending_key`, `pending_key`,
+  `clear_pending_key`: key waiting for its certificate, in `own/private/pending_private_key.pem`.
+* `latest_rejected(max_bytes)`: the last certificates of `rejected/`.
+
 ## User identity tokens and passwords
 
 ```rust
@@ -251,7 +265,7 @@ material or decrypted data.
   user secrets ≤ 64 KiB, Argon2 parameters accepted by `verify_password` are capped
   (m ≤ 256 MiB, t ≤ 16, p ≤ 8).
 - Private keys are written atomically with mode 0600 in a 0700 folder; an existing key or
-  certificate is never overwritten.
+  certificate is only overwritten by `install_own_certificate`.
 - SHA-1 signed certificates are refused; `None` must be selected explicitly by the caller.
 - The CSPRNG is aws-lc `RAND_bytes`; `random_bytes` aborts the process if it ever fails
   (`try_random_bytes` returns an error instead).
