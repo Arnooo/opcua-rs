@@ -120,6 +120,12 @@ session.close().await?;
      `.allow_insecure_password()`. Passwords are `Zeroizing<String>` and redacted in `Debug`.
    * X.509: certificate + signature of `serverCertificate || serverNonce` with the user key.
 
+A reconnection only accepts the application the session was opened with (same application URI,
+unless policy None and anonymous), a message security mode at least as strong, and a certificate
+that is trusted already: `trust_server_certificate_on_first_use` only applies to
+`Client::connect`. When the server changes its certificate, trust the new one before, or connect
+again.
+
 A secure policy without `pki_dir` is a `Config` error at `build()`. The own certificate is
 created in `<pki_dir>/own` (RSA 2048, SAN URI = application URI, DNS = host name and
 `localhost`); an existing certificate with another application URI is refused.

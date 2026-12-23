@@ -319,7 +319,8 @@ impl ClientBuilder {
 
     /// Trust an unknown server certificate on first use (default `false`: an unknown
     /// certificate is copied to `rejected/` and the connection fails with
-    /// `BadCertificateUntrusted`).
+    /// `BadCertificateUntrusted`). It applies to [`Client::connect`](crate::Client::connect)
+    /// only: a session never reconnects to a server with an unknown certificate.
     pub fn trust_server_certificate_on_first_use(mut self, trust: bool) -> Self {
         self.config.trust_server_certificate_on_first_use = trust;
         self

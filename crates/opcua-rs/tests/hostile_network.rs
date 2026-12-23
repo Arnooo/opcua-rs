@@ -12,9 +12,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use opcua_rs::client::{
-    Client, ClientBuilder, ClientError, ClientResult, IdentityToken, ReconnectPolicy, Session,
+    Client, ClientBuilder, ClientError, ClientResult, IdentityToken, ReconnectPolicy, Session, SessionEvent,
 };
-use opcua_rs::crypto::{MessageSecurityMode, SecurityPolicy};
+use opcua_rs::crypto::{
+    MessageSecurityMode, OwnCertificateParams, SecurityPolicy, create_self_signed_certificate,
+};
 use opcua_rs::secure_channel::{ServerChannelConfig, accept};
 use opcua_rs::server::{PkiOptions, Server, ServerHandle, UserStore, hash_password};
 use opcua_rs::types::*;
@@ -62,6 +64,7 @@ struct Target {
 /// each pair, for GetEndpoints, is answered here; the second one is relayed.
 struct Attacker {
     url: String,
+    target: Arc<Mutex<Target>>,
 }
 
 fn authority(url: &str) -> String {
@@ -99,7 +102,7 @@ impl Attacker {
             tamper,
             alive: CancellationToken::new(),
         }));
-        let shared = target;
+        let shared = target.clone();
         tokio::spawn(async move {
             let mut discovery = false;
             while let Ok((mut stream, _)) = listener.accept().await {
@@ -123,7 +126,14 @@ impl Attacker {
                 });
             }
         });
-        Self { url }
+        Self { url, target }
+    }
+
+    /// Cuts the connections and leads the next ones to `server`.
+    fn divert(&self, server: &ServerHandle) {
+        let mut t = self.target.lock();
+        t.url = server.endpoint_url();
+        std::mem::take(&mut t.alive).cancel();
     }
 }
 
@@ -147,6 +157,21 @@ fn error(r: ClientResult<Session>) -> ClientError {
         Ok(s) => panic!("connected with {:?}", s.security()),
         Err(e) => e,
     }
+}
+
+/// `true` when the session reconnects, `false` when it gives up.
+async fn reconnects(rx: &mut tokio::sync::broadcast::Receiver<SessionEvent>) -> bool {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            match rx.recv().await {
+                Ok(SessionEvent::Reconnected { .. }) => return true,
+                Ok(SessionEvent::Closed) | Err(_) => return false,
+                _ => {}
+            }
+        }
+    })
+    .await
+    .unwrap()
 }
 
 /// `security_auto` with a certificate never uses an endpoint without security, whatever the
@@ -213,5 +238,110 @@ async fn auto_is_never_downgraded_to_sign() {
         .unwrap();
     let session = c.connect(&honest.url).await.unwrap();
     session.close().await.unwrap();
+    s.shutdown().await;
+}
+
+/// "First use" ends with the first connection: another certificate for the same server is refused
+/// when the session reconnects, so the password is not sent to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn first_use_does_not_apply_to_reconnections() {
+    let dir = tempfile::tempdir().unwrap();
+    let real = server(&dir.path().join("real"), "urn:test:a", &[ENCRYPT]).await;
+    let fake = server(&dir.path().join("fake"), "urn:test:a", &[ENCRYPT]).await;
+    let c = client(&dir.path().join("client"))
+        .security(ENCRYPT.0, ENCRYPT.1)
+        .build()
+        .unwrap();
+    let a = Attacker::start(&real, |_| {}).await;
+    let session = c.connect(&a.url).await.unwrap();
+    let mut events = session.state_events();
+    // the same server: the session reconnects
+    a.divert(&real);
+    assert!(reconnects(&mut events).await);
+    // another one
+    a.divert(&fake);
+    assert!(!reconnects(&mut events).await, "reconnected to another server");
+    let pki = c.certificate_manager().unwrap();
+    assert!(!pki.is_trusted(fake.certificate().as_ref().unwrap()));
+    real.shutdown().await;
+    fake.shutdown().await;
+}
+
+/// A session stays with the application it was opened with, even when the other one is trusted.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_stays_with_its_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let a_server = server(&dir.path().join("a"), "urn:test:a", &[ENCRYPT]).await;
+    let b_server = server(&dir.path().join("b"), "urn:test:b", &[ENCRYPT]).await;
+    let c = client(&dir.path().join("client"))
+        .security(ENCRYPT.0, ENCRYPT.1)
+        .build()
+        .unwrap();
+    // both are known
+    let direct = c.connect(&b_server.endpoint_url()).await.unwrap();
+    direct.close().await.unwrap();
+    let a = Attacker::start(&a_server, |_| {}).await;
+    let session = c.connect(&a.url).await.unwrap();
+    let mut events = session.state_events();
+    a.divert(&b_server);
+    assert!(!reconnects(&mut events).await, "reconnected to another server");
+    a_server.shutdown().await;
+    b_server.shutdown().await;
+}
+
+/// An application that checked the security of its session (to send a private key, for instance)
+/// can rely on it after a reconnection.
+#[tokio::test(flavor = "multi_thread")]
+async fn reconnection_keeps_the_encryption() {
+    let dir = tempfile::tempdir().unwrap();
+    let pki = dir.path().join("server");
+    let strong = server(&pki, "urn:test:a", &[SIGN, ENCRYPT]).await;
+    let c = client(&dir.path().join("client"))
+        .security_auto()
+        .build()
+        .unwrap();
+    let a = Attacker::start(&strong, |_| {}).await;
+    let session = c.connect(&a.url).await.unwrap();
+    assert_eq!(session.security(), Some(ENCRYPT));
+    let mut events = session.state_events();
+    // the same server, configured differently
+    let weak = server(&pki, "urn:test:a", &[SIGN]).await;
+    a.divert(&weak);
+    assert!(
+        !reconnects(&mut events).await,
+        "reconnected with {:?}",
+        session.security()
+    );
+    strong.shutdown().await;
+    weak.shutdown().await;
+}
+
+/// A certificate refused for another reason than its trust does not stay trusted.
+#[tokio::test(flavor = "multi_thread")]
+async fn first_use_of_a_refused_certificate() {
+    let dir = tempfile::tempdir().unwrap();
+    // made for no host name
+    let params = OwnCertificateParams::new("urn:test:a", "a");
+    let (certificate, key) = create_self_signed_certificate(&params).unwrap();
+    let s = Server::builder()
+        .application_uri("urn:test:a")
+        .endpoint_url("opc.tcp://127.0.0.1:0")
+        .security(NONE.0, NONE.1)
+        .security(ENCRYPT.0, ENCRYPT.1)
+        .pki_dir(dir.path().join("server"))
+        .certificate(certificate, key)
+        .allow_anonymous(true)
+        .build()
+        .unwrap();
+    let s = s.start().await.unwrap();
+    let c = client(&dir.path().join("client"))
+        .security(ENCRYPT.0, ENCRYPT.1)
+        .identity(IdentityToken::Anonymous)
+        .build()
+        .unwrap();
+    let e = error(c.connect(&s.endpoint_url()).await);
+    assert_eq!(e.status_code(), StatusCode::BAD_CERTIFICATE_HOST_NAME_INVALID);
+    let pki = c.certificate_manager().unwrap();
+    assert!(pki.trusted_certificates().is_empty());
     s.shutdown().await;
 }

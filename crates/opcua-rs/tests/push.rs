@@ -338,15 +338,22 @@ async fn new_certificate_and_trust_list() {
 #[tokio::test]
 async fn channels_are_re_established_with_the_new_certificate() {
     let f = start().await;
-    let session = f.admin().await;
-    let user = f.connect(&f.client("user", RSA, ENCRYPT, "user1")).await;
+    let clients = [
+        f.client("admin", RSA, ENCRYPT, "security"),
+        f.client("user", RSA, ENCRYPT, "user1"),
+    ];
+    let session = f.connect(&clients[0]).await;
+    let user = f.connect(&clients[1]).await;
     let ecc = f
         .connect(&f.client("ecc", SecurityPolicy::EccNistP256, ENCRYPT, "user1"))
         .await;
     let ids = (session.session_id(), user.session_id());
     let push = PushCertificateManagement::new(&session);
-    // certificate and key made elsewhere; the clients trust it on first use
+    // certificate and key made elsewhere; the clients are told, "first use" being over
     let (new, key) = self_signed(URI, KeyType::Rsa);
+    for c in &clients {
+        c.certificate_manager().unwrap().trust(&new).unwrap();
+    }
     assert!(
         push.update_certificate(&rsa(), &new, &[], Some(&key))
             .await
