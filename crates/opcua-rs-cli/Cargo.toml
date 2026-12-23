@@ -1,0 +1,37 @@
+[package]
+name = "opcua-rs-cli"
+description = "Command line OPC UA client: discover, browse, read, write, call, subscribe, events, history, PKI, packet decoder."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories = ["command-line-utilities", "network-programming"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "opcua-rs"
+path = "src/main.rs"
+# same documentation folder as the library of the crate `opcua-rs`
+doc = false
+
+[dependencies]
+opcua-rs-types = { workspace = true }
+opcua-rs-crypto = { workspace = true }
+opcua-rs-transport = { workspace = true }
+opcua-rs-secure-channel = { workspace = true }
+opcua-rs-client = { workspace = true }
+clap = { workspace = true }
+futures = { workspace = true }
+rpassword = { workspace = true }
+tokio = { workspace = true, features = ["signal"] }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+opcua-rs-address-space = { workspace = true }
+opcua-rs-server = { workspace = true }
+tempfile = { workspace = true }

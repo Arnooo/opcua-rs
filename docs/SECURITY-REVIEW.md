@@ -146,6 +146,14 @@ Discovery (0.2, `opcua-rs-discovery`, [API-discovery](API-discovery.md)):
 
 Fuzz target `mdns_packets`: 4 min, 183 983 executions (each one several packets), 2257 edges / 6588 features, no crash.
 
+Client tools (0.2): a crawl of a hostile server is bounded in nodes, references, depth and memory, and
+every page must bring a reference (`opcua-rs-client/tests/pseudo_session.rs`). The samples of the
+aggregate filters are bounded per item and for the whole server, and forgotten when the user
+changes. FindAlias works within a budget and filters its result by the Browse permission. The command
+line refuses unknown certificates and unprotected endpoints by default, takes no secret as an argument,
+and removes the control, bidirectional and invisible characters of everything it prints. Fuzz target
+`decode`: 3 min, 909 349 executions, 10 848 edges / 21 118 features, no crash.
+
 Other points checked: ephemeral keys are given for the policy of the channel only, signed, used for
 one successful activation, and bound to the session; the secret is verified (client signature
 first) before it is decrypted; the claims used for roles are authenticated facts; concurrent

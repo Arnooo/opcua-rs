@@ -20,6 +20,7 @@ the main build); `fuzz/target`, `fuzz/corpus` and `fuzz/artifacts` are git-ignor
 | `event_filter` | `EventFilter`: decoding, `CompiledEventFilter::compile` against the standard event types, evaluation of the where and select clauses on three events; default and tiny limits (first byte) | one status per clause / element, refused exactly when something is invalid, deterministic |
 | `mdns_packets` | mDNS packets of the local network (`opcua-rs-discovery`, feature `mdns`): announcements, queries, goodbyes, name conflicts | bounded cache, answers well formed |
 | `history_read` | HistoryRead / HistoryUpdate requests decoded and executed by `HistoryManager` against the in-memory back end (first byte: pages read through the continuation points) | one result per node, bounded continuation points and values |
+| `decode` | the packet analyser of `opcua-rs decode`: raw, hexadecimal and automatic input formats, every message type, chunk reassembly, services (first byte: format, signature size) | the packets cover the input without overlap, bounded text, no control character printed |
 | `server_requests` | a real `opcua-rs-server` on loopback (security None, anonymous session): any decoded request is sent through a real secure channel and dispatched | server-side panics abort the process (libFuzzer panic hook) |
 
 ## Running

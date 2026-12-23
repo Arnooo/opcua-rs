@@ -38,6 +38,7 @@ opcua-rs-discovery = { workspace = true, optional = true }
 [dev-dependencies]
 futures = { workspace = true }
 opcua-rs-address-space = { workspace = true }
+parking_lot = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
 
@@ -64,6 +65,18 @@ required-features = ["server"]
 name = "alarms_client"
 required-features = ["client"]
 
+[[example]]
+name = "tools_server"
+required-features = ["server"]
+
+[[example]]
+name = "tools_client"
+required-features = ["server", "client"]
+
 [[test]]
 name = "end_to_end"
+required-features = ["server", "client"]
+
+[[test]]
+name = "tools"
 required-features = ["server", "client"]

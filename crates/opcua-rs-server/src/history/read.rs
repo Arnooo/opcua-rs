@@ -10,7 +10,7 @@ use opcua_rs_types::{
     BinaryEncode, ByteString, DataValue, DateTime, ExtensionObject, HistoryData, HistoryEvent,
     HistoryModifiedData, HistoryReadRequest, HistoryReadResult, HistoryReadValueId, NodeId, PermissionType,
     ReadAnnotationDataDetails, ReadAtTimeDetails, ReadEventDetails, ReadProcessedDetails,
-    ReadRawModifiedDetails, StatusCode, TimestampsToReturn, VariantTypeId,
+    ReadRawModifiedDetails, StatusCode, TimestampsToReturn,
 };
 use parking_lot::RwLock;
 
@@ -549,36 +549,7 @@ impl Request<'_> {
 
     /// Checks that an aggregate makes sense for a variable (Part 13 Table 50).
     fn check_aggregate(&self, node: &NodeId, aggregate: AggregateType) -> Result<(), StatusCode> {
-        if !aggregate.needs_numeric() {
-            return Ok(());
-        }
-        let space = self.space.read();
-        let v = space.find_node(node).and_then(|n| n.as_variable());
-        let Some(v) = v else {
-            return Err(StatusCode::BAD_NODE_ID_UNKNOWN);
-        };
-        if v.value_rank >= 0 {
-            return Err(StatusCode::BAD_NOT_SUPPORTED);
-        }
-        use VariantTypeId as T;
-        match space.builtin_type_of(&v.data_type) {
-            // abstract types (Number, BaseDataType): checked on the values
-            None
-            | Some(
-                T::Boolean
-                | T::SByte
-                | T::Byte
-                | T::Int16
-                | T::UInt16
-                | T::Int32
-                | T::UInt32
-                | T::Int64
-                | T::UInt64
-                | T::Float
-                | T::Double,
-            ) => Ok(()),
-            Some(_) => Err(StatusCode::BAD_AGGREGATE_NOT_SUPPORTED),
-        }
+        super::check_aggregate(&self.space.read(), node, aggregate)
     }
 
     fn processed(

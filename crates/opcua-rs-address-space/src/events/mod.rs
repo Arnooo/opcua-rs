@@ -12,6 +12,7 @@
 
 mod convert;
 pub(crate) use convert::to_f64 as convert_to_f64;
+pub(crate) use convert::{Budget as MatchBudget, LikePattern};
 pub mod filter;
 
 use std::borrow::Cow;

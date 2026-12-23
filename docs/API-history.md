@@ -303,7 +303,7 @@ VPS (orders of magnitude):
 
 ## Limitations
 
-* AggregateFilter of monitored items is not implemented (subscriptions).
+* Monitored items: see "Aggregate filters" in [API-server](API-server.md); they never read the history.
 * The event history is in memory only (no SQLite), without insertion; ReadEventDetails2 and ReadEventDetailsSorted are
   not supported.
 * No audit event for HistoryUpdate.

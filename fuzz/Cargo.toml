@@ -25,6 +25,7 @@ opcua-rs-secure-channel = { path = "../crates/opcua-rs-secure-channel" }
 opcua-rs-address-space = { path = "../crates/opcua-rs-address-space" }
 opcua-rs-server = { path = "../crates/opcua-rs-server" }
 opcua-rs-discovery = { path = "../crates/opcua-rs-discovery", default-features = false, features = ["mdns"] }
+opcua-rs-cli = { path = "../crates/opcua-rs-cli" }
 
 [profile.release]
 debug = 1
@@ -136,6 +137,13 @@ bench = false
 [[bin]]
 name = "mdns_packets"
 path = "fuzz_targets/mdns_packets.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode"
+path = "fuzz_targets/decode.rs"
 test = false
 doc = false
 bench = false

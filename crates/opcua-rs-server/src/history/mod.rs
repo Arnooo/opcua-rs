@@ -32,7 +32,7 @@ use opcua_rs_address_space::{
 };
 use opcua_rs_types::{
     AccessLevelType, DataTypeId, DataValue, DateTime, NodeId, ObjectId, ObjectTypeId, PermissionType,
-    QualifiedName, ReferenceTypeId, StatusCode, VariableId, Variant,
+    QualifiedName, ReferenceTypeId, StatusCode, VariableId, Variant, VariantTypeId,
 };
 use parking_lot::RwLock;
 
@@ -259,6 +259,11 @@ impl HistoryManager {
             space.check_history_access(parent, ctx, update)?;
         }
         Ok(h)
+    }
+
+    /// Default aggregate configuration of a historised variable.
+    pub(crate) fn aggregate_options(&self, id: &NodeId) -> Option<AggregateOptions> {
+        self.nodes.read().get(id).map(|n| n.aggregate_options)
     }
 
     /// `true` when the node was installed.
@@ -556,13 +561,16 @@ impl HistoryManager {
                 space.set_value(&id, DataValue::new_now(v));
             }
         }
-        if data {
-            for folder in [
-                ObjectId::Server_ServerCapabilities_AggregateFunctions,
-                ObjectId::HistoryServerCapabilities_AggregateFunctions,
-            ] {
+        // the aggregates are also available to monitored items, without any history
+        for (folder, supported) in [
+            (ObjectId::Server_ServerCapabilities_AggregateFunctions, true),
+            (ObjectId::HistoryServerCapabilities_AggregateFunctions, data),
+        ] {
+            if supported {
                 let folder = folder.node_id();
-                for a in AggregateType::ALL {
+                // annotations only exist in the history
+                let known = |a: &&AggregateType| data || **a != AggregateType::AnnotationCount;
+                for a in AggregateType::ALL.iter().filter(known) {
                     let id = a.node_id();
                     if space.contains(&folder) && space.contains(&id) {
                         // both nodes exist
@@ -571,6 +579,43 @@ impl HistoryManager {
                 }
             }
         }
+    }
+}
+
+/// Checks that an aggregate makes sense for a variable (Part 13 Table 50).
+pub(crate) fn check_aggregate(
+    space: &AddressSpace,
+    node: &NodeId,
+    aggregate: AggregateType,
+) -> Result<(), StatusCode> {
+    if !aggregate.needs_numeric() {
+        return Ok(());
+    }
+    let v = space.find_node(node).and_then(|n| n.as_variable());
+    let Some(v) = v else {
+        return Err(StatusCode::BAD_NODE_ID_UNKNOWN);
+    };
+    if v.value_rank >= 0 {
+        return Err(StatusCode::BAD_NOT_SUPPORTED);
+    }
+    use VariantTypeId as T;
+    match space.builtin_type_of(&v.data_type) {
+        // abstract types (Number, BaseDataType): checked on the values
+        None
+        | Some(
+            T::Boolean
+            | T::SByte
+            | T::Byte
+            | T::Int16
+            | T::UInt16
+            | T::Int32
+            | T::UInt32
+            | T::Int64
+            | T::UInt64
+            | T::Float
+            | T::Double,
+        ) => Ok(()),
+        Some(_) => Err(StatusCode::BAD_AGGREGATE_NOT_SUPPORTED),
     }
 }
 
