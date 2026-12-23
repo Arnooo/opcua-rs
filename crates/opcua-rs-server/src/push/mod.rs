@@ -20,11 +20,11 @@ mod trust_list;
 use std::sync::Arc;
 use std::time::Duration;
 
-use opcua_rs_address_space::{AddressSpace, AddressSpaceError, MethodContext, WellKnownRole};
+use opcua_rs_address_space::{AddressSpace, AddressSpaceError, MethodContext, MethodOptions, WellKnownRole};
 use opcua_rs_crypto::{EccCurve, KeyType};
 use opcua_rs_types::{
-    AccessRestrictionType, ApplicationType, DataValue, LocalizedText, MethodId, NodeId, ObjectId,
-    ObjectTypeId, PermissionType, RolePermissionType, StatusCode, UaString, VariableId, Variant,
+    AccessRestrictionType, ApplicationType, Argument, DataTypeId, DataValue, LocalizedText, MethodId, NodeId,
+    ObjectId, ObjectTypeId, PermissionType, RolePermissionType, StatusCode, UaString, VariableId, Variant,
 };
 
 use crate::error::ServerError;
@@ -130,6 +130,7 @@ pub(crate) fn install(inner: &Arc<ServerInner>) -> Result<(), ServerError> {
     let manager = PushManager::new(inner, pki, options);
     let mut space = inner.address_space.write();
     remove_unsupported(&mut space);
+    add_get_certificates(&mut space)?;
     set_properties(&mut space, inner, max_trust_list_size)?;
     restrict_access(&mut space)?;
     bind_trust_list(&mut space, &manager)?;
@@ -160,6 +161,31 @@ fn remove_unsupported(space: &mut AddressSpace) {
         // absent from the nodeset: nothing to remove
         let _ = space.delete_node_recursive(&id);
     }
+}
+
+/// GetCertificates (§7.10.8) is not in the nodeset of this version.
+fn add_get_certificates(space: &mut AddressSpace) -> Result<(), AddressSpaceError> {
+    if child(space, &SERVER_CONFIGURATION, "GetCertificates").is_some() {
+        return Ok(());
+    }
+    let argument = |name: &str, data_type: DataTypeId, value_rank| Argument {
+        name: name.into(),
+        data_type: data_type.into(),
+        value_rank,
+        ..Default::default()
+    };
+    space.namespace(0).add_method(MethodOptions {
+        node_id: Some(MethodId::ServerConfiguration_GetCertificates.node_id()),
+        browse_name: "GetCertificates".into(),
+        component_of: SERVER_CONFIGURATION,
+        input_arguments: vec![argument("CertificateGroupId", DataTypeId::NodeId, -1)],
+        output_arguments: vec![
+            argument("CertificateTypeIds", DataTypeId::NodeId, 1),
+            argument("Certificates", DataTypeId::ByteString, 1),
+        ],
+        ..Default::default()
+    })?;
+    Ok(())
 }
 
 fn set_properties(
@@ -207,8 +233,11 @@ fn set_properties(
         (VariableId::ServerConfiguration_ApplicationNames, names.into()),
     ];
     for (id, value) in values {
+        let id: NodeId = id.into();
         // some are only in the latest nodesets
-        space.set_value(&id.into(), DataValue::new(value));
+        if space.contains(&id) {
+            space.set_value(&id, DataValue::new(value));
+        }
     }
     let id = require_child(space, &APPLICATION_GROUP, "CertificateTypes")?;
     space.set_value(&id, DataValue::new(types));
@@ -383,16 +412,10 @@ fn bind_configuration(space: &mut AddressSpace, manager: &Arc<PushManager>) -> R
     bind_admin(space, object, "GetRejectedList", manager, |m, ctx, _| {
         m.rejected_list(ctx).map(|list| vec![list.into()])
     })?;
-    // of the 1.05 nodesets
-    if child(space, object, "CancelChanges").is_some() {
-        bind_admin(space, object, "CancelChanges", manager, |m, ctx, _| {
-            m.cancel_changes(ctx).map(|()| vec![])
-        })?;
-    }
-    if child(space, object, "GetCertificates").is_some() {
-        bind_admin(space, object, "GetCertificates", manager, |m, _, args| {
-            m.certificates(args)
-        })?;
-    }
-    Ok(())
+    bind_admin(space, object, "CancelChanges", manager, |m, ctx, _| {
+        m.cancel_changes(ctx).map(|()| vec![])
+    })?;
+    bind_admin(space, object, "GetCertificates", manager, |m, _, args| {
+        m.certificates(args)
+    })
 }

@@ -36,6 +36,8 @@ opcua-rs-client = { workspace = true, optional = true }
 futures = { workspace = true }
 opcua-rs-address-space = { workspace = true }
 tempfile = { workspace = true }
+rcgen = { workspace = true }
+time = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
 
 [package.metadata.docs.rs]
@@ -63,4 +65,8 @@ required-features = ["client"]
 
 [[test]]
 name = "end_to_end"
+required-features = ["server", "client"]
+
+[[test]]
+name = "push"
 required-features = ["server", "client"]
