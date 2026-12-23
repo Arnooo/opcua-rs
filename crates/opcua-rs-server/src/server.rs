@@ -10,10 +10,7 @@ use std::time::Duration;
 
 use opcua_rs_address_space::{AddressSpace, IdentityCriteria};
 use opcua_rs_crypto::{Certificate, CertificateManager, OwnCertificateParams, PkiOptions, PrivateKey};
-use opcua_rs_secure_channel::{
-    ChannelInfo, MessageSecurityMode, ResponseSender, SecurityPolicy, ServerChannelConfig, TransportLimits,
-    accept,
-};
+use opcua_rs_secure_channel::{ChannelInfo, MessageSecurityMode, ResponseSender, SecurityPolicy, accept};
 use opcua_rs_types::{
     ApplicationDescription, DecodingOptions, EndpointDescription, LocalizedText, MemoryBudget,
     ModelChangeStructureDataType, NodeId, ServerState, StatusCode,
@@ -32,6 +29,7 @@ use crate::config::{BuildInfo, ServerConfig, ServerLimits};
 use crate::endpoints;
 use crate::error::ServerError;
 use crate::identities::OwnIdentities;
+use crate::live_security::LiveSecurity;
 use crate::metrics::{Metrics, ServerMetrics};
 use crate::server_object::{self, StatusShared};
 use crate::services;
@@ -47,7 +45,9 @@ pub(crate) struct ServerInner {
     pub config: ServerConfig,
     pub address_space: Arc<RwLock<AddressSpace>>,
     pub history: Arc<crate::history::HistoryManager>,
-    pub identities: OwnIdentities,
+    /// The own certificates at startup; those in use are in `live`.
+    pub initial_identities: OwnIdentities,
+    pub live: RwLock<Arc<LiveSecurity>>,
     pub pki: Option<Arc<CertificateManager>>,
     pub endpoints: RwLock<Vec<EndpointDescription>>,
     pub application: RwLock<ApplicationDescription>,
@@ -328,6 +328,14 @@ impl ServerBuilder {
         self
     }
 
+    /// Lets a client with the SecurityAdmin role, over SignAndEncrypt, manage the trust list and the
+    /// certificate of the server (`Server.ServerConfiguration`, OPC 10000-12 §7; default: off).
+    /// Needs a PKI folder holding the own certificates. See [`push`](crate::push).
+    pub fn push_certificate_management(mut self, options: crate::push::PushCertificateOptions) -> Self {
+        self.config.push_certificate_management = Some(options);
+        self
+    }
+
     /// Validates the configuration, loads or creates the certificate, builds the standard
     /// address space and installs the Server object.
     pub fn build(self) -> Result<Server, ServerError> {
@@ -445,6 +453,13 @@ impl Server {
         let memory = (config.limits.max_total_request_memory > 0)
             .then(|| MemoryBudget::new(config.limits.max_total_request_memory));
         access::configure(&address_space, &config)?;
+        let live = LiveSecurity::new(
+            &config,
+            identities.clone(),
+            pki.as_ref(),
+            &decoding,
+            memory.as_ref(),
+        );
         let env = Arc::new(SubscriptionEnv {
             address_space: address_space.clone(),
             limits: config.limits.clone(),
@@ -453,7 +468,8 @@ impl Server {
         let inner = Arc::new(ServerInner {
             address_space,
             history,
-            identities,
+            initial_identities: identities,
+            live: RwLock::new(Arc::new(live)),
             pki,
             endpoints: RwLock::new(endpoints),
             application: RwLock::new(application),
@@ -480,6 +496,7 @@ impl Server {
             config,
         });
         crate::diagnostics::install(&inner)?;
+        crate::push::install(&inner)?;
         Ok(Server {
             inner,
             bind: (bind_host, port),
@@ -503,7 +520,7 @@ impl Server {
 
     /// The server certificate (when secure endpoints are configured).
     pub fn certificate(&self) -> Option<&Certificate> {
-        self.inner.identities.primary().map(|i| &*i.certificate)
+        self.inner.initial_identities.primary().map(|i| &*i.certificate)
     }
 
     /// The certificate manager (trust / reject client certificates).
@@ -532,38 +549,11 @@ impl Server {
                 .to_owned();
             let url = format!("opc.tcp://{host}:{}{}", local_addr.port(), inner.resource_path);
             *inner.endpoints.write() =
-                endpoints::endpoint_descriptions(&inner.config, &url, &inner.identities);
+                endpoints::endpoint_descriptions(&inner.config, &url, &inner.live().identities);
             *inner.application.write() = endpoints::application_description(&inner.config, &url);
         }
-        let l = &inner.config.limits;
-        let channel_config = Arc::new(ServerChannelConfig {
-            limits: TransportLimits {
-                max_message_size: l.max_request_size,
-                ..TransportLimits::default()
-            },
-            decoding: DecodingOptions {
-                memory_budget: inner.memory.clone(),
-                ..inner.decoding.clone()
-            },
-            certificate: inner.identities.primary().map(|i| i.certificate.clone()),
-            private_key: inner.identities.primary().map(|i| i.key.clone()),
-            additional_certificates: inner.identities.additional(),
-            certificate_manager: inner.pki.clone(),
-            allowed: inner.config.security.clone(),
-            min_token_lifetime: inner.config.min_token_lifetime,
-            max_token_lifetime: inner.config.max_token_lifetime,
-            max_pending_requests: l.max_pending_requests_per_channel.max(1),
-            hello_timeout: inner.config.hello_timeout,
-            session_bind_timeout: inner.config.session_bind_timeout,
-            idle_timeout: inner.config.channel_idle_timeout,
-        });
         let tracker = TaskTracker::new();
-        let acceptor = tokio::spawn(accept_loop(
-            inner.clone(),
-            listener,
-            channel_config,
-            tracker.clone(),
-        ));
+        let acceptor = tokio::spawn(accept_loop(inner.clone(), listener, tracker.clone()));
         let housekeeping = tokio::spawn(housekeeping(inner.clone()));
         tracker.spawn(system_events::alarm_timer(inner.clone()));
         tracker.spawn(system_events::model_change_events(
@@ -647,9 +637,20 @@ impl ServerHandle {
         self.inner.memory.as_ref().map(|m| (m.used(), m.limit()))
     }
 
-    /// The server certificate.
+    /// The server certificate at startup. See [`current_certificate`](Self::current_certificate)
+    /// when push certificate management is enabled.
     pub fn certificate(&self) -> Option<&Certificate> {
-        self.inner.identities.primary().map(|i| &*i.certificate)
+        self.inner.initial_identities.primary().map(|i| &*i.certificate)
+    }
+
+    /// The server certificate in use now: a client may have replaced it
+    /// ([`ServerBuilder::push_certificate_management`]).
+    pub fn current_certificate(&self) -> Option<Arc<Certificate>> {
+        self.inner
+            .live()
+            .identities
+            .primary()
+            .map(|i| i.certificate.clone())
     }
 
     /// Current counters.
@@ -710,12 +711,7 @@ impl Drop for ServerHandle {
     }
 }
 
-async fn accept_loop(
-    inner: Arc<ServerInner>,
-    listener: TcpListener,
-    config: Arc<ServerChannelConfig>,
-    tracker: TaskTracker,
-) {
+async fn accept_loop(inner: Arc<ServerInner>, listener: TcpListener, tracker: TaskTracker) {
     let permits = Arc::new(Semaphore::new(inner.config.limits.max_connections.max(1)));
     loop {
         let accepted = tokio::select! {
@@ -732,10 +728,7 @@ async fn accept_loop(
                 match permits.clone().try_acquire_owned() {
                     Ok(permit) => {
                         let span = tracing::info_span!("connection", %remote);
-                        tracker.spawn(
-                            connection(inner.clone(), stream, remote, config.clone(), permit)
-                                .instrument(span),
-                        );
+                        tracker.spawn(connection(inner.clone(), stream, remote, permit).instrument(span));
                     }
                     Err(_) => {
                         inner.metrics.rejected_connections.fetch_add(1, Ordering::Relaxed);
@@ -765,18 +758,20 @@ async fn accept_loop(
 pub(crate) struct Connection {
     pub info: ChannelInfo,
     pub sender: ResponseSender,
+    /// The own certificates when the channel was opened.
+    pub security: Arc<LiveSecurity>,
 }
 
 async fn connection(
     inner: Arc<ServerInner>,
     stream: TcpStream,
     remote: SocketAddr,
-    config: Arc<ServerChannelConfig>,
     _permit: OwnedSemaphorePermit,
 ) {
+    let security = inner.live();
     let channel = tokio::select! {
         _ = inner.shutdown.cancelled() => return,
-        r = accept(stream, config) => match r {
+        r = accept(stream, security.channel.clone()) => match r {
             Ok(c) => c,
             Err(e) => {
                 inner.metrics.rejected_connections.fetch_add(1, Ordering::Relaxed);
@@ -793,7 +788,15 @@ async fn connection(
         let (mut requests, sender) = channel.split();
         inner.channels.lock().insert(channel_id, sender.clone());
         inner.metrics.connections.fetch_add(1, Ordering::Relaxed);
-        let conn = Arc::new(Connection { info, sender });
+        if !Arc::ptr_eq(&security, &inner.live()) {
+            // the certificates or the trust list changed during the handshake
+            sender.close(StatusCode::GOOD).await;
+        }
+        let conn = Arc::new(Connection {
+            info,
+            sender,
+            security,
+        });
         let in_flight = Arc::new(Semaphore::new(
             inner.config.limits.max_requests_in_flight_per_channel.max(1),
         ));

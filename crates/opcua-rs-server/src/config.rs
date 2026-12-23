@@ -234,6 +234,9 @@ pub struct ServerConfig {
     pub locale_ids: Vec<String>,
     /// Raise audit events for sessions, writes and method calls (default `false`).
     pub audit_events: bool,
+    /// Push certificate management by the clients (default `None`: not available). See
+    /// [`push`](crate::push).
+    pub push_certificate_management: Option<crate::push::PushCertificateOptions>,
 }
 
 impl std::fmt::Debug for ServerConfig {
@@ -286,6 +289,7 @@ impl Default for ServerConfig {
             shutdown_delay: Duration::ZERO,
             locale_ids: vec!["en".into()],
             audit_events: false,
+            push_certificate_management: None,
         }
     }
 }

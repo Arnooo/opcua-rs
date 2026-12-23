@@ -7,9 +7,9 @@
 
 use opcua_rs_address_space::{AccessContext, AddressSpace, EventFields};
 use opcua_rs_types::{
-    AttributeId, ByteString, CallMethodRequest, DateTime, NodeId, ObjectId, ObjectTypeId, QualifiedName,
-    RequestHeader, ServiceRequest, ServiceResponse, StatusCode, TimestampsToReturn, UaString, Variant,
-    WriteValue,
+    AttributeId, ByteString, CallMethodRequest, DateTime, MethodId, NodeId, ObjectId, ObjectTypeId,
+    QualifiedName, RequestHeader, ServiceRequest, ServiceResponse, StatusCode, TimestampsToReturn, UaString,
+    Variant, WriteValue,
 };
 
 use crate::server::{Connection, ServerInner};
@@ -67,7 +67,9 @@ impl Audit {
                         .collect(),
                 )
             }
-            ServiceRequest::Call(r) => Action::Call(r.methods_to_call.clone().unwrap_or_default()),
+            ServiceRequest::Call(r) => {
+                Action::Call(r.methods_to_call.iter().flatten().map(auditable_call).collect())
+            }
             _ => return None,
         };
         let header: &RequestHeader = request.request_header();
@@ -173,6 +175,30 @@ impl Audit {
                 }
             }
         }
+    }
+}
+
+/// ByteString arguments above this size (chunks of files) are not kept in the events.
+const MAX_AUDITED_BYTES: usize = 4096;
+
+/// The request without the private key of UpdateCertificate, which must not reach the events, and
+/// without the content of files.
+fn auditable_call(m: &CallMethodRequest) -> CallMethodRequest {
+    let is_update = m.method_id == MethodId::ServerConfiguration_UpdateCertificate
+        || m.method_id == MethodId::ServerConfigurationType_UpdateCertificate;
+    let keep = |(i, v): (usize, &Variant)| match v {
+        Variant::ByteString(b) if b.as_bytes().len() > MAX_AUDITED_BYTES => ByteString::null().into(),
+        // certificate and issuers come before the private key format
+        _ if is_update && i > 4 => Variant::Empty,
+        _ => v.clone(),
+    };
+    CallMethodRequest {
+        object_id: m.object_id.clone(),
+        method_id: m.method_id.clone(),
+        input_arguments: m
+            .input_arguments
+            .as_ref()
+            .map(|args| args.iter().enumerate().map(keep).collect()),
     }
 }
 

@@ -100,7 +100,7 @@ pub(crate) fn create_session(
         }
     }
     // the certificate this channel was opened with (one per key type)
-    let own = inner.identities.for_channel(policy);
+    let own = conn.security.identities.for_channel(policy);
     let server_nonce = random_bytes(NONCE_LENGTH);
     let server_signature = if secure {
         let (Some(own), Some(cert)) = (own, &client_certificate) else {
@@ -339,7 +339,8 @@ async fn decrypt_password(
         return Ok(password);
     }
     // on a None channel the token is encrypted with the default (RSA) certificate
-    let own = inner
+    let own = conn
+        .security
         .identities
         .for_channel(conn.info.policy)
         .filter(|i| sec.check_private_key(&i.key).is_ok())
@@ -467,7 +468,8 @@ async fn identify(
         }
         let cert = Certificate::from_der(t.certificate_data.as_bytes())
             .map_err(|_| StatusCode::BAD_IDENTITY_TOKEN_INVALID)?;
-        let own = inner
+        let own = conn
+            .security
             .identities
             .for_channel(info.policy)
             .ok_or(StatusCode::BAD_IDENTITY_TOKEN_INVALID)?;
@@ -542,7 +544,7 @@ pub(crate) async fn activate_session(
         }
     }
     if !info.policy.is_none() {
-        let own = inner.identities.for_policy(info.policy);
+        let own = conn.security.identities.for_policy(info.policy);
         let (Some(client_cert), Some(own)) = (&session.client_certificate, own) else {
             return security_rejected(inner, h, StatusCode::BAD_SECURITY_CHECKS_FAILED);
         };
@@ -635,7 +637,7 @@ pub(crate) async fn activate_session(
         let key_header = renew_after_activation(
             &mut st.user_token_key,
             info.policy,
-            inner.identities.for_policy(info.policy),
+            conn.security.identities.for_policy(info.policy),
             requested_policy.as_ref(),
         );
         (previous_scope, key_header)
