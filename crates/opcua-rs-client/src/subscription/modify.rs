@@ -138,6 +138,7 @@ impl Subscription {
             request.queue_size = edited.queue_size;
             request.discard_oldest = edited.discard_oldest;
             request.filter = edited.filter;
+            request.aggregate_filter = edited.aggregate_filter;
             if request.event_filter.is_some() && edited.event_filter.is_some() {
                 request.event_filter = edited.event_filter;
             }

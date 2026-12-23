@@ -30,12 +30,13 @@ use std::time::Duration;
 use futures::stream::FuturesUnordered;
 use futures::{Stream, StreamExt};
 use opcua_rs_types::{
-    AttributeId, CreateMonitoredItemsRequest, CreateSubscriptionRequest, DataChangeFilter,
-    DataChangeNotification, DataChangeTrigger, DeadbandType, DeleteMonitoredItemsRequest,
-    DeleteSubscriptionsRequest, EventFilter, EventNotificationList, ExtensionObject,
-    MonitoredItemCreateRequest, MonitoredItemCreateResult, MonitoringMode, MonitoringParameters, NodeId,
-    ObjectId, PublishRequest, PublishResponse, ReadValueId, RepublishRequest, RequestHeader, ServiceResponse,
-    StatusChangeNotification, StatusCode, SubscriptionAcknowledgement, TimestampsToReturn, UaString, Variant,
+    AggregateConfiguration, AggregateFilter, AggregateFilterResult, AttributeId, CreateMonitoredItemsRequest,
+    CreateSubscriptionRequest, DataChangeFilter, DataChangeNotification, DataChangeTrigger, DateTime,
+    DeadbandType, DeleteMonitoredItemsRequest, DeleteSubscriptionsRequest, EventFilter,
+    EventNotificationList, ExtensionObject, MonitoredItemCreateRequest, MonitoredItemCreateResult,
+    MonitoringMode, MonitoringParameters, NodeId, ObjectId, PublishRequest, PublishResponse, ReadValueId,
+    RepublishRequest, RequestHeader, ServiceResponse, StatusChangeNotification, StatusCode,
+    SubscriptionAcknowledgement, TimestampsToReturn, UaString, Variant,
 };
 use parking_lot::Mutex;
 use tokio::time::Instant;
@@ -133,6 +134,8 @@ pub struct MonitoredItemRequest {
     pub filter: Option<DataChangeFilter>,
     /// Event filter (EventNotifier attribute only).
     pub event_filter: Option<EventFilter>,
+    /// Aggregate filter (Value attribute only), see [`aggregate`](Self::aggregate).
+    pub aggregate_filter: Option<AggregateFilter>,
     /// Monitoring mode (default Reporting).
     pub monitoring_mode: MonitoringMode,
 }
@@ -154,6 +157,7 @@ impl MonitoredItemRequest {
             discard_oldest: true,
             filter: None,
             event_filter: None,
+            aggregate_filter: None,
             monitoring_mode: MonitoringMode::Reporting,
         }
     }
@@ -172,6 +176,63 @@ impl MonitoredItemRequest {
             queue_size: 1000,
             ..Self::attribute(node, AttributeId::EventNotifier)
         }
+    }
+
+    /// Monitors an aggregate of the Value of `node`: the server samples the value and reports one
+    /// result per `processing_interval`, e.g. the average of each minute:
+    ///
+    /// ```
+    /// use std::time::Duration;
+    /// use opcua_rs_client::{MonitoredItemRequest, NodeId, ObjectId};
+    ///
+    /// let request = MonitoredItemRequest::aggregate(
+    ///     NodeId::string(1, "Temperature"),
+    ///     ObjectId::AggregateFunction_Average,
+    ///     Duration::from_secs(60),
+    /// )
+    /// .sampling_interval(Duration::from_secs(1));
+    /// ```
+    ///
+    /// The intervals start now ([`aggregate_start`](Self::aggregate_start) to align them) and use
+    /// the default configuration of the server
+    /// ([`aggregate_configuration`](Self::aggregate_configuration)). The source timestamp of a
+    /// result is the start of its interval. Default queue size: 10. What the server accepted is in
+    /// [`MonitoredItem::aggregate`]; some servers ignore the filter and give an empty result.
+    pub fn aggregate(
+        node: impl Into<NodeId>,
+        aggregate: impl Into<NodeId>,
+        processing_interval: Duration,
+    ) -> Self {
+        Self {
+            aggregate_filter: Some(AggregateFilter {
+                start_time: DateTime::now(),
+                aggregate_type: aggregate.into(),
+                processing_interval: processing_interval.as_secs_f64() * 1000.0,
+                aggregate_configuration: AggregateConfiguration {
+                    use_server_capabilities_defaults: true,
+                    ..Default::default()
+                },
+            }),
+            queue_size: 10,
+            ..Self::value(node)
+        }
+    }
+
+    /// Start of an interval of the aggregate: the others are aligned on it. In the past, the
+    /// server begins with the interval in progress. No effect without an aggregate.
+    pub fn aggregate_start(mut self, start: DateTime) -> Self {
+        if let Some(f) = &mut self.aggregate_filter {
+            f.start_time = start;
+        }
+        self
+    }
+
+    /// Configuration of the aggregate. No effect without an aggregate.
+    pub fn aggregate_configuration(mut self, configuration: AggregateConfiguration) -> Self {
+        if let Some(f) = &mut self.aggregate_filter {
+            f.aggregate_configuration = configuration;
+        }
+        self
     }
 
     /// Sampling interval.
@@ -249,10 +310,11 @@ impl MonitoredItemRequest {
             requested_parameters: MonitoringParameters {
                 client_handle,
                 sampling_interval: self.sampling_interval.map_or(-1.0, |d| d.as_secs_f64() * 1000.0),
-                filter: match (&self.event_filter, &self.filter) {
-                    (Some(f), _) => ExtensionObject::from_message(f),
-                    (None, Some(f)) => ExtensionObject::from_message(f),
-                    (None, None) => ExtensionObject::null(),
+                filter: match (&self.event_filter, &self.aggregate_filter, &self.filter) {
+                    (Some(f), _, _) => ExtensionObject::from_message(f),
+                    (None, Some(f), _) => ExtensionObject::from_message(f),
+                    (None, None, Some(f)) => ExtensionObject::from_message(f),
+                    (None, None, None) => ExtensionObject::null(),
                 },
                 queue_size: self.queue_size,
                 discard_oldest: self.discard_oldest,
@@ -276,6 +338,8 @@ pub struct MonitoredItem {
     pub revised_sampling_interval: f64,
     /// Revised server queue size.
     pub revised_queue_size: u32,
+    /// Revised parameters of the aggregate, for [`MonitoredItemRequest::aggregate`].
+    pub aggregate: Option<AggregateFilterResult>,
 }
 
 /// Result of [`Subscription::monitor`]: the items and their data change stream.
@@ -779,6 +843,7 @@ impl Subscription {
                     server_id: r.monitored_item_id,
                     revised_sampling_interval: r.revised_sampling_interval,
                     revised_queue_size: r.revised_queue_size,
+                    aggregate: r.filter_result.decode_inner(&inner.decoding).ok(),
                 });
             }
         }

@@ -64,3 +64,7 @@ required-features = ["client"]
 [[test]]
 name = "end_to_end"
 required-features = ["server", "client"]
+
+[[test]]
+name = "tools"
+required-features = ["server", "client"]

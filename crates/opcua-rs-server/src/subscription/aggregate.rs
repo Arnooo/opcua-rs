@@ -161,6 +161,10 @@ impl AggregateItem {
 
     /// Takes the samples of the state it replaces (ModifyMonitoredItems).
     pub fn adopt(&mut self, old: Self) {
+        // same intervals: also those that ended but are not reported yet
+        if old.step == self.step && old.next <= self.next && (self.next - old.next) % self.step == 0 {
+            self.next = old.next;
+        }
         self.samples = old.samples;
         self.first = old.first;
         self.lossy = old.lossy;
