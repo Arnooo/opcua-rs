@@ -15,7 +15,7 @@ workspace = true
 
 [features]
 default = []
-# SQLite back end (bundled SQLite, no system library needed).
+# SQLite back end (bundled SQLite, no system library needed). Needs Rust 1.89.
 sqlite = ["dep:rusqlite"]
 
 [dependencies]

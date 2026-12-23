@@ -57,8 +57,10 @@ parking_lot = "0.12"
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 foldhash = { version = "0.1", default-features = false, features = ["std"] }
 proptest = "1"
-# history back end of opcua-rs-history (feature `sqlite`), SQLite compiled in
-rusqlite = { version = "0.37", default-features = false, features = ["bundled"] }
+# history back end of opcua-rs-history (feature `sqlite`), SQLite compiled in. At least 0.41 (SQLite
+# 3.54, RUSTSEC-2026-0459), which needs Rust 1.89: the feature is off by default, the rest of the
+# workspace keeps the 1.88 MSRV.
+rusqlite = { version = "0.41.1", default-features = false, features = ["bundled"] }
 criterion = "0.5"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 

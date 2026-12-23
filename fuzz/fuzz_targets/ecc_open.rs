@@ -18,8 +18,7 @@ fn key_agreement(policy: SecurityPolicy, body: &[u8]) {
     let Some(curve) = policy.ecc_curve() else {
         return;
     };
-    let Ok(ServiceRequest::OpenSecureChannel(r)) =
-        decode_from_slice::<ServiceRequest>(body, &DecodingOptions::default())
+    let Ok(ServiceRequest::OpenSecureChannel(r)) = decode_from_slice::<ServiceRequest>(body, &DecodingOptions::default())
     else {
         return;
     };
@@ -62,8 +61,7 @@ fuzz_target!(|data: &[u8]| {
         let _ = cert.ec_point();
     }
     let total = SECURE_MESSAGE_HEADER_SIZE + header_len;
-    if let Ok(opened) = open_asymmetric_zeroizing(BytesMut::from(data), total, policy, None, sender.as_ref())
-    {
+    if let Ok(opened) = open_asymmetric_zeroizing(BytesMut::from(data), total, policy, None, sender.as_ref()) {
         assert!(opened.body.len() + total <= data.len());
         key_agreement(policy, &opened.body);
     }

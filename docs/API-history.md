@@ -142,7 +142,9 @@ optional age limit; the oldest values are dropped first. An insertion older than
 by a full store answers `BadOutOfRange`.
 
 **`SqliteHistory`** (feature `sqlite` of `opcua-rs-history`, `history-sqlite` of the server and of
-the facade): SQLite is compiled in (public domain; rusqlite is MIT). WAL, one writing and one
+the facade): SQLite is compiled in (public domain; rusqlite is MIT). The feature needs **Rust
+1.89**, the requirement of the first rusqlite release (0.41) with a SQLite free of RUSTSEC-2026-0459;
+everything else builds with 1.88. Keep the database folder writable by the server only. WAL, one writing and one
 read-only connection, prepared statements with bound parameters only. Retention by number of
 values and age, applied every `retention_batch` appended values, or by `prune()`. NodeIds are
 stored as text (`ns=2;s=...`): keep the namespace indexes stable between runs. Values are stored

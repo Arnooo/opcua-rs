@@ -491,7 +491,7 @@ async fn unsupported_service() {
     assert!(r.is_service_fault());
     assert_eq!(r.service_result(), StatusCode::BAD_SERVICE_UNSUPPORTED);
     let r = c
-        .send(HistoryReadRequest {
+        .send(QueryFirstRequest {
             request_header: c.header(),
             ..Default::default()
         })

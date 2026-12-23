@@ -15,7 +15,7 @@ workspace = true
 
 [features]
 default = []
-# SQLite history storage (`opcua_rs_server::history::SqliteHistory`).
+# SQLite history storage (`opcua_rs_server::history::SqliteHistory`). Needs Rust 1.89.
 history-sqlite = ["opcua-rs-history/sqlite"]
 
 [dependencies]

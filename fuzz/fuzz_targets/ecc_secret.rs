@@ -11,9 +11,7 @@ use opcua_rs_fuzz::{ecc_identity, ecc_server_ephemeral};
 fuzz_target!(|data: &[u8]| {
     let (cert, _) = ecc_identity();
     let receiver = ecc_server_ephemeral(EccCurve::NistP256);
-    if let Ok(secret) =
-        decrypt_ecc_user_secret(SecurityPolicy::EccNistP256, &receiver, cert, data, &[0x5c; 32])
-    {
+    if let Ok(secret) = decrypt_ecc_user_secret(SecurityPolicy::EccNistP256, &receiver, cert, data, &[0x5c; 32]) {
         assert!(secret.len() < data.len());
     }
 });
