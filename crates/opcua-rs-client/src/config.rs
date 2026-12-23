@@ -358,7 +358,8 @@ impl ClientBuilder {
         self
     }
 
-    /// Capacity of each data change stream (default 1024).
+    /// Capacity of each data change stream (default 1024); a stream also keeps 64 MiB of encoded
+    /// values at most.
     pub fn data_change_queue_size(mut self, n: usize) -> Self {
         self.config.data_change_queue_size = n.max(1);
         self

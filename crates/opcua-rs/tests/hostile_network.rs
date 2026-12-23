@@ -9,10 +9,12 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use opcua_rs::client::{
-    Client, ClientBuilder, ClientError, ClientResult, IdentityToken, ReconnectPolicy, Session, SessionEvent,
+    Client, ClientBuilder, ClientError, ClientResult, IdentityToken, MonitoredItemRequest, ReconnectPolicy,
+    Session, SessionEvent,
 };
 use opcua_rs::crypto::{
     MessageSecurityMode, OwnCertificateParams, SecurityPolicy, create_self_signed_certificate,
@@ -344,4 +346,213 @@ async fn first_use_of_a_refused_certificate() {
     let pki = c.certificate_manager().unwrap();
     assert!(pki.trusted_certificates().is_empty());
     s.shutdown().await;
+}
+
+/// A server made of one function; `None` leaves the request without answer. Sessions work, without
+/// security.
+async fn scripted(
+    handler: impl Fn(&ServiceRequest) -> Option<ServiceResponse> + Send + Sync + 'static,
+) -> Session {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("opc.tcp://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let handler = Arc::new(handler);
+    let endpoint = EndpointDescription {
+        endpoint_url: url.as_str().into(),
+        security_mode: opcua_rs::types::MessageSecurityMode::None,
+        security_policy_uri: SecurityPolicy::None.uri().into(),
+        user_identity_tokens: Some(vec![UserTokenPolicy::default()]),
+        ..Default::default()
+    };
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let (handler, endpoint) = (handler.clone(), endpoint.clone());
+            tokio::spawn(async move {
+                let config = ServerChannelConfig {
+                    allowed: vec![NONE],
+                    ..Default::default()
+                };
+                let (mut requests, responses) = accept(stream, Arc::new(config)).await.unwrap().split();
+                while let Some(Ok(r)) = requests.recv().await {
+                    let mut response = match &r.request {
+                        ServiceRequest::GetEndpoints(_) => GetEndpointsResponse {
+                            endpoints: Some(vec![endpoint.clone()]),
+                            ..Default::default()
+                        }
+                        .into(),
+                        ServiceRequest::CreateSession(_) => CreateSessionResponse {
+                            revised_session_timeout: 60_000.0,
+                            ..Default::default()
+                        }
+                        .into(),
+                        ServiceRequest::ActivateSession(_) => ActivateSessionResponse::default().into(),
+                        other => match handler(other) {
+                            Some(r) => r,
+                            None => continue,
+                        },
+                    };
+                    response.response_header_mut().request_handle = r.request.request_header().request_handle;
+                    let _ = responses.send(r.request_id, response).await;
+                }
+            });
+        }
+    });
+    Client::builder()
+        .request_timeout(Duration::from_secs(5))
+        .max_browse_references(1_000)
+        .reconnect(ReconnectPolicy::disabled())
+        .build()
+        .unwrap()
+        .connect(&url)
+        .await
+        .unwrap()
+}
+
+fn publish(subscription_id: u32, sequence_number: u32, data: Vec<ExtensionObject>) -> ServiceResponse {
+    PublishResponse {
+        subscription_id,
+        notification_message: NotificationMessage {
+            sequence_number,
+            notification_data: Some(data),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+    .into()
+}
+
+/// One message with many status changes does not make the client create as many subscriptions, and
+/// a server closing every subscription at once does not make it loop.
+#[tokio::test(flavor = "multi_thread")]
+async fn subscriptions_are_not_recreated_in_a_loop() {
+    let created = Arc::new(AtomicU32::new(0));
+    let published = Arc::new(AtomicU32::new(0));
+    let (c, p) = (created.clone(), published.clone());
+    let session = scripted(move |r| match r {
+        ServiceRequest::CreateSubscription(_) => Some(
+            CreateSubscriptionResponse {
+                subscription_id: c.fetch_add(1, Ordering::SeqCst) + 1,
+                revised_publishing_interval: 1000.0,
+                revised_lifetime_count: 1000,
+                revised_max_keep_alive_count: 100,
+                ..Default::default()
+            }
+            .into(),
+        ),
+        ServiceRequest::Publish(_) => {
+            let id = c.load(Ordering::SeqCst);
+            // one answer for each subscription
+            if p.swap(id, Ordering::SeqCst) == id {
+                return None;
+            }
+            let closed = StatusChangeNotification {
+                status: StatusCode::BAD_TIMEOUT.into(),
+                ..Default::default()
+            };
+            Some(publish(id, 1, vec![ExtensionObject::from_value(closed); 200]))
+        }
+        _ => None,
+    })
+    .await;
+    let subscription = session.create_subscription(Default::default()).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(2_500)).await;
+    let n = created.load(Ordering::SeqCst);
+    assert!((2..=5).contains(&n), "{n} subscriptions created");
+    assert!(subscription.stats().recreated >= 1);
+}
+
+/// The values waiting in a stream are bounded in size too, not only in number.
+#[tokio::test(flavor = "multi_thread")]
+async fn waiting_values_are_bounded_in_size() {
+    let sequence = AtomicU32::new(0);
+    let value = DataValue::new(Variant::from(ByteString::from(vec![0u8; 1024 * 1024])));
+    let session = scripted(move |r| match r {
+        ServiceRequest::CreateSubscription(_) => Some(
+            CreateSubscriptionResponse {
+                subscription_id: 1,
+                revised_publishing_interval: 1000.0,
+                revised_lifetime_count: 1000,
+                revised_max_keep_alive_count: 100,
+                ..Default::default()
+            }
+            .into(),
+        ),
+        ServiceRequest::CreateMonitoredItems(_) => Some(
+            CreateMonitoredItemsResponse {
+                results: Some(vec![MonitoredItemCreateResult::default()]),
+                ..Default::default()
+            }
+            .into(),
+        ),
+        ServiceRequest::Publish(_) => {
+            let n = sequence.fetch_add(1, Ordering::SeqCst) + 1;
+            let item = |client_handle| MonitoredItemNotification {
+                client_handle,
+                value: value.clone(),
+            };
+            let changes = DataChangeNotification {
+                monitored_items: Some(vec![item(1); 4]),
+                ..Default::default()
+            };
+            (n <= 30).then(|| publish(1, n, vec![ExtensionObject::from_value(changes)]))
+        }
+        _ => None,
+    })
+    .await;
+    let subscription = session.create_subscription(Default::default()).await.unwrap();
+    let mut items = subscription
+        .monitor(vec![MonitoredItemRequest::value(VariableId::Server_ServerStatus)])
+        .await
+        .unwrap();
+    // 120 MiB sent, never read
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while subscription.stats().data_changes < 116 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let mut kept = 0;
+    while let Ok(Some(_)) = tokio::time::timeout(Duration::from_millis(200), items.recv()).await {
+        kept += 1;
+    }
+    assert!((1..=64).contains(&kept), "{kept} MiB kept");
+}
+
+/// Browse follows the continuation points up to a number of references, and to a size.
+#[tokio::test(flavor = "multi_thread")]
+async fn browse_is_bounded_in_size() {
+    let page = BrowseResult {
+        continuation_point: ByteString::from(vec![1]),
+        references: Some(vec![ReferenceDescription {
+            browse_name: QualifiedName::new(0, "n".repeat(60_000)),
+            ..Default::default()
+        }]),
+        ..Default::default()
+    };
+    let session = scripted(move |r| {
+        let results = Some(vec![page.clone()]);
+        match r {
+            ServiceRequest::Browse(_) => Some(
+                BrowseResponse {
+                    results,
+                    ..Default::default()
+                }
+                .into(),
+            ),
+            ServiceRequest::BrowseNext(_) => Some(
+                BrowseNextResponse {
+                    results,
+                    ..Default::default()
+                }
+                .into(),
+            ),
+            _ => None,
+        }
+    })
+    .await;
+    let found = session
+        .browse_children(&ObjectId::RootFolder.into())
+        .await
+        .unwrap();
+    assert!((1..=20).contains(&found.len()), "{} references", found.len());
 }

@@ -23,6 +23,7 @@ use crate::client::{ClientInner, ConnectedChannel, SessionData, check_response};
 use crate::config::server_millis;
 use crate::error::{ClientError, ClientResult};
 use crate::path::make_browse_path;
+use crate::pseudo_session::reference_size;
 use crate::subscription::{PublishEngineStats, Subscription, SubscriptionOptions, SubscriptionState};
 
 /// Session state changes, see [`Session::state_events`].
@@ -355,11 +356,12 @@ impl Session {
 
     /// Browses a node and follows the continuation points (BrowseNext) until all references
     /// are read or [`max_browse_references`](crate::ClientBuilder::max_browse_references)
-    /// is reached (the continuation point is then released). A bad result status becomes
+    /// is reached, or 1 KiB for each of them (the continuation point is then released). A bad result status becomes
     /// [`ClientError::Status`].
     pub async fn browse(&self, node: &BrowseDescription) -> ClientResult<Vec<ReferenceDescription>> {
         let config = &self.inner().client.config;
         let limit = config.max_browse_references;
+        let mut room = limit.saturating_mul(MAX_REFERENCE_SIZE);
         let mut result = first(
             self.browse_raw(std::slice::from_ref(node), config.browse_max_references_per_node)
                 .await?,
@@ -372,12 +374,14 @@ impl Session {
             let page = result.references.take().unwrap_or_default();
             // a hostile server could send empty pages with a continuation point forever
             let progress = !page.is_empty();
+            let size = page.iter().map(reference_size).sum::<usize>();
+            room = room.saturating_sub(size);
             out.extend(page);
             let cp = result.continuation_point;
             if cp.as_bytes().is_empty() {
                 break;
             }
-            if out.len() >= limit || !progress {
+            if out.len() >= limit || room == 0 || !progress {
                 let _ = self.browse_next(std::slice::from_ref(&cp), true).await;
                 out.truncate(limit);
                 break;
@@ -538,6 +542,9 @@ impl Session {
         result
     }
 }
+
+/// Size of the references kept by [`Session::browse`] at most, per reference allowed.
+const MAX_REFERENCE_SIZE: usize = 1024;
 
 /// Exactly `n` results expected.
 pub(crate) fn expect_len<T>(v: Vec<T>, n: usize) -> ClientResult<Vec<T>> {

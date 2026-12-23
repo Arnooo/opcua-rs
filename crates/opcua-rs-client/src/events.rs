@@ -27,13 +27,13 @@ use std::task::{Context, Poll};
 use futures::Stream;
 use futures::task::AtomicWaker;
 use opcua_rs_types::{
-    AttributeId, ByteString, ContentFilter, ContentFilterElement, DateTime, ElementOperand, EventFilter,
-    EventFilterResult, ExtensionObject, FilterOperator, LiteralOperand, LocalizedText, NodeId, ObjectTypeId,
-    QualifiedName, SimpleAttributeOperand, UaString, Variant, VariantTypeId,
+    AttributeId, BinaryEncode, ByteString, ContentFilter, ContentFilterElement, DateTime, ElementOperand,
+    EventFilter, EventFilterResult, ExtensionObject, FilterOperator, LiteralOperand, LocalizedText, NodeId,
+    ObjectTypeId, QualifiedName, SimpleAttributeOperand, UaString, Variant, VariantTypeId,
 };
 use parking_lot::Mutex;
 
-use crate::stream::MonitoredItemHandle;
+use crate::stream::{MAX_QUEUED_BYTES, MonitoredItemHandle};
 use crate::subscription::MonitoredItem;
 
 const BASE_EVENT_TYPE: NodeId = ObjectTypeId::BaseEventType.node_id();
@@ -496,8 +496,18 @@ pub struct EventNotification {
 
 #[derive(Debug, Default)]
 struct Inner {
-    items: VecDeque<EventNotification>,
+    /// The events and the encoded sizes of their fields.
+    items: VecDeque<(usize, EventNotification)>,
+    bytes: usize,
     closed: bool,
+}
+
+impl Inner {
+    fn pop(&mut self) -> Option<EventNotification> {
+        let (size, event) = self.items.pop_front()?;
+        self.bytes = self.bytes.saturating_sub(size);
+        Some(event)
+    }
 }
 
 /// Shared queue between the publish engine and an [`EventStream`].
@@ -526,20 +536,27 @@ impl EventQueue {
             if inner.closed {
                 return;
             }
+            let size = values.iter().map(BinaryEncode::byte_len).sum::<usize>();
             let mut overflow = false;
-            if inner.items.len() >= self.capacity {
-                let lost = inner.items.pop_front();
+            while inner.items.len() >= self.capacity
+                || inner.bytes.saturating_add(size) > MAX_QUEUED_BYTES && !inner.items.is_empty()
+            {
+                let lost = inner.pop();
                 self.dropped.fetch_add(1, Ordering::Relaxed);
                 match inner.items.front_mut() {
-                    Some(front) => front.overflow = true,
+                    Some((_, front)) => front.overflow = true,
                     None => overflow = lost.is_some(),
                 }
             }
-            inner.items.push_back(EventNotification {
-                item,
-                event: EventData::new(names.clone(), values),
-                overflow,
-            });
+            inner.bytes += size;
+            inner.items.push_back((
+                size,
+                EventNotification {
+                    item,
+                    event: EventData::new(names.clone(), values),
+                    overflow,
+                },
+            ));
         }
         self.waker.wake();
     }
@@ -551,7 +568,7 @@ impl EventQueue {
 
     fn try_pop(&self) -> Option<Poll<Option<EventNotification>>> {
         let mut inner = self.inner.lock();
-        match inner.items.pop_front() {
+        match inner.pop() {
             Some(v) => Some(Poll::Ready(Some(v))),
             None if inner.closed => Some(Poll::Ready(None)),
             None => None,
