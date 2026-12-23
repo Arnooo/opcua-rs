@@ -703,3 +703,33 @@ fn path_length_is_checked() {
     let (bad, _) = make_leaf(Some(&rogue), &LeafSpec::default());
     assert_eq!(status(m.verify(&bad, &ctx)), "BadCertificateIssuerUseNotAllowed");
 }
+
+/// The temporary file of a private key is always a new one: what another user left at its place
+/// (readable file, open descriptor, link) does not receive the key.
+#[cfg(unix)]
+#[test]
+fn private_key_is_never_written_to_an_existing_file() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let dir = tempfile::tempdir().unwrap();
+    let m = CertificateManager::new(dir.path().join("pki"), PkiOptions::default()).unwrap();
+    let left = m.own_private_key_path().with_extension("tmp");
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::write(&elsewhere, b"").unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &left).unwrap();
+    m.ensure_own_certificate(&OwnCertificateParams::new("urn:test", "test"))
+        .unwrap();
+    assert!(std::fs::read(&elsewhere).unwrap().is_empty());
+    let key = std::fs::symlink_metadata(m.own_private_key_path()).unwrap();
+    assert!(key.is_file());
+
+    std::fs::write(&left, b"").unwrap();
+    std::fs::set_permissions(&left, PermissionsExt::from_mode(0o666)).unwrap();
+    let inode = std::fs::metadata(&left).unwrap().ino();
+    std::fs::remove_file(m.own_private_key_path()).unwrap();
+    std::fs::remove_file(m.own_certificate_path()).unwrap();
+    m.ensure_own_certificate(&OwnCertificateParams::new("urn:test", "test"))
+        .unwrap();
+    let key = std::fs::metadata(m.own_private_key_path()).unwrap();
+    assert_eq!(key.permissions().mode() & 0o777, 0o600);
+    assert_ne!(key.ino(), inode);
+}
