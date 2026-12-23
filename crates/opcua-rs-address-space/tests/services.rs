@@ -501,3 +501,47 @@ fn server_object() {
         Some(StatusCode::BAD_NOT_IMPLEMENTED)
     );
 }
+
+/// Security review P-04: a method of a type that the instance only organizes (a reference that a
+/// client may add) is not looked up again and again.
+#[test]
+fn type_method_organized_by_the_instance() {
+    let mut space = AddressSpace::new_standard().unwrap();
+    let ns = space.register_namespace("urn:p04");
+    let mut n = space.namespace(ns);
+    let ty = n.add_object_type("T", None, false).unwrap();
+    let method = n
+        .add_method(MethodOptions {
+            browse_name: "M".into(),
+            component_of: ty.clone(),
+            handler: std::sync::Arc::new(|_, _| Ok(vec![])),
+            ..Default::default()
+        })
+        .unwrap();
+    let object = n
+        .add_object(ObjectOptions {
+            browse_name: "O".into(),
+            organized_by: Some(ObjectId::ObjectsFolder.into()),
+            type_definition: Some(ty),
+            ..Default::default()
+        })
+        .unwrap();
+    n.add_reference(&object, &ReferenceTypeId::Organizes.into(), &method, true)
+        .unwrap();
+    assert!(space.method_handler(&object, &method).is_ok());
+    // its own method replaces the one of the type, with its own rules
+    let own = space
+        .namespace(ns)
+        .add_method(MethodOptions {
+            browse_name: "M".into(),
+            component_of: object.clone(),
+            user_executable: false,
+            ..Default::default()
+        })
+        .unwrap();
+    let user = AccessContext::anonymous();
+    for m in [&method, &own] {
+        let r = space.method_handler_for(&object, m, &user);
+        assert_eq!(r.err(), Some(StatusCode::BAD_USER_ACCESS_DENIED));
+    }
+}

@@ -43,29 +43,38 @@ struct Fixture {
 }
 
 async fn start_in(dir: &Path, options: PushCertificateOptions) -> ServerHandle {
+    start_with_policies(dir, options, &[RSA, SecurityPolicy::EccNistP256]).await
+}
+
+async fn start_with_policies(
+    dir: &Path,
+    options: PushCertificateOptions,
+    policies: &[SecurityPolicy],
+) -> ServerHandle {
     let mut users = UserStore::new();
     let hash = hash_password("secret").unwrap();
     for name in ["user1", "security", "engineer"] {
         users.add_user_hash(name, hash.clone(), false);
     }
     let role = |name: &str| IdentityCriteria::UserName(name.into());
-    let server = Server::builder()
+    let mut builder = Server::builder()
         .application_name("push")
         .application_uri(URI)
         .endpoint_url("opc.tcp://127.0.0.1:0/push")
         .advertised_host("localhost")
         .security(SecurityPolicy::None, MessageSecurityMode::None)
-        .security(RSA, MessageSecurityMode::Sign)
-        .security(RSA, ENCRYPT)
-        .security(SecurityPolicy::EccNistP256, ENCRYPT)
         .pki_dir(dir.join("server"))
         .users(users)
         .role_mapping(WellKnownRole::SecurityAdmin, role("security"))
         .role_mapping(WellKnownRole::ConfigureAdmin, role("engineer"))
         .audit_events(true)
-        .push_certificate_management(options)
-        .build()
-        .unwrap();
+        .push_certificate_management(options);
+    for policy in policies {
+        builder = builder
+            .security(*policy, MessageSecurityMode::Sign)
+            .security(*policy, ENCRYPT);
+    }
+    let server = builder.build().unwrap();
     server.start().await.unwrap()
 }
 
@@ -969,5 +978,23 @@ async fn client_files() {
     assert!(!file.is_open());
     assert_eq!(status(file.read(1).await), StatusCode::BAD_INVALID_STATE);
     assert!(content.content().ends_with(b"end"));
+    f.server.shutdown().await;
+}
+
+/// Security review P-03: the RSA certificate of a server whose secure endpoints are all ECC (it
+/// protects the user tokens of the None endpoint) is checked like the others.
+#[tokio::test]
+async fn certificate_used_by_no_secure_endpoint() {
+    let dir = tempfile::tempdir().unwrap();
+    let policies = [SecurityPolicy::EccNistP256];
+    let server = start_with_policies(dir.path(), Default::default(), &policies).await;
+    let f = Fixture { server, dir };
+    let client = f.client("admin", SecurityPolicy::EccNistP256, ENCRYPT, "security");
+    let s = f.connect(&client).await;
+    let push = PushCertificateManagement::new(&s);
+    assert!(push.certificate_types().await.unwrap().contains(&rsa()));
+    let (cert, key) = self_signed("urn:other", KeyType::Rsa);
+    let r = push.update_certificate(&rsa(), &cert, &[], Some(&key)).await;
+    assert_eq!(status(r), StatusCode::BAD_CERTIFICATE_URI_INVALID);
     f.server.shutdown().await;
 }
