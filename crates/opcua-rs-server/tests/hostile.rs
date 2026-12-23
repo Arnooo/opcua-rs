@@ -106,3 +106,56 @@ async fn a_client_that_does_not_read_does_not_stop_the_housekeeping() {
         .await
         .expect("the shutdown is blocked");
 }
+
+/// CreateSubscription and CreateMonitoredItems overlapping the end of the session or of the
+/// subscription: whatever the order, nothing stays counted in the limits of the server.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn overlapping_creations_and_deletions_release_the_limits() {
+    let s = start().await;
+    let items = |c: &Client, subscription_id| CreateMonitoredItemsRequest {
+        request_header: c.header(),
+        subscription_id,
+        timestamps_to_return: TimestampsToReturn::Both,
+        items_to_create: Some(vec![
+            MonitoredItemCreateRequest {
+                item_to_monitor: ReadValueId::value_of(s.nodes.double.clone()),
+                monitoring_mode: MonitoringMode::Reporting,
+                requested_parameters: MonitoringParameters::default(),
+            };
+            200
+        ]),
+    };
+    for i in 0..150u64 {
+        let mut c = Client::connect(&s, SecurityPolicy::None, MessageSecurityMode::None).await;
+        c.create_session().await;
+        c.activate_anonymous().await.unwrap();
+        let sub = c.create_subscription(1000.0, 100, 10).await.subscription_id;
+        let delete = DeleteSubscriptionsRequest {
+            request_header: c.header(),
+            subscription_ids: Some(vec![sub]),
+        };
+        let pause = |us| tokio::time::sleep(Duration::from_micros(us));
+        let _ = tokio::join!(c.channel.send(items(&c, sub).into()), async {
+            pause(i % 50 * 20).await;
+            c.channel.send(delete.into()).await
+        });
+        let create = CreateSubscriptionRequest {
+            request_header: c.header(),
+            requested_publishing_interval: 100.0,
+            ..Default::default()
+        };
+        let close = CloseSessionRequest {
+            request_header: c.header(),
+            delete_subscriptions: true,
+        };
+        let _ = tokio::join!(
+            c.channel.send(create.clone().into()),
+            c.channel.send(close.into()),
+            c.channel.send(create.into())
+        );
+    }
+    // the tasks end at their next publishing cycle
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let m = s.handle.metrics();
+    assert_eq!((m.sessions, m.subscriptions, m.monitored_items), (0, 0, 0));
+}

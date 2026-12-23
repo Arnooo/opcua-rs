@@ -59,7 +59,9 @@ pub(crate) fn create_subscription(
     );
     let id = inner.next_subscription_id.fetch_add(1, Ordering::Relaxed);
     let sub = Subscription::start(id, params, session.access(), &session.subscriptions, &inner.env);
-    session.subscriptions.subscriptions.lock().insert(id, sub);
+    if !session.subscriptions.insert(&sub, &inner.env) {
+        return fault(h, StatusCode::BAD_SESSION_CLOSED);
+    }
     // the roles or the user may have changed since the context was read
     session.propagate_access(&inner.env, false);
     tracing::debug!(
@@ -233,11 +235,7 @@ pub(crate) async fn transfer_subscriptions(
         } else {
             let sub = source.subscriptions.subscriptions.lock().remove(id);
             if let Some(sub) = &sub {
-                session
-                    .subscriptions
-                    .subscriptions
-                    .lock()
-                    .insert(*id, sub.clone());
+                session.subscriptions.insert(sub, &inner.env);
                 sub.set_owner(&session.subscriptions);
                 let seq = sub
                     .state
@@ -638,6 +636,12 @@ pub(crate) fn create_monitored_items(
     let mut used = 0usize;
     let results: Vec<MonitoredItemCreateResult> = {
         let mut st = sub.state.lock();
+        if sub.is_stopped() {
+            // deleted meanwhile: its items are not counted down again
+            drop(st);
+            inner.metrics.monitored_items_removed(reserved);
+            return fault(h, StatusCode::BAD_SUBSCRIPTION_ID_INVALID);
+        }
         if st.events.is_none() {
             st.events = receiver;
         }

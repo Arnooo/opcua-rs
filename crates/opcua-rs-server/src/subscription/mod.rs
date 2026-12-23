@@ -18,7 +18,7 @@ pub(crate) mod events;
 pub(crate) mod item;
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -199,6 +199,8 @@ impl PublishQueue {
 #[derive(Debug)]
 pub(crate) struct SessionSubscriptions {
     pub subscriptions: Mutex<HashMap<u32, Arc<Subscription>>>,
+    /// The session ended. Changed and read with the lock of `subscriptions`.
+    closed: AtomicBool,
     pub queue: PublishQueue,
 }
 
@@ -206,12 +208,30 @@ impl SessionSubscriptions {
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
             subscriptions: Mutex::new(HashMap::new()),
+            closed: AtomicBool::new(false),
             queue: PublishQueue::new(),
         })
     }
 
     pub fn get(&self, id: u32) -> Option<Arc<Subscription>> {
         self.subscriptions.lock().get(&id).cloned()
+    }
+
+    /// Adds a subscription. `false`, and the subscription is stopped, when the session ended
+    /// meanwhile: nobody would do it later.
+    pub fn insert(&self, sub: &Arc<Subscription>, env: &SubscriptionEnv) -> bool {
+        let inserted = {
+            let mut map = self.subscriptions.lock();
+            let open = !self.closed.load(Ordering::Relaxed);
+            if open {
+                map.insert(sub.id, sub.clone());
+            }
+            open
+        };
+        if !inserted {
+            sub.stop(env);
+        }
+        inserted
     }
 
     pub fn count(&self) -> usize {
@@ -236,7 +256,11 @@ impl SessionSubscriptions {
 
     /// Stops every subscription and answers the pending publish requests with `status`.
     pub async fn close(&self, env: &SubscriptionEnv, status: StatusCode) {
-        let subs: Vec<_> = self.subscriptions.lock().drain().map(|(_, s)| s).collect();
+        let subs: Vec<_> = {
+            let mut map = self.subscriptions.lock();
+            self.closed.store(true, Ordering::Relaxed);
+            map.drain().map(|(_, s)| s).collect()
+        };
         for s in subs {
             s.stop(env);
         }
@@ -557,7 +581,7 @@ pub(crate) struct Subscription {
     cancel: CancellationToken,
     owner: Mutex<Weak<SessionSubscriptions>>,
     pub counters: SubscriptionCounters,
-    stopped: std::sync::atomic::AtomicBool,
+    stopped: AtomicBool,
 }
 
 static GENERATIONS: AtomicU64 = AtomicU64::new(1);
@@ -602,7 +626,7 @@ impl Subscription {
             cancel: CancellationToken::new(),
             owner: Mutex::new(Arc::downgrade(owner)),
             counters: SubscriptionCounters::default(),
-            stopped: std::sync::atomic::AtomicBool::new(false),
+            stopped: AtomicBool::new(false),
         });
         env.metrics.subscription_created();
         let task_sub = sub.clone();
@@ -691,6 +715,12 @@ impl Subscription {
     /// Wakes the task after a change of the state (items, parameters).
     pub fn wake(&self) {
         self.wake.notify_one();
+    }
+
+    /// `true` once stopped. With the lock of the state held: `false` means that a later
+    /// [`stop`](Self::stop) will account for the items added until then.
+    pub fn is_stopped(&self) -> bool {
+        self.stopped.load(Ordering::Acquire)
     }
 
     /// Stops the task and releases the counters (idempotent).
@@ -826,6 +856,8 @@ async fn run(sub: Arc<Subscription>, env: Arc<SubscriptionEnv>) {
             }
         }
     }
+    // no owner any more: nobody else does it
+    sub.stop(&env);
     tracing::debug!(subscription_id = sub.id, "subscription task stopped");
 }
 
