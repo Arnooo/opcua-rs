@@ -1062,8 +1062,16 @@ impl AddressSpace {
                 .filter(|r| r.is_forward && self.is_subtype_of(&r.reference_type, &ids::HAS_COMPONENT))
                 .filter_map(|r| self.nodes.get(&r.target))
                 .filter(|n| n.browse_name == method.browse_name)
-                .find_map(|n| n.as_method().and_then(|m| m.handler.clone()))
-                .ok_or(StatusCode::BAD_NOT_IMPLEMENTED)?,
+                .find_map(|n| Some((&n.node_id, n.as_method()?.handler.clone()?)))
+                .ok_or(StatusCode::BAD_NOT_IMPLEMENTED)
+                .and_then(|(owner, handler)| {
+                    // the permissions given to the method that is executed apply too
+                    self.check_channel_access(owner, ctx, false)?;
+                    if denied(owner) {
+                        return Err(StatusCode::BAD_USER_ACCESS_DENIED);
+                    }
+                    Ok(handler)
+                })?,
         };
         let inputs = self.method_arguments(method_id, "InputArguments");
         let outputs = self.method_arguments(method_id, "OutputArguments");

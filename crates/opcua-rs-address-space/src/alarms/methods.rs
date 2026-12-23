@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Weak};
 
-use opcua_rs_types::{ByteString, LocalizedText, MethodId, NodeId, StatusCode, Variant};
+use opcua_rs_types::{ByteString, LocalizedText, MethodId, NodeId, PermissionType, StatusCode, Variant};
 use parking_lot::RwLock;
 
 use crate::address_space::AddressSpace;
@@ -59,6 +59,10 @@ fn handler(
         let id = guard
             .condition_of(&ctx.object_id)
             .ok_or(StatusCode::BAD_NODE_ID_INVALID)?;
+        // called on its ShelvingState, the permissions of the condition were not checked yet
+        let access = ctx.access_context();
+        guard.check_permission(&id, &access, PermissionType::CALL)?;
+        guard.check_channel_access(&id, &access, false)?;
         f(&mut guard, &id, ctx.user_name.as_deref(), &args)?;
         Ok(Vec::new())
     })
