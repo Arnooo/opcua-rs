@@ -656,3 +656,11 @@ proptest! {
         let _ = from_json_slice::<Variant>(&b, &DecodingOptions::default(), &ctx());
     }
 }
+
+/// Dimensions are only checked by their product: a matrix without elements may announce billions of
+/// rows, in a few bytes.
+#[test]
+fn empty_matrix_is_not_expanded() {
+    let v: Variant = dec(r#"{"UaType":1,"Value":[],"Dimensions":[20000000,0]}"#).unwrap();
+    assert_eq!(enc(&v, JsonEncoding::NonReversible), "[]");
+}

@@ -157,7 +157,8 @@ fn write_variant_bare(v: &Variant, enc: &mut JsonEncoder<'_>) -> EncodingResult<
             Ok(())
         }
         Variant::Array(a) => match &a.dimensions {
-            Some(d) if d.len() > 1 => write_matrix(&a.values, d, 0, enc),
+            // without elements the dimensions prove nothing: 4 billion empty rows are possible
+            Some(d) if d.len() > 1 && !a.values.is_empty() => write_matrix(&a.values, d, 0, enc),
             _ => write_elements(&a.values, enc),
         },
         _ => match scalar(v) {
