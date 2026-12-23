@@ -621,10 +621,11 @@ async fn request_timeout_and_back_pressure() {
 
 #[tokio::test]
 async fn connect_errors() {
-    // nothing listening
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    drop(listener);
+    // nothing listening. The port stays bound, without listening, during the test: closed, the
+    // system could give it to a server of another test running at the same time
+    let reserved = tokio::net::TcpSocket::new_v4().unwrap();
+    reserved.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let addr = reserved.local_addr().unwrap();
     let cc = client_config(addr, SecurityPolicy::None, MessageSecurityMode::None, None, None);
     assert!(matches!(
         ClientChannel::connect(cc).await,
