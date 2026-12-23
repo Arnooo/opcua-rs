@@ -156,7 +156,15 @@ the 16 KiB `max_len` is too small for an amplification payload to exceed 2 GiB, 
 F-01 was found by review, not by the fuzzer. CI runs every target for 60 s each week
 (`.github/workflows/fuzz.yml`).
 
-@@FUZZ@@
+Session work of 0.2 (short runs, development VPS shared with other builds):
+
+| target | time | execs | exec/s | coverage (edges / features) | corpus | crashes |
+|---|---|---|---|---|---|---|
+| `additional_header` | 2 min | 1128006 | 9322 | 5380 / 8851 | 1270 | 0 |
+| `server_requests` | 2 min | 269317 | 2225 | 16997 / 27489 | 1642 | 0 |
+
+`server_requests` runs with the default configuration: the NodeManagement services are only
+exercised up to their refusal.
 
 ## Remaining risks and recommendations
 
