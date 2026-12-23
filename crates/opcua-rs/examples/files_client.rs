@@ -84,7 +84,7 @@ async fn files(session: &Session, checks: &mut Checks) -> Checked<()> {
         .ok_or("namespace")?;
     let node = NodeId::string(u16::try_from(ns)?, "Recipe");
     let mut file = ClientFile::new(session, node).await?;
-    let data: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
+    let data: Vec<u8> = (0..300_000u32).map(|i| i.to_le_bytes()[0]).collect();
     file.write_all(&data).await?;
     checks.check(
         "file: size",

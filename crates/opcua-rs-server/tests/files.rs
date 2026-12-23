@@ -385,7 +385,7 @@ async fn local_files() {
     let f = File::new(&server, &c, &node);
     assert_eq!(f.open(READ).await, Err(StatusCode::BAD_NOT_FOUND));
     let h = f.open(WRITE | ERASE).await.unwrap();
-    let data: Vec<u8> = (0..100_000u32).map(|i| i as u8).collect();
+    let data: Vec<u8> = (0..100_000u32).map(|i| i.to_le_bytes()[0]).collect();
     for part in data.chunks(30_000) {
         f.write(h, part).await.unwrap();
     }
