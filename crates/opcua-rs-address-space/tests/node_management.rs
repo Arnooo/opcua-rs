@@ -56,7 +56,10 @@ fn add_object_and_variable() {
     assert_eq!(n.display_name.text.as_str(), "Folder1 display");
     assert_eq!(n.type_definition(), Some(&ObjectTypeId::FolderType.node_id()));
     assert_eq!(
-        s.find_child(&ObjectId::ObjectsFolder.into(), &QualifiedName::new(ns, "Folder1")),
+        s.find_child(
+            &ObjectId::ObjectsFolder.into(),
+            &QualifiedName::new(ns, "Folder1")
+        ),
         Some(&id)
     );
 
@@ -81,9 +84,18 @@ fn add_object_and_variable() {
     let r = one(&mut s, var.clone(), &admin());
     assert_eq!(r.status_code, StatusCode::GOOD);
     assert_eq!(r.added_node_id, NodeId::string(ns, "Temp"));
-    assert!(s.find_child(&r.added_node_id, &QualifiedName::new(0, "EURange")).is_some());
-    assert_eq!(s.current_value(&r.added_node_id).unwrap().value, Some(Variant::Double(12.5)));
-    assert_eq!(one(&mut s, var.clone(), &admin()).status_code, StatusCode::BAD_NODE_ID_EXISTS);
+    assert!(
+        s.find_child(&r.added_node_id, &QualifiedName::new(0, "EURange"))
+            .is_some()
+    );
+    assert_eq!(
+        s.current_value(&r.added_node_id).unwrap().value,
+        Some(Variant::Double(12.5))
+    );
+    assert_eq!(
+        one(&mut s, var.clone(), &admin()).status_code,
+        StatusCode::BAD_NODE_ID_EXISTS
+    );
 
     // value not matching the data type
     let mut bad = var;
@@ -97,7 +109,10 @@ fn add_object_and_variable() {
             ..Default::default()
         });
     }
-    assert_eq!(one(&mut s, bad, &admin()).status_code, StatusCode::BAD_TYPE_MISMATCH);
+    assert_eq!(
+        one(&mut s, bad, &admin()).status_code,
+        StatusCode::BAD_TYPE_MISMATCH
+    );
 }
 
 #[test]
@@ -117,7 +132,10 @@ fn add_types_and_methods() {
     );
     assert_eq!(t.status_code, StatusCode::GOOD);
     let pump_type = t.added_node_id;
-    assert_eq!(s.supertype(&pump_type), Some(&ObjectTypeId::BaseObjectType.node_id()));
+    assert_eq!(
+        s.supertype(&pump_type),
+        Some(&ObjectTypeId::BaseObjectType.node_id())
+    );
     let m = one(
         &mut s,
         AddNodesItem {
@@ -133,13 +151,17 @@ fn add_types_and_methods() {
     assert_eq!(m.status_code, StatusCode::GOOD);
     let method = s.find_node(&m.added_node_id).unwrap().as_method().unwrap();
     assert!(method.executable && method.user_executable && method.handler.is_none());
-    s.set_modelling_rule(&m.added_node_id, Some(ModellingRule::Mandatory)).unwrap();
+    s.set_modelling_rule(&m.added_node_id, Some(ModellingRule::Mandatory))
+        .unwrap();
     // an object of the new type gets the method
     let mut item = object_item(ns, "Pump1");
     item.type_definition = ExpandedNodeId::new(pump_type.clone());
     let p = one(&mut s, item, &admin());
     assert_eq!(p.status_code, StatusCode::GOOD);
-    assert!(s.find_child(&p.added_node_id, &QualifiedName::new(ns, "Start")).is_some());
+    assert!(
+        s.find_child(&p.added_node_id, &QualifiedName::new(ns, "Start"))
+            .is_some()
+    );
     // the other type classes
     for (parent, class, attrs) in [
         (
@@ -343,7 +365,10 @@ fn add_nodes_validation() {
             user_name: Some("joe".into()),
         },
     ] {
-        assert_eq!(one(&mut s, ok.clone(), &ctx).status_code, StatusCode::BAD_USER_ACCESS_DENIED);
+        assert_eq!(
+            one(&mut s, ok.clone(), &ctx).status_code,
+            StatusCode::BAD_USER_ACCESS_DENIED
+        );
     }
     // ... unless granted, e.g. ConfigureAdmin mapped to a user name
     s.add_role_identity(
@@ -358,7 +383,11 @@ fn add_nodes_validation() {
     assert_eq!(one(&mut s, ok, &joe).status_code, StatusCode::GOOD);
     // too many operations
     let many = vec![object_item(ns, "x"); 10_001];
-    assert!(s.add_nodes(&many, &admin()).iter().all(|r| r.status_code == StatusCode::BAD_TOO_MANY_OPERATIONS));
+    assert!(
+        s.add_nodes(&many, &admin())
+            .iter()
+            .all(|r| r.status_code == StatusCode::BAD_TOO_MANY_OPERATIONS)
+    );
 }
 
 #[test]
@@ -374,8 +403,16 @@ fn references_add_and_delete() {
         target_node_id: ExpandedNodeId::new(b.clone()),
         target_node_class: NodeClass::Object,
     };
-    assert_eq!(s.add_references(&[item.clone()], &admin()), vec![StatusCode::GOOD]);
-    assert!(s.find_node(&b).unwrap().inverse_targets(ReferenceTypeId::HasCause.into()).any(|x| *x == a));
+    assert_eq!(
+        s.add_references(std::slice::from_ref(&item), &admin()),
+        vec![StatusCode::GOOD]
+    );
+    assert!(
+        s.find_node(&b)
+            .unwrap()
+            .inverse_targets(ReferenceTypeId::HasCause.into())
+            .any(|x| *x == a)
+    );
     let cases = vec![
         (item.clone(), StatusCode::BAD_DUPLICATE_REFERENCE_NOT_ALLOWED),
         (
@@ -459,11 +496,30 @@ fn references_add_and_delete() {
         target_node_id: ExpandedNodeId::new(b.clone()),
         delete_bidirectional: false,
     };
-    assert_eq!(s.delete_references(&[del.clone()], &AccessContext::anonymous()), vec![StatusCode::BAD_USER_ACCESS_DENIED]);
-    assert_eq!(s.delete_references(&[del.clone()], &admin()), vec![StatusCode::GOOD]);
-    assert!(!s.find_node(&a).unwrap().forward_targets(ReferenceTypeId::HasCause.into()).any(|x| *x == b));
-    assert!(s.find_node(&b).unwrap().inverse_targets(ReferenceTypeId::HasCause.into()).any(|x| *x == a));
-    assert_eq!(s.delete_references(&[del.clone()], &admin()), vec![StatusCode::BAD_NOT_FOUND]);
+    assert_eq!(
+        s.delete_references(std::slice::from_ref(&del), &AccessContext::anonymous()),
+        vec![StatusCode::BAD_USER_ACCESS_DENIED]
+    );
+    assert_eq!(
+        s.delete_references(std::slice::from_ref(&del), &admin()),
+        vec![StatusCode::GOOD]
+    );
+    assert!(
+        !s.find_node(&a)
+            .unwrap()
+            .forward_targets(ReferenceTypeId::HasCause.into())
+            .any(|x| *x == b)
+    );
+    assert!(
+        s.find_node(&b)
+            .unwrap()
+            .inverse_targets(ReferenceTypeId::HasCause.into())
+            .any(|x| *x == a)
+    );
+    assert_eq!(
+        s.delete_references(std::slice::from_ref(&del), &admin()),
+        vec![StatusCode::BAD_NOT_FOUND]
+    );
     // bidirectional, from the target side
     let back = DeleteReferencesItem {
         source_node_id: b.clone(),
@@ -473,17 +529,28 @@ fn references_add_and_delete() {
         ..del.clone()
     };
     assert_eq!(s.delete_references(&[back], &admin()), vec![StatusCode::GOOD]);
-    assert!(!s.find_node(&b).unwrap().inverse_targets(ReferenceTypeId::HasCause.into()).any(|x| *x == a));
+    assert!(
+        !s.find_node(&b)
+            .unwrap()
+            .inverse_targets(ReferenceTypeId::HasCause.into())
+            .any(|x| *x == a)
+    );
     let invalid = DeleteReferencesItem {
         source_node_id: NodeId::numeric(ns, 999),
         ..del.clone()
     };
-    assert_eq!(s.delete_references(&[invalid], &admin()), vec![StatusCode::BAD_SOURCE_NODE_ID_INVALID]);
+    assert_eq!(
+        s.delete_references(&[invalid], &admin()),
+        vec![StatusCode::BAD_SOURCE_NODE_ID_INVALID]
+    );
     let invalid = DeleteReferencesItem {
         reference_type_id: a.clone(),
         ..del
     };
-    assert_eq!(s.delete_references(&[invalid], &admin()), vec![StatusCode::BAD_REFERENCE_TYPE_ID_INVALID]);
+    assert_eq!(
+        s.delete_references(&[invalid], &admin()),
+        vec![StatusCode::BAD_REFERENCE_TYPE_ID_INVALID]
+    );
 }
 
 #[test]
@@ -505,22 +572,52 @@ fn delete_nodes() {
         node_id: id.clone(),
         delete_target_references: t,
     };
-    assert_eq!(s.delete_nodes(&[del(&dev, true)], &AccessContext::anonymous()), vec![StatusCode::BAD_USER_ACCESS_DENIED]);
-    assert_eq!(s.delete_nodes(&[del(&ObjectId::Server.into(), true)], &admin()), vec![StatusCode::BAD_USER_ACCESS_DENIED]);
-    assert_eq!(s.delete_nodes(&[del(&NodeId::numeric(ns, 9999), true)], &admin()), vec![StatusCode::BAD_NODE_ID_UNKNOWN]);
-    assert_eq!(s.delete_nodes(&[del(&dev, true)], &admin()), vec![StatusCode::GOOD]);
+    assert_eq!(
+        s.delete_nodes(&[del(&dev, true)], &AccessContext::anonymous()),
+        vec![StatusCode::BAD_USER_ACCESS_DENIED]
+    );
+    assert_eq!(
+        s.delete_nodes(&[del(&ObjectId::Server.into(), true)], &admin()),
+        vec![StatusCode::BAD_USER_ACCESS_DENIED]
+    );
+    assert_eq!(
+        s.delete_nodes(&[del(&NodeId::numeric(ns, 9999), true)], &admin()),
+        vec![StatusCode::BAD_NODE_ID_UNKNOWN]
+    );
+    assert_eq!(
+        s.delete_nodes(&[del(&dev, true)], &admin()),
+        vec![StatusCode::GOOD]
+    );
     assert!(!s.contains(&dev) && !s.contains(&var), "children are deleted");
     let objects: NodeId = ObjectId::ObjectsFolder.into();
-    assert!(!s.find_node(&objects).unwrap().forward_targets(ReferenceTypeId::Organizes.into()).any(|t| *t == dev));
+    assert!(
+        !s.find_node(&objects)
+            .unwrap()
+            .forward_targets(ReferenceTypeId::Organizes.into())
+            .any(|t| *t == dev)
+    );
 
     // without delete_target_references the reference of the parent is left dangling
     let mut item = object_item(ns, "Dev2");
     item.type_definition = ExpandedNodeId::new(NodeId::from(ObjectTypeId::BaseObjectType));
     let dev2 = one(&mut s, item, &admin()).added_node_id;
-    assert_eq!(s.delete_nodes(&[del(&dev2, false)], &admin()), vec![StatusCode::GOOD]);
+    assert_eq!(
+        s.delete_nodes(&[del(&dev2, false)], &admin()),
+        vec![StatusCode::GOOD]
+    );
     assert!(!s.contains(&dev2));
-    assert!(s.find_node(&objects).unwrap().forward_targets(ReferenceTypeId::Organizes.into()).any(|t| *t == dev2));
+    assert!(
+        s.find_node(&objects)
+            .unwrap()
+            .forward_targets(ReferenceTypeId::Organizes.into())
+            .any(|t| *t == dev2)
+    );
     // and the type does not keep a back reference
     let base: NodeId = ObjectTypeId::BaseObjectType.into();
-    assert!(!s.find_node(&base).unwrap().inverse_targets(ReferenceTypeId::HasTypeDefinition.into()).any(|t| *t == dev2));
+    assert!(
+        !s.find_node(&base)
+            .unwrap()
+            .inverse_targets(ReferenceTypeId::HasTypeDefinition.into())
+            .any(|t| *t == dev2)
+    );
 }

@@ -14,7 +14,8 @@ use std::sync::{Arc, Weak};
 
 use opcua_rs_types::{
     DataTypeId, DataValue, EndpointType, ExtensionObject, IdentityCriteriaType, IdentityMappingRuleType,
-    MethodId, NodeClass, NodeId, ObjectId, ObjectTypeId, QualifiedName, StatusCode, UaString, Variant, VariantArray,
+    MethodId, NodeClass, NodeId, ObjectId, ObjectTypeId, QualifiedName, StatusCode, UaString, Variant,
+    VariantArray,
 };
 use parking_lot::RwLock;
 
@@ -285,9 +286,10 @@ const ROLE_TYPE: NodeId = ObjectTypeId::RoleType.node_id();
 
 fn decode_list<T: opcua_rs_types::UaStructure>(v: Option<&Variant>) -> Vec<T> {
     let decode = |eo: &ExtensionObject| -> Option<T> {
-        eo.inner_as::<T>()
-            .cloned()
-            .or_else(|| eo.decode_inner::<T>(&opcua_rs_types::DecodingOptions::default()).ok())
+        eo.inner_as::<T>().cloned().or_else(|| {
+            eo.decode_inner::<T>(&opcua_rs_types::DecodingOptions::default())
+                .ok()
+        })
     };
     match v {
         Some(Variant::ExtensionObject(eo)) => decode(eo).into_iter().collect(),
@@ -313,7 +315,10 @@ fn input_structure<T: opcua_rs_types::UaStructure>(args: &[Variant], i: usize) -
         Variant::ExtensionObject(eo) => eo
             .inner_as::<T>()
             .cloned()
-            .or_else(|| eo.decode_inner::<T>(&opcua_rs_types::DecodingOptions::default()).ok())
+            .or_else(|| {
+                eo.decode_inner::<T>(&opcua_rs_types::DecodingOptions::default())
+                    .ok()
+            })
             .ok_or(StatusCode::BAD_TYPE_MISMATCH),
         _ => Err(StatusCode::BAD_TYPE_MISMATCH),
     }
@@ -353,13 +358,18 @@ impl AddressSpace {
     /// The configuration of a role (`None` if `id` is not a role object).
     pub fn role_info(&self, id: &NodeId) -> Option<RoleInfo> {
         let node = self.nodes.get(id)?;
-        if !node.type_definition().is_some_and(|t| self.is_subtype_of(t, &ROLE_TYPE)) {
+        if !node
+            .type_definition()
+            .is_some_and(|t| self.is_subtype_of(t, &ROLE_TYPE))
+        {
             return None;
         }
         let strings = |v: Option<Variant>| -> Vec<String> {
             match v {
                 Some(Variant::Array(a)) => match &a.values {
-                    opcua_rs_types::ArrayValues::String(l) => l.iter().map(|s| s.as_str().to_owned()).collect(),
+                    opcua_rs_types::ArrayValues::String(l) => {
+                        l.iter().map(|s| s.as_str().to_owned()).collect()
+                    }
                     _ => Vec::new(),
                 },
                 Some(Variant::String(s)) => vec![s.as_str().to_owned()],
@@ -443,7 +453,10 @@ impl AddressSpace {
     pub(crate) fn setup_role_set(&mut self) {
         for (role, claim) in [
             (WellKnownRole::Anonymous, IdentityCriteria::Anonymous),
-            (WellKnownRole::AuthenticatedUser, IdentityCriteria::AuthenticatedUser),
+            (
+                WellKnownRole::AuthenticatedUser,
+                IdentityCriteria::AuthenticatedUser,
+            ),
         ] {
             if let Err(e) = self.add_role_identity(&role.node_id(), claim.to_rule()) {
                 tracing::debug!(role = role.name(), error = %e, "default role identity not set");
@@ -451,7 +464,13 @@ impl AddressSpace {
         }
     }
 
-    fn role_property(&mut self, role: &NodeId, name: &str, data_type: NodeId, rank: i32) -> Result<NodeId, AddressSpaceError> {
+    fn role_property(
+        &mut self,
+        role: &NodeId,
+        name: &str,
+        data_type: NodeId,
+        rank: i32,
+    ) -> Result<NodeId, AddressSpaceError> {
         if self.role_info(role).is_none() {
             return Err(AddressSpaceError::InvalidNodeClass(role.clone()));
         }
@@ -477,15 +496,22 @@ impl AddressSpace {
     fn set_property(&mut self, id: &NodeId, value: Variant) -> Result<(), AddressSpaceError> {
         let s = self.set_value(id, DataValue::new_now(value));
         if s.is_bad() {
-            return Err(AddressSpaceError::InvalidArgument(format!("cannot set {id}: {s}")));
+            return Err(AddressSpaceError::InvalidArgument(format!(
+                "cannot set {id}: {s}"
+            )));
         }
         Ok(())
     }
 
     /// Add an identity mapping rule to a role (Role `AddIdentity`). Idempotent.
-    pub fn add_role_identity(&mut self, role: &NodeId, rule: IdentityMappingRuleType) -> Result<(), AddressSpaceError> {
+    pub fn add_role_identity(
+        &mut self,
+        role: &NodeId,
+        rule: IdentityMappingRuleType,
+    ) -> Result<(), AddressSpaceError> {
         let id = self.role_property(role, "Identities", DataTypeId::IdentityMappingRuleType.into(), 1)?;
-        let mut list: Vec<IdentityMappingRuleType> = decode_list(self.current_value(&id).and_then(|v| v.value).as_ref());
+        let mut list: Vec<IdentityMappingRuleType> =
+            decode_list(self.current_value(&id).and_then(|v| v.value).as_ref());
         if list.contains(&rule) {
             return Ok(());
         }
@@ -498,9 +524,14 @@ impl AddressSpace {
 
     /// Remove an identity mapping rule from a role (Role `RemoveIdentity`). Returns `false`
     /// if the rule was not present.
-    pub fn remove_role_identity(&mut self, role: &NodeId, rule: &IdentityMappingRuleType) -> Result<bool, AddressSpaceError> {
+    pub fn remove_role_identity(
+        &mut self,
+        role: &NodeId,
+        rule: &IdentityMappingRuleType,
+    ) -> Result<bool, AddressSpaceError> {
         let id = self.role_property(role, "Identities", DataTypeId::IdentityMappingRuleType.into(), 1)?;
-        let mut list: Vec<IdentityMappingRuleType> = decode_list(self.current_value(&id).and_then(|v| v.value).as_ref());
+        let mut list: Vec<IdentityMappingRuleType> =
+            decode_list(self.current_value(&id).and_then(|v| v.value).as_ref());
         let before = list.len();
         list.retain(|r| r != rule);
         if list.len() == before {
@@ -539,7 +570,12 @@ impl AddressSpace {
         self.edit_applications(role, uri, false)
     }
 
-    fn edit_endpoints(&mut self, role: &NodeId, endpoint: &EndpointType, add: bool) -> Result<bool, AddressSpaceError> {
+    fn edit_endpoints(
+        &mut self,
+        role: &NodeId,
+        endpoint: &EndpointType,
+        add: bool,
+    ) -> Result<bool, AddressSpaceError> {
         let id = self.role_property(role, "Endpoints", DataTypeId::EndpointType.into(), 1)?;
         let mut list = self.role_info(role).map(|r| r.endpoints).unwrap_or_default();
         let present = list.contains(endpoint);
@@ -559,12 +595,20 @@ impl AddressSpace {
     }
 
     /// Add an endpoint to a role (Role `AddEndpoint`). Returns `false` if present.
-    pub fn add_role_endpoint(&mut self, role: &NodeId, endpoint: &EndpointType) -> Result<bool, AddressSpaceError> {
+    pub fn add_role_endpoint(
+        &mut self,
+        role: &NodeId,
+        endpoint: &EndpointType,
+    ) -> Result<bool, AddressSpaceError> {
         self.edit_endpoints(role, endpoint, true)
     }
 
     /// Remove an endpoint from a role (Role `RemoveEndpoint`).
-    pub fn remove_role_endpoint(&mut self, role: &NodeId, endpoint: &EndpointType) -> Result<bool, AddressSpaceError> {
+    pub fn remove_role_endpoint(
+        &mut self,
+        role: &NodeId,
+        endpoint: &EndpointType,
+    ) -> Result<bool, AddressSpaceError> {
         self.edit_endpoints(role, endpoint, false)
     }
 
@@ -626,7 +670,9 @@ impl AddressSpace {
     /// well-known roles cannot be removed (`InvalidArgument`).
     pub fn remove_role(&mut self, role: &NodeId) -> Result<(), AddressSpaceError> {
         if WellKnownRole::from_node_id(role).is_some() {
-            return Err(AddressSpaceError::InvalidArgument("well-known roles cannot be removed".into()));
+            return Err(AddressSpaceError::InvalidArgument(
+                "well-known roles cannot be removed".into(),
+            ));
         }
         if !self.role_ids().contains(role) {
             return Err(AddressSpaceError::NodeNotFound(role.clone()));
@@ -645,76 +691,121 @@ impl AddressSpace {
         let weak = Arc::downgrade(space);
         let mut guard = space.write();
         let bind = |s: &mut AddressSpace, id: NodeId, h: MethodHandler| -> Result<(), AddressSpaceError> {
-            if s.contains(&id) { s.bind_method(&id, h) } else { Ok(()) }
+            if s.contains(&id) {
+                s.bind_method(&id, h)
+            } else {
+                Ok(())
+            }
         };
         let rs = &mut *guard;
-        for id in [MethodId::RoleSetType_AddRole, MethodId::Server_ServerCapabilities_RoleSet_AddRole] {
-            bind(rs, id.into(), handler(&weak, |s, _ctx, args| {
-                let name = input_string(&args, 0)?;
-                let uri = input_string(&args, 1)?;
-                match s.add_role(&name, &uri) {
-                    Ok(id) => Ok(vec![Variant::from(id)]),
-                    Err(AddressSpaceError::InvalidArgument(m)) if m.ends_with("duplicated") => {
-                        Err(StatusCode::BAD_BROWSE_NAME_DUPLICATED)
+        for id in [
+            MethodId::RoleSetType_AddRole,
+            MethodId::Server_ServerCapabilities_RoleSet_AddRole,
+        ] {
+            bind(
+                rs,
+                id.into(),
+                handler(&weak, |s, _ctx, args| {
+                    let name = input_string(&args, 0)?;
+                    let uri = input_string(&args, 1)?;
+                    match s.add_role(&name, &uri) {
+                        Ok(id) => Ok(vec![Variant::from(id)]),
+                        Err(AddressSpaceError::InvalidArgument(m)) if m.ends_with("duplicated") => {
+                            Err(StatusCode::BAD_BROWSE_NAME_DUPLICATED)
+                        }
+                        Err(AddressSpaceError::InvalidArgument(_)) => Err(StatusCode::BAD_INVALID_ARGUMENT),
+                        Err(e) => Err(e.status_code()),
                     }
-                    Err(AddressSpaceError::InvalidArgument(_)) => Err(StatusCode::BAD_INVALID_ARGUMENT),
+                }),
+            )?;
+        }
+        for id in [
+            MethodId::RoleSetType_RemoveRole,
+            MethodId::Server_ServerCapabilities_RoleSet_RemoveRole,
+        ] {
+            bind(
+                rs,
+                id.into(),
+                handler(&weak, |s, _ctx, args| {
+                    let role = match input(&args, 0)? {
+                        Variant::NodeId(n) => (**n).clone(),
+                        _ => return Err(StatusCode::BAD_TYPE_MISMATCH),
+                    };
+                    match s.remove_role(&role) {
+                        Ok(()) => Ok(Vec::new()),
+                        Err(AddressSpaceError::NodeNotFound(_)) => Err(StatusCode::BAD_NODE_ID_UNKNOWN),
+                        Err(AddressSpaceError::InvalidArgument(_)) => Err(StatusCode::BAD_USER_ACCESS_DENIED),
+                        Err(e) => Err(e.status_code()),
+                    }
+                }),
+            )?;
+        }
+        bind(
+            rs,
+            MethodId::RoleType_AddIdentity.into(),
+            handler(&weak, |s, ctx, args| {
+                let rule: IdentityMappingRuleType = input_structure(&args, 0)?;
+                s.add_role_identity(&ctx.object_id, rule)
+                    .map_err(|e| e.status_code())?;
+                Ok(Vec::new())
+            }),
+        )?;
+        bind(
+            rs,
+            MethodId::RoleType_RemoveIdentity.into(),
+            handler(&weak, |s, ctx, args| {
+                let rule: IdentityMappingRuleType = input_structure(&args, 0)?;
+                match s.remove_role_identity(&ctx.object_id, &rule) {
+                    Ok(true) => Ok(Vec::new()),
+                    Ok(false) => Err(StatusCode::BAD_NOT_FOUND),
                     Err(e) => Err(e.status_code()),
                 }
-            }))?;
-        }
-        for id in [MethodId::RoleSetType_RemoveRole, MethodId::Server_ServerCapabilities_RoleSet_RemoveRole] {
-            bind(rs, id.into(), handler(&weak, |s, _ctx, args| {
-                let role = match input(&args, 0)? {
-                    Variant::NodeId(n) => (**n).clone(),
-                    _ => return Err(StatusCode::BAD_TYPE_MISMATCH),
-                };
-                match s.remove_role(&role) {
-                    Ok(()) => Ok(Vec::new()),
-                    Err(AddressSpaceError::NodeNotFound(_)) => Err(StatusCode::BAD_NODE_ID_UNKNOWN),
-                    Err(AddressSpaceError::InvalidArgument(_)) => Err(StatusCode::BAD_USER_ACCESS_DENIED),
+            }),
+        )?;
+        bind(
+            rs,
+            MethodId::RoleType_AddApplication.into(),
+            handler(&weak, |s, ctx, args| {
+                let uri = input_string(&args, 0)?;
+                s.add_role_application(&ctx.object_id, &uri)
+                    .map_err(|e| e.status_code())?;
+                Ok(Vec::new())
+            }),
+        )?;
+        bind(
+            rs,
+            MethodId::RoleType_RemoveApplication.into(),
+            handler(&weak, |s, ctx, args| {
+                let uri = input_string(&args, 0)?;
+                match s.remove_role_application(&ctx.object_id, &uri) {
+                    Ok(true) => Ok(Vec::new()),
+                    Ok(false) => Err(StatusCode::BAD_NOT_FOUND),
                     Err(e) => Err(e.status_code()),
                 }
-            }))?;
-        }
-        bind(rs, MethodId::RoleType_AddIdentity.into(), handler(&weak, |s, ctx, args| {
-            let rule: IdentityMappingRuleType = input_structure(&args, 0)?;
-            s.add_role_identity(&ctx.object_id, rule).map_err(|e| e.status_code())?;
-            Ok(Vec::new())
-        }))?;
-        bind(rs, MethodId::RoleType_RemoveIdentity.into(), handler(&weak, |s, ctx, args| {
-            let rule: IdentityMappingRuleType = input_structure(&args, 0)?;
-            match s.remove_role_identity(&ctx.object_id, &rule) {
-                Ok(true) => Ok(Vec::new()),
-                Ok(false) => Err(StatusCode::BAD_NOT_FOUND),
-                Err(e) => Err(e.status_code()),
-            }
-        }))?;
-        bind(rs, MethodId::RoleType_AddApplication.into(), handler(&weak, |s, ctx, args| {
-            let uri = input_string(&args, 0)?;
-            s.add_role_application(&ctx.object_id, &uri).map_err(|e| e.status_code())?;
-            Ok(Vec::new())
-        }))?;
-        bind(rs, MethodId::RoleType_RemoveApplication.into(), handler(&weak, |s, ctx, args| {
-            let uri = input_string(&args, 0)?;
-            match s.remove_role_application(&ctx.object_id, &uri) {
-                Ok(true) => Ok(Vec::new()),
-                Ok(false) => Err(StatusCode::BAD_NOT_FOUND),
-                Err(e) => Err(e.status_code()),
-            }
-        }))?;
-        bind(rs, MethodId::RoleType_AddEndpoint.into(), handler(&weak, |s, ctx, args| {
-            let ep: EndpointType = input_structure(&args, 0)?;
-            s.add_role_endpoint(&ctx.object_id, &ep).map_err(|e| e.status_code())?;
-            Ok(Vec::new())
-        }))?;
-        bind(rs, MethodId::RoleType_RemoveEndpoint.into(), handler(&weak, |s, ctx, args| {
-            let ep: EndpointType = input_structure(&args, 0)?;
-            match s.remove_role_endpoint(&ctx.object_id, &ep) {
-                Ok(true) => Ok(Vec::new()),
-                Ok(false) => Err(StatusCode::BAD_NOT_FOUND),
-                Err(e) => Err(e.status_code()),
-            }
-        }))?;
+            }),
+        )?;
+        bind(
+            rs,
+            MethodId::RoleType_AddEndpoint.into(),
+            handler(&weak, |s, ctx, args| {
+                let ep: EndpointType = input_structure(&args, 0)?;
+                s.add_role_endpoint(&ctx.object_id, &ep)
+                    .map_err(|e| e.status_code())?;
+                Ok(Vec::new())
+            }),
+        )?;
+        bind(
+            rs,
+            MethodId::RoleType_RemoveEndpoint.into(),
+            handler(&weak, |s, ctx, args| {
+                let ep: EndpointType = input_structure(&args, 0)?;
+                match s.remove_role_endpoint(&ctx.object_id, &ep) {
+                    Ok(true) => Ok(Vec::new()),
+                    Ok(false) => Err(StatusCode::BAD_NOT_FOUND),
+                    Err(e) => Err(e.status_code()),
+                }
+            }),
+        )?;
         Ok(())
     }
 
@@ -722,7 +813,8 @@ impl AddressSpace {
     pub fn is_role(&self, id: &NodeId) -> bool {
         self.nodes.get(id).is_some_and(|n| {
             n.node_class() == NodeClass::Object
-                && n.type_definition().is_some_and(|t| self.is_subtype_of(t, &ROLE_TYPE))
+                && n.type_definition()
+                    .is_some_and(|t| self.is_subtype_of(t, &ROLE_TYPE))
         })
     }
 
@@ -736,7 +828,10 @@ impl AddressSpace {
 /// the SecurityAdmin role.
 fn handler(
     weak: &Weak<RwLock<AddressSpace>>,
-    f: impl Fn(&mut AddressSpace, &MethodContext, Vec<Variant>) -> Result<Vec<Variant>, StatusCode> + Send + Sync + 'static,
+    f: impl Fn(&mut AddressSpace, &MethodContext, Vec<Variant>) -> Result<Vec<Variant>, StatusCode>
+    + Send
+    + Sync
+    + 'static,
 ) -> MethodHandler {
     let weak = weak.clone();
     Arc::new(move |ctx: &MethodContext, args: Vec<Variant>| {

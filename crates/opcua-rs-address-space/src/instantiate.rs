@@ -161,7 +161,11 @@ impl AddressSpace {
     /// Set (replace) the ModellingRule of a node, typically an InstanceDeclaration built
     /// with the [`NamespaceBuilder`](crate::NamespaceBuilder) under an ObjectType
     /// (node-opcua `modellingRule: "Mandatory"`).
-    pub fn set_modelling_rule(&mut self, id: &NodeId, rule: Option<ModellingRule>) -> Result<(), AddressSpaceError> {
+    pub fn set_modelling_rule(
+        &mut self,
+        id: &NodeId,
+        rule: Option<ModellingRule>,
+    ) -> Result<(), AddressSpaceError> {
         let current: Vec<NodeId> = self
             .nodes
             .get(id)
@@ -193,7 +197,11 @@ impl AddressSpace {
         let interfaces: Vec<NodeId> = out
             .iter()
             .filter_map(|t| self.nodes.get(t))
-            .flat_map(|n| n.forward_targets(ReferenceTypeId::HasInterface.node_id()).cloned().collect::<Vec<_>>())
+            .flat_map(|n| {
+                n.forward_targets(ReferenceTypeId::HasInterface.node_id())
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
             .collect();
         for i in interfaces {
             let mut cur = Some(i);
@@ -247,14 +255,15 @@ impl AddressSpace {
         // (reference type, declaration, always copied)
         let mut members: Vec<(NodeId, NodeId, bool)> = Vec::new();
         let mut names: HashSet<QualifiedName> = HashSet::new();
-        let mut push = |members: &mut Vec<(NodeId, NodeId, bool)>, list: Vec<(NodeId, NodeId)>, always: bool| {
-            for (rt, child) in list {
-                let Some(n) = self.nodes.get(&child) else { continue };
-                if names.insert(n.browse_name.clone()) {
-                    members.push((rt, child, always));
+        let mut push =
+            |members: &mut Vec<(NodeId, NodeId, bool)>, list: Vec<(NodeId, NodeId)>, always: bool| {
+                for (rt, child) in list {
+                    let Some(n) = self.nodes.get(&child) else { continue };
+                    if names.insert(n.browse_name.clone()) {
+                        members.push((rt, child, always));
+                    }
                 }
-            }
-        };
+            };
         if let Some(d) = decl {
             push(&mut members, self.member_refs(d), decl_is_method);
         }
@@ -264,7 +273,9 @@ impl AddressSpace {
             }
         }
         for (rt, child, always) in members {
-            let Some(node) = self.nodes.get(&child) else { continue };
+            let Some(node) = self.nodes.get(&child) else {
+                continue;
+            };
             let child_path = if path.is_empty() {
                 node.browse_name.name.as_str().to_owned()
             } else {
@@ -282,7 +293,9 @@ impl AddressSpace {
                 continue;
             }
             if plan.len() >= MAX_INSTANTIATE_NODES {
-                return Err(AddressSpaceError::LimitExceeded("instantiation creates too many nodes".into()));
+                return Err(AddressSpaceError::LimitExceeded(
+                    "instantiation creates too many nodes".into(),
+                ));
             }
             plan.push(Planned {
                 decl: Some(child.clone()),
@@ -353,7 +366,9 @@ impl AddressSpace {
                 return Err(AddressSpaceError::NodeNotFound(p.clone()));
             }
             if *rt == ids::HAS_PROPERTY && expected != NodeClass::VariableType {
-                return Err(AddressSpaceError::InvalidArgument("only variables can be properties".into()));
+                return Err(AddressSpaceError::InvalidArgument(
+                    "only variables can be properties".into(),
+                ));
             }
         }
         let ns = opts
@@ -400,7 +415,10 @@ impl AddressSpace {
                     NodeIdStrategy::BrowsePath => {
                         let parent = plan.get(i).and_then(|p| p.parent).unwrap_or(0);
                         let base = string_ids.get(parent).cloned().unwrap_or_default();
-                        let name = plan.get(i).map(|p| p.browse_name.name.as_str().to_owned()).unwrap_or_default();
+                        let name = plan
+                            .get(i)
+                            .map(|p| p.browse_name.name.as_str().to_owned())
+                            .unwrap_or_default();
                         NodeId::string(ns, format!("{base}-{name}"))
                     }
                 }
@@ -438,13 +456,19 @@ impl AddressSpace {
                 let kind = match &ty.kind {
                     NodeKind::VariableType(t) => {
                         let access = opts.access_level.unwrap_or(AccessLevelType::CURRENT_READ);
-                        let mut value = opts.value.clone().unwrap_or_else(|| VariableValue::Static(t.value.clone()));
+                        let mut value = opts
+                            .value
+                            .clone()
+                            .unwrap_or_else(|| VariableValue::Static(t.value.clone()));
                         stamp(&mut value);
                         NodeKind::Variable(VariableAttributes {
                             value,
                             data_type: opts.data_type.clone().unwrap_or_else(|| t.data_type.clone()),
                             value_rank: opts.value_rank.unwrap_or(t.value_rank),
-                            array_dimensions: opts.array_dimensions.clone().or_else(|| t.array_dimensions.clone()),
+                            array_dimensions: opts
+                                .array_dimensions
+                                .clone()
+                                .or_else(|| t.array_dimensions.clone()),
                             access_level: access,
                             user_access_level: opts.user_access_level.unwrap_or(access),
                             minimum_sampling_interval: opts.minimum_sampling_interval.unwrap_or(0.0),
@@ -485,7 +509,10 @@ impl AddressSpace {
                 }
                 n
             } else {
-                let decl_id = p.decl.as_ref().ok_or_else(|| AddressSpaceError::InvalidArgument("plan".into()))?;
+                let decl_id = p
+                    .decl
+                    .as_ref()
+                    .ok_or_else(|| AddressSpaceError::InvalidArgument("plan".into()))?;
                 let decl = self
                     .nodes
                     .get(decl_id)
@@ -501,7 +528,12 @@ impl AddressSpace {
                     }
                     _ => {}
                 }
-                let mut n = Node::new(p.id.clone(), decl.browse_name.clone(), decl.display_name.clone(), kind);
+                let mut n = Node::new(
+                    p.id.clone(),
+                    decl.browse_name.clone(),
+                    decl.display_name.clone(),
+                    kind,
+                );
                 n.description = decl.description.clone();
                 n.write_mask = decl.write_mask;
                 n.user_write_mask = decl.user_write_mask;
@@ -534,7 +566,10 @@ impl AddressSpace {
                     }
                     // non-hierarchical reference: re-target to the copy when it points
                     // inside the instantiated hierarchy
-                    let target = decl_map.get(&r.target).cloned().unwrap_or_else(|| r.target.clone());
+                    let target = decl_map
+                        .get(&r.target)
+                        .cloned()
+                        .unwrap_or_else(|| r.target.clone());
                     n.references.push(Reference {
                         reference_type: r.reference_type.clone(),
                         is_forward: true,
@@ -563,13 +598,21 @@ impl AddressSpace {
     /// `InvalidArgument` (abstract type, empty browse name, several parents),
     /// `NodeIdExists`, `NamespaceUnknown`, `LimitExceeded` (recursive mandatory children).
     /// The address space is unchanged on error.
-    pub fn instantiate_object(&mut self, type_id: &NodeId, options: InstantiateOptions) -> Result<NodeId, AddressSpaceError> {
+    pub fn instantiate_object(
+        &mut self,
+        type_id: &NodeId,
+        options: InstantiateOptions,
+    ) -> Result<NodeId, AddressSpaceError> {
         self.instantiate(type_id, NodeClass::ObjectType, options, None)
     }
 
     /// Instantiate a VariableType (node-opcua `variableType.instantiate(options)`), e.g. an
     /// `AnalogItemType` with its mandatory `EURange` property.
-    pub fn instantiate_variable(&mut self, type_id: &NodeId, options: InstantiateOptions) -> Result<NodeId, AddressSpaceError> {
+    pub fn instantiate_variable(
+        &mut self,
+        type_id: &NodeId,
+        options: InstantiateOptions,
+    ) -> Result<NodeId, AddressSpaceError> {
         self.instantiate(type_id, NodeClass::VariableType, options, None)
     }
 }

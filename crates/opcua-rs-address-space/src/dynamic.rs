@@ -48,8 +48,8 @@ use std::collections::{HashMap, HashSet};
 use opcua_rs_types::{
     BinaryDecode, BinaryEncode, ByteString, DataValue, DateTime, Decoder, DecodingOptions, DiagnosticInfo,
     EncodingError, EnumDefinition, ExpandedNodeId, ExtensionObject, ExtensionObjectBody, Guid, LocalizedText,
-    NodeClass, NodeId, QualifiedName, StatusCode, StructureDefinition, StructureField, StructureType, UaString,
-    Variant, VariantTypeId, XmlElement,
+    NodeClass, NodeId, QualifiedName, StatusCode, StructureDefinition, StructureField, StructureType,
+    UaString, Variant, VariantTypeId, XmlElement,
 };
 
 use crate::address_space::AddressSpace;
@@ -206,7 +206,9 @@ impl TypeDictionary {
     pub fn from_address_space(space: &AddressSpace) -> Self {
         let mut d = Self::new();
         for n in space.nodes() {
-            let NodeKind::DataType(attrs) = &n.kind else { continue };
+            let NodeKind::DataType(attrs) = &n.kind else {
+                continue;
+            };
             if attrs.is_abstract {
                 d.abstract_types.insert(n.node_id.clone());
             }
@@ -226,8 +228,10 @@ impl TypeDictionary {
                     },
                 );
             } else if let Some(e) = def.inner_as::<EnumDefinition>() {
-                d.enums
-                    .insert(n.node_id.clone(), (n.browse_name.name.as_str().to_owned(), e.clone()));
+                d.enums.insert(
+                    n.node_id.clone(),
+                    (n.browse_name.name.as_str().to_owned(), e.clone()),
+                );
             }
         }
         d
@@ -368,7 +372,9 @@ impl TypeDictionary {
                     24 | 26 | 27 | 28 => return Ok(FieldKind::Variant),
                     1..=21 | 23 | 25 => {
                         let t = u8::try_from(n).ok().and_then(VariantTypeId::from_u8);
-                        return t.map(FieldKind::Builtin).ok_or_else(|| invalid("bad built-in type"));
+                        return t
+                            .map(FieldKind::Builtin)
+                            .ok_or_else(|| invalid("bad built-in type"));
                     }
                     _ => {}
                 }
@@ -406,7 +412,11 @@ impl TypeDictionary {
             .encodings
             .get(&eo.type_id)
             .cloned()
-            .or_else(|| self.structures.contains_key(&eo.type_id).then(|| eo.type_id.clone()))
+            .or_else(|| {
+                self.structures
+                    .contains_key(&eo.type_id)
+                    .then(|| eo.type_id.clone())
+            })
             .ok_or(invalid("unknown extension object encoding"))?;
         match &eo.body {
             ExtensionObjectBody::Binary(b) => self.decode_body(&data_type, b.as_bytes(), options),
@@ -445,7 +455,11 @@ impl TypeDictionary {
 
     /// Decode a structure of `data_type` from a decoder (streaming variant of
     /// [`decode_body`](Self::decode_body)).
-    pub fn decode_structure(&self, data_type: &NodeId, dec: &mut Decoder<'_>) -> Result<DynamicStructure, EncodingError> {
+    pub fn decode_structure(
+        &self,
+        data_type: &NodeId,
+        dec: &mut Decoder<'_>,
+    ) -> Result<DynamicStructure, EncodingError> {
         let mut state = DecodeState { values: 0 };
         self.decode_struct(data_type, dec, 0, &mut state)
     }
@@ -470,7 +484,9 @@ impl TypeDictionary {
         state: &mut DecodeState,
     ) -> Result<DynamicStructure, EncodingError> {
         if depth > self.limits.max_depth {
-            return Err(EncodingError::DepthExceeded(u32::try_from(depth).unwrap_or(u32::MAX)));
+            return Err(EncodingError::DepthExceeded(
+                u32::try_from(depth).unwrap_or(u32::MAX),
+            ));
         }
         let info = self
             .structures
@@ -562,13 +578,21 @@ impl TypeDictionary {
                     return Err(invalid("matrix dimensions do not match the value count"));
                 }
                 let values = self.decode_elements(kind, &f.data_type, n, dec, depth, state)?;
-                Ok(DynamicValue::Matrix { dimensions: dims, values })
+                Ok(DynamicValue::Matrix {
+                    dimensions: dims,
+                    values,
+                })
             }
             0 | 1 => match dec.read_array_length()? {
                 None => Ok(DynamicValue::Null),
-                Some(n) => Ok(DynamicValue::Array(
-                    self.decode_elements(kind, &f.data_type, n, dec, depth, state)?,
-                )),
+                Some(n) => Ok(DynamicValue::Array(self.decode_elements(
+                    kind,
+                    &f.data_type,
+                    n,
+                    dec,
+                    depth,
+                    state,
+                )?)),
             },
             _ => self.decode_scalar(kind, &f.data_type, dec, depth, state),
         }
@@ -662,9 +686,16 @@ impl TypeDictionary {
         self.encode_struct(s, out, 0)
     }
 
-    fn encode_struct(&self, s: &DynamicStructure, out: &mut Vec<u8>, depth: usize) -> Result<(), EncodingError> {
+    fn encode_struct(
+        &self,
+        s: &DynamicStructure,
+        out: &mut Vec<u8>,
+        depth: usize,
+    ) -> Result<(), EncodingError> {
         if depth > self.limits.max_depth {
-            return Err(EncodingError::DepthExceeded(u32::try_from(depth).unwrap_or(u32::MAX)));
+            return Err(EncodingError::DepthExceeded(
+                u32::try_from(depth).unwrap_or(u32::MAX),
+            ));
         }
         let info = self
             .structures
@@ -696,7 +727,8 @@ impl TypeDictionary {
                         u32::try_from(i + 1)
                             .map_err(|_| EncodingError::Encoding("union too large"))?
                             .encode(out)?;
-                        let subtyped = def.structure_type == StructureType::UnionWithSubtypedValues && f.is_optional;
+                        let subtyped =
+                            def.structure_type == StructureType::UnionWithSubtypedValues && f.is_optional;
                         self.encode_field(f, subtyped, &v.value, out, depth)?;
                     }
                 }
@@ -769,7 +801,13 @@ impl TypeDictionary {
         }
     }
 
-    fn encode_scalar(&self, kind: FieldKind, v: &DynamicValue, out: &mut Vec<u8>, depth: usize) -> Result<(), EncodingError> {
+    fn encode_scalar(
+        &self,
+        kind: FieldKind,
+        v: &DynamicValue,
+        out: &mut Vec<u8>,
+        depth: usize,
+    ) -> Result<(), EncodingError> {
         match (kind, v) {
             (FieldKind::Builtin(t), DynamicValue::Scalar(x)) => encode_builtin(t, x, out),
             (FieldKind::Enum, DynamicValue::Enum(e)) => e.encode(out),
@@ -779,8 +817,12 @@ impl TypeDictionary {
             (FieldKind::Variant, DynamicValue::Structure(s)) => {
                 Variant::ExtensionObject(Box::new(self.to_extension_object(s)?)).encode(out)
             }
-            (FieldKind::ExtensionObject, DynamicValue::Scalar(Variant::ExtensionObject(eo))) => eo.encode(out),
-            (FieldKind::ExtensionObject, DynamicValue::Scalar(Variant::Empty)) => ExtensionObject::null().encode(out),
+            (FieldKind::ExtensionObject, DynamicValue::Scalar(Variant::ExtensionObject(eo))) => {
+                eo.encode(out)
+            }
+            (FieldKind::ExtensionObject, DynamicValue::Scalar(Variant::Empty)) => {
+                ExtensionObject::null().encode(out)
+            }
             (FieldKind::ExtensionObject, DynamicValue::Structure(s)) => {
                 let encoding = self
                     .binary_encoding_of(&s.data_type)
@@ -870,7 +912,11 @@ fn remap_dynamic(v: &mut DynamicValue, map: &[u16], depth: usize) -> Result<(), 
     if depth > 64 {
         return Err(EncodingError::DepthExceeded(64));
     }
-    let ns = |i: u16| map.get(usize::from(i)).copied().ok_or(invalid("namespace index outside the table"));
+    let ns = |i: u16| {
+        map.get(usize::from(i))
+            .copied()
+            .ok_or(invalid("namespace index outside the table"))
+    };
     match v {
         DynamicValue::Null | DynamicValue::Enum(_) => Ok(()),
         DynamicValue::Scalar(x) => match x {
@@ -895,11 +941,11 @@ fn remap_dynamic(v: &mut DynamicValue, map: &[u16], depth: usize) -> Result<(), 
         // the data types of decoded structures come from the (remapped) dictionary
         DynamicValue::Structure(s) => s
             .fields
-                .iter_mut()
-            .try_for_each(|f| remap_dynamic(&mut f.value, map, depth + 1)),
-        DynamicValue::Array(list) | DynamicValue::Matrix { values: list, .. } => list
             .iter_mut()
-            .try_for_each(|x| remap_dynamic(x, map, depth + 1)),
+            .try_for_each(|f| remap_dynamic(&mut f.value, map, depth + 1)),
+        DynamicValue::Array(list) | DynamicValue::Matrix { values: list, .. } => {
+            list.iter_mut().try_for_each(|x| remap_dynamic(x, map, depth + 1))
+        }
     }
 }
 

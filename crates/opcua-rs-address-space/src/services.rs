@@ -3,9 +3,10 @@
 //! `browseNode`, `browsePath`, `UAMethod`).
 
 use opcua_rs_types::{
-    AccessLevelType, AccessRestrictionType, Argument, AttributeId, PermissionType, RolePermissionType, BrowseDescription, BrowseDirection, BrowsePath, BrowsePathResult,
-    BrowsePathTarget, DataValue, DateTime, ExpandedNodeId, NodeClass, NodeId, NumericRange, QualifiedName,
-    ReferenceDescription, StatusCode, TimestampsToReturn, Variant, VariantTypeId, ViewDescription,
+    AccessLevelType, AccessRestrictionType, Argument, AttributeId, BrowseDescription, BrowseDirection,
+    BrowsePath, BrowsePathResult, BrowsePathTarget, DataValue, DateTime, ExpandedNodeId, NodeClass, NodeId,
+    NumericRange, PermissionType, QualifiedName, ReferenceDescription, RolePermissionType, StatusCode,
+    TimestampsToReturn, Variant, VariantTypeId, ViewDescription,
 };
 
 use crate::address_space::AddressSpace;
@@ -225,7 +226,12 @@ impl AddressSpace {
     /// Access level and user access level, the latter also masked by the role permissions
     /// (Read => CurrentRead, Write => CurrentWrite, ReadHistory => HistoryRead,
     /// Insert/Modify/DeleteHistory => HistoryWrite) when RolePermissions apply.
-    fn user_access(&self, node: &Node, v: &VariableAttributes, ctx: &AccessContext) -> (AccessLevelType, AccessLevelType) {
+    fn user_access(
+        &self,
+        node: &Node,
+        v: &VariableAttributes,
+        ctx: &AccessContext,
+    ) -> (AccessLevelType, AccessLevelType) {
         let (access, mut user) = Self::effective_access(v, ctx);
         if let Some(p) = self.enforced_permissions(&node.node_id, ctx) {
             let mut mask = !(AccessLevelType::CURRENT_READ.0
@@ -241,7 +247,10 @@ impl AddressSpace {
             if p.contains(PermissionType::READ_HISTORY) {
                 mask |= AccessLevelType::HISTORY_READ.0;
             }
-            if p.0 & (PermissionType::INSERT_HISTORY.0 | PermissionType::MODIFY_HISTORY.0 | PermissionType::DELETE_HISTORY.0)
+            if p.0
+                & (PermissionType::INSERT_HISTORY.0
+                    | PermissionType::MODIFY_HISTORY.0
+                    | PermissionType::DELETE_HISTORY.0)
                 != 0
             {
                 mask |= AccessLevelType::HISTORY_WRITE.0;
@@ -698,8 +707,12 @@ impl AddressSpace {
             (AttributeId::AccessRestrictions, Some(Variant::UInt16(r))) => {
                 self.set_access_restrictions(id, Some(AccessRestrictionType(*r)))
             }
-            (AttributeId::AccessRestrictions, None | Some(Variant::Empty)) => self.set_access_restrictions(id, None),
-            (AttributeId::RolePermissions, None | Some(Variant::Empty)) => self.set_role_permissions(id, None),
+            (AttributeId::AccessRestrictions, None | Some(Variant::Empty)) => {
+                self.set_access_restrictions(id, None)
+            }
+            (AttributeId::RolePermissions, None | Some(Variant::Empty)) => {
+                self.set_role_permissions(id, None)
+            }
             (AttributeId::RolePermissions, Some(v)) => match role_permissions_from_variant(v) {
                 Some(list) => self.set_role_permissions(id, Some(list)),
                 None => return StatusCode::BAD_TYPE_MISMATCH,
@@ -1003,8 +1016,10 @@ impl AddressSpace {
 }
 
 fn role_permissions_variant(list: Vec<RolePermissionType>) -> Variant {
-    let list: Vec<opcua_rs_types::ExtensionObject> =
-        list.into_iter().map(opcua_rs_types::ExtensionObject::from_value).collect();
+    let list: Vec<opcua_rs_types::ExtensionObject> = list
+        .into_iter()
+        .map(opcua_rs_types::ExtensionObject::from_value)
+        .collect();
     Variant::Array(Box::new(opcua_rs_types::VariantArray::new(list.into())))
 }
 

@@ -13,8 +13,8 @@ use std::path::PathBuf;
 use opcua_rs_address_space::{AccessContext, AddressSpace, InstantiateOptions, load_nodeset_xml};
 use opcua_rs_nodesets::{Nodeset, NodesetError, is_loaded, load, load_with};
 use opcua_rs_types::{
-    AttributeId, BrowseDescription, BrowseDirection, DataValue, NodeClass, NodeId, QualifiedName, ReferenceTypeId,
-    TimestampsToReturn, Variant,
+    AttributeId, BrowseDescription, BrowseDirection, DataValue, NodeClass, NodeId, QualifiedName,
+    ReferenceTypeId, TimestampsToReturn, Variant,
 };
 
 fn snapshot(n: Nodeset) -> Option<Vec<u8>> {
@@ -101,7 +101,11 @@ fn remapped_snapshot_matches_the_xml_loader() {
         b.sort();
         assert_eq!(a, b, "references of {}", node.node_id);
         if node.node_id.namespace >= 3 {
-            for attr in [AttributeId::DataType, AttributeId::Value, AttributeId::DataTypeDefinition] {
+            for attr in [
+                AttributeId::DataType,
+                AttributeId::Value,
+                AttributeId::DataTypeDefinition,
+            ] {
                 let x = read(&from_xml, &node.node_id, attr);
                 let y = read(&from_snapshot, &node.node_id, attr);
                 assert_eq!(x.value, y.value, "{} {attr:?}", node.node_id);
@@ -118,7 +122,10 @@ fn not_enabled_nodeset_is_reported() {
     let err = load_with(&mut space, Nodeset::Di, &|_| None).unwrap_err();
     assert_eq!(err, NodesetError::NotEnabled(Nodeset::Di));
     if !Nodeset::Di.is_enabled() {
-        assert_eq!(load(&mut space, Nodeset::Di).unwrap_err(), NodesetError::NotEnabled(Nodeset::Di));
+        assert_eq!(
+            load(&mut space, Nodeset::Di).unwrap_err(),
+            NodesetError::NotEnabled(Nodeset::Di)
+        );
     }
     let corrupt = load_with(&mut space, Nodeset::Di, &|_| Some(vec![1, 2, 3])).unwrap_err();
     assert!(matches!(corrupt, NodesetError::Decompress(Nodeset::Di, _)));
@@ -150,7 +157,9 @@ fn instantiate_companion_types() {
     // DI DeviceType is abstract; ComponentType too: use a concrete subtype defined below
     let device_type = space
         .nodes()
-        .find(|n| n.browse_name == QualifiedName::new(di, "DeviceType") && n.node_class() == NodeClass::ObjectType)
+        .find(|n| {
+            n.browse_name == QualifiedName::new(di, "DeviceType") && n.node_class() == NodeClass::ObjectType
+        })
         .map(|n| n.node_id.clone())
         .unwrap();
     let concrete = space
@@ -188,7 +197,10 @@ fn instantiate_companion_types() {
     for c in ["SerialNumber", "Manufacturer", "Model", "RevisionCounter"] {
         assert!(children.iter().any(|x| x == c), "{c} not in {children:?}");
     }
-    let serial = space.find_child(&dev, &QualifiedName::new(di, "SerialNumber")).unwrap().clone();
+    let serial = space
+        .find_child(&dev, &QualifiedName::new(di, "SerialNumber"))
+        .unwrap()
+        .clone();
     assert_eq!(serial.namespace, app);
     let dt = read(&space, &serial, AttributeId::DataType);
     assert_eq!(dt.value, Some(Variant::from(NodeId::numeric(0, 12))));

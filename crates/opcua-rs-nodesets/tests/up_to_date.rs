@@ -103,7 +103,10 @@ fn features_match_requirements() {
         for x in &needed {
             assert!(enabled.contains(x), "feature {n} does not enable {x}");
         }
-        assert!(enabled.iter().all(|x| needed.contains(x)), "feature {n} enables too much");
+        assert!(
+            enabled.iter().all(|x| needed.contains(x)),
+            "feature {n} enables too much"
+        );
         assert!(toml.contains(&format!("\"{}\"", n.feature())), "{n} not in `all`");
     }
 }

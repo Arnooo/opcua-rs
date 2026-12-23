@@ -44,17 +44,32 @@ fn analog_item_with_mandatory_eu_range() {
     assert_eq!(t.namespace, ns);
     let n = s.find_node(&t).unwrap();
     assert_eq!(n.node_class(), NodeClass::Variable);
-    assert_eq!(n.type_definition(), Some(&VariableTypeId::AnalogItemType.node_id()));
+    assert_eq!(
+        n.type_definition(),
+        Some(&VariableTypeId::AnalogItemType.node_id())
+    );
     let eu = child(&s, &t, 0, "EURange").expect("EURange is mandatory");
-    assert_eq!(s.find_node(&eu).unwrap().type_definition(), Some(&VariableTypeId::PropertyType.node_id()));
+    assert_eq!(
+        s.find_node(&eu).unwrap().type_definition(),
+        Some(&VariableTypeId::PropertyType.node_id())
+    );
     assert_eq!(
         s.find_node(&eu).unwrap().as_variable().unwrap().data_type,
         DataTypeId::Range.node_id()
     );
     assert!(child(&s, &t, 0, "EngineeringUnits").is_none(), "optional");
-    assert!(s.modelling_rule(&eu).is_none(), "instances have no modelling rule");
+    assert!(
+        s.modelling_rule(&eu).is_none(),
+        "instances have no modelling rule"
+    );
     // the value is writable as requested
-    let st = s.write(&t, AttributeId::Value, None, &DataValue::new(22.0f64), &AccessContext::anonymous());
+    let st = s.write(
+        &t,
+        AttributeId::Value,
+        None,
+        &DataValue::new(22.0f64),
+        &AccessContext::anonymous(),
+    );
     assert!(st.is_good(), "{st}");
 
     // with an optional child
@@ -93,7 +108,13 @@ fn standard_server_status_variable_type() {
     assert_eq!(build, NodeId::string(ns, "Status-BuildInfo"));
     let product = child(&s, &build, 0, "ProductName").unwrap();
     assert_eq!(product, NodeId::string(ns, "Status-BuildInfo-ProductName"));
-    for c in ["StartTime", "CurrentTime", "State", "SecondsTillShutdown", "ShutdownReason"] {
+    for c in [
+        "StartTime",
+        "CurrentTime",
+        "State",
+        "SecondsTillShutdown",
+        "ShutdownReason",
+    ] {
         assert!(child(&s, &st, 0, c).is_some(), "{c}");
     }
 }
@@ -168,7 +189,9 @@ fn boiler_model(s: &mut AddressSpace) -> (u16, NodeId, NodeId) {
             ..Default::default()
         })
         .unwrap();
-    let super_type = n.add_object_type("SuperBoilerType", Some(&boiler_type), false).unwrap();
+    let super_type = n
+        .add_object_type("SuperBoilerType", Some(&boiler_type), false)
+        .unwrap();
     let extra = n
         .add_variable(VariableOptions {
             browse_name: "Extra".into(),
@@ -202,7 +225,8 @@ fn boiler_model(s: &mut AddressSpace) -> (u16, NodeId, NodeId) {
     }
     assert_eq!(s.modelling_rule(&start), Some(M::Mandatory)); // add_method on a type
     // Pipe -HasCause-> Alarm, between declarations
-    s.add_reference(&pipe, &ReferenceTypeId::HasCause.into(), &alarm, true).unwrap();
+    s.add_reference(&pipe, &ReferenceTypeId::HasCause.into(), &alarm, true)
+        .unwrap();
     (ns, boiler_type, super_type)
 }
 
@@ -229,15 +253,29 @@ fn custom_object_type_hierarchy() {
     let pipe = child(&s, &b, ns, "Pipe").unwrap();
     assert_eq!(pipe, NodeId::string(ns, "Boiler1-Pipe"));
     let pipe_type = s.find_node(&pipe).unwrap().type_definition().cloned().unwrap();
-    assert_eq!(s.find_node(&pipe_type).unwrap().browse_name.name.as_str(), "PipeType");
+    assert_eq!(
+        s.find_node(&pipe_type).unwrap().browse_name.name.as_str(),
+        "PipeType"
+    );
     let diameter = child(&s, &pipe, ns, "Diameter").unwrap();
     assert_eq!(diameter, NodeId::string(ns, "Boiler1-Pipe-Diameter"));
-    assert_eq!(value(&s, &diameter), Some(Variant::Double(0.25)), "default value copied");
+    assert_eq!(
+        value(&s, &diameter),
+        Some(Variant::Double(0.25)),
+        "default value copied"
+    );
     assert!(child(&s, &pipe, ns, "Material").is_some(), "requested optional");
     let pressure = child(&s, &b, ns, "Pressure").unwrap();
-    assert_eq!(value(&s, &pressure), Some(Variant::Double(1.0)), "most derived declaration");
+    assert_eq!(
+        value(&s, &pressure),
+        Some(Variant::Double(1.0)),
+        "most derived declaration"
+    );
     assert!(child(&s, &b, ns, "Extra").is_some());
-    assert!(child(&s, &b, ns, "<Slot>").is_none(), "placeholders are not instantiated");
+    assert!(
+        child(&s, &b, ns, "<Slot>").is_none(),
+        "placeholders are not instantiated"
+    );
     // the non-hierarchical reference now links the copies
     let alarm = child(&s, &b, ns, "Alarm").unwrap();
     let pipe_node = s.find_node(&pipe).unwrap();
@@ -251,12 +289,20 @@ fn custom_object_type_hierarchy() {
     assert!(child(&s, &start, 0, "InputArguments").is_some());
     let (h, inputs, _) = s.method_handler(&b, &start).unwrap();
     assert_eq!(inputs.len(), 1);
-    let out = h(&MethodContext::new(b.clone(), start.clone(), &AccessContext::anonymous()), vec![Variant::Int32(3)]).unwrap();
+    let out = h(
+        &MethodContext::new(b.clone(), start.clone(), &AccessContext::anonymous()),
+        vec![Variant::Int32(3)],
+    )
+    .unwrap();
     assert_eq!(out, vec![Variant::from(b.clone()), Variant::Int32(3)]);
     // a handler can be bound on the instance
-    s.bind_method(&start, Arc::new(|_, _| Ok(vec![Variant::Boolean(true)]))).unwrap();
+    s.bind_method(&start, Arc::new(|_, _| Ok(vec![Variant::Boolean(true)])))
+        .unwrap();
     let (h, _, _) = s.method_handler(&b, &start).unwrap();
-    assert_eq!(h(&MethodContext::default(), vec![]).unwrap(), vec![Variant::Boolean(true)]);
+    assert_eq!(
+        h(&MethodContext::default(), vec![]).unwrap(),
+        vec![Variant::Boolean(true)]
+    );
 
     // the base type gives a smaller instance (no Extra, no Pressure: optional there)
     let b2 = s
@@ -320,7 +366,10 @@ fn instantiation_errors_leave_the_address_space_unchanged() {
         .unwrap_err();
     assert!(matches!(e, AddressSpaceError::InvalidNodeClass(_)));
     // empty browse name, unknown parent, two parents
-    assert!(s.instantiate_object(&boiler_type, InstantiateOptions::default()).is_err());
+    assert!(
+        s.instantiate_object(&boiler_type, InstantiateOptions::default())
+            .is_err()
+    );
     let e = s
         .instantiate_object(
             &boiler_type,
@@ -420,7 +469,8 @@ fn folder_type_and_interfaces() {
         .unwrap();
     s.set_modelling_rule(&p, Some(ModellingRule::Mandatory)).unwrap();
     let t = s.namespace(ns).add_object_type("ThingType", None, false).unwrap();
-    s.add_reference(&t, &ReferenceTypeId::HasInterface.into(), &iface, true).unwrap();
+    s.add_reference(&t, &ReferenceTypeId::HasInterface.into(), &iface, true)
+        .unwrap();
     let thing = s
         .instantiate_object(
             &t,

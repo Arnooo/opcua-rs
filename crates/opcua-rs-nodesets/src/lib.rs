@@ -18,7 +18,7 @@
 //! use opcua_rs_address_space::AddressSpace;
 //! use opcua_rs_nodesets::{Nodeset, load};
 //!
-//! let mut space = AddressSpace::new_standard()?;
+//! let mut space = AddressSpace::new_standard().expect("standard address space");
 //! let report = load(&mut space, Nodeset::Machinery)?;
 //! assert_eq!(report.loaded.len(), 3); // DI, IA, Machinery
 //! assert!(space.namespace_index("http://opcfoundation.org/UA/Machinery/").is_some());
@@ -316,8 +316,8 @@ pub fn generate_snapshot(
     };
     for n in nodeset.load_order() {
         let xml = read_xml(n).map_err(|e| NodesetError::Io(n, e.to_string()))?;
-        let summary =
-            load_nodeset_xml_with_options(&mut space, &xml, &options).map_err(|e| NodesetError::AddressSpace(n, e))?;
+        let summary = load_nodeset_xml_with_options(&mut space, &xml, &options)
+            .map_err(|e| NodesetError::AddressSpace(n, e))?;
         if let Some(w) = summary.warnings.first() {
             return Err(NodesetError::AddressSpace(
                 n,

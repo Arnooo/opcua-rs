@@ -19,14 +19,21 @@ use opcua_rs_address_space::AddressSpace;
 use opcua_rs_address_space::dynamic::TypeDictionary;
 use opcua_rs_codegen::{NodesetOptions, Paths, generate_nodeset, module_name};
 use opcua_rs_nodesets::Nodeset;
-use opcua_rs_types::{BinaryDecode, BinaryEncode, Decoder, DecodingOptions, DynEncodable, NodeId, UaStructure};
+use opcua_rs_types::{
+    BinaryDecode, BinaryEncode, Decoder, DecodingOptions, DynEncodable, NodeId, UaStructure,
+};
 
 fn xml(n: Nodeset) -> PathBuf {
     Paths::default().schemas.join("nodesets").join(n.xml_file_name())
 }
 
 fn committed(name: &str) -> String {
-    std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/nodesets").join(name)).unwrap()
+    std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/nodesets")
+            .join(name),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -41,7 +48,15 @@ fn generated_code_is_up_to_date() {
     let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(
         names,
-        ["di.rs", "amb.rs", "ia.rs", "machinery.rs", "machinery_result.rs", "ijt_base.rs", "mod.rs"]
+        [
+            "di.rs",
+            "amb.rs",
+            "ia.rs",
+            "machinery.rs",
+            "machinery_result.rs",
+            "ijt_base.rs",
+            "mod.rs"
+        ]
     );
     for (name, content) in &files {
         assert!(
@@ -81,9 +96,18 @@ fn missing_requirement_is_reported() {
     let (files, _) = generate_nodeset(&opts, None).unwrap();
     assert_eq!(files.len(), 4);
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(module_name("http://opcfoundation.org/UA/Machinery/Result/"), "machinery_result");
-    assert_eq!(module_name("http://opcfoundation.org/UA/ISA95-JOBCONTROL_V2/"), "isa95_jobcontrol_v2");
-    assert_eq!(module_name("http://www.OPCFoundation.org/UA/2013/01/ISA95"), "m_2013_01_isa95");
+    assert_eq!(
+        module_name("http://opcfoundation.org/UA/Machinery/Result/"),
+        "machinery_result"
+    );
+    assert_eq!(
+        module_name("http://opcfoundation.org/UA/ISA95-JOBCONTROL_V2/"),
+        "isa95_jobcontrol_v2"
+    );
+    assert_eq!(
+        module_name("http://www.OPCFoundation.org/UA/2013/01/ISA95"),
+        "m_2013_01_isa95"
+    );
     assert_eq!(module_name("urn:vendor:model"), "urn_vendor_model");
 }
 
@@ -105,23 +129,34 @@ fn model_space() -> AddressSpace {
     space
 }
 
-type Decode =
-    fn(&NodeId, &mut Decoder<'_>) -> Option<opcua_rs_types::EncodingResult<Box<dyn DynEncodable>>>;
+type Decode = fn(&NodeId, &mut Decoder<'_>) -> Option<opcua_rs_types::EncodingResult<Box<dyn DynEncodable>>>;
 
 type Module = (&'static str, Vec<Box<dyn DynEncodable>>, Decode);
 
 fn modules() -> Vec<Module> {
     vec![
         ("di", generated::di::default_values(), generated::di::decode_body),
-        ("amb", generated::amb::default_values(), generated::amb::decode_body),
+        (
+            "amb",
+            generated::amb::default_values(),
+            generated::amb::decode_body,
+        ),
         ("ia", generated::ia::default_values(), generated::ia::decode_body),
-        ("machinery", generated::machinery::default_values(), generated::machinery::decode_body),
+        (
+            "machinery",
+            generated::machinery::default_values(),
+            generated::machinery::decode_body,
+        ),
         (
             "machinery_result",
             generated::machinery_result::default_values(),
             generated::machinery_result::decode_body,
         ),
-        ("ijt_base", generated::ijt_base::default_values(), generated::ijt_base::decode_body),
+        (
+            "ijt_base",
+            generated::ijt_base::default_values(),
+            generated::ijt_base::decode_body,
+        ),
     ]
 }
 
@@ -140,7 +175,9 @@ fn generated_types_match_the_dynamic_codec() {
             assert_eq!(bytes.len(), v.dyn_byte_len(), "{module}::{}", v.type_name());
             let enc = v.binary_encoding_id();
             let mut dec = Decoder::new(&bytes, &opts);
-            let back = decode(&enc, &mut dec).unwrap_or_else(|| panic!("{module}: {enc} not registered")).unwrap();
+            let back = decode(&enc, &mut dec)
+                .unwrap_or_else(|| panic!("{module}: {enc} not registered"))
+                .unwrap();
             assert!(dec.is_empty());
             assert!(back.dyn_eq(v.as_ref()), "{module}::{}", v.type_name());
             let dt = dict
@@ -174,10 +211,15 @@ fn filled_structure_with_optional_fields() {
         trace: None,
     };
     let bytes = opcua_rs_types::encode_to_vec(&value).unwrap();
-    let back: JoiningResultDataType = opcua_rs_types::decode_from_slice(&bytes, &DecodingOptions::default()).unwrap();
+    let back: JoiningResultDataType =
+        opcua_rs_types::decode_from_slice(&bytes, &DecodingOptions::default()).unwrap();
     assert_eq!(back, value);
     let s = dict
-        .decode_body(&JoiningResultDataType::data_type_id(), &bytes, &DecodingOptions::default())
+        .decode_body(
+            &JoiningResultDataType::data_type_id(),
+            &bytes,
+            &DecodingOptions::default(),
+        )
         .unwrap();
     assert!(s.get("Errors").is_none());
     assert!(s.get("FailingStepResultId").is_some());

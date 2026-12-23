@@ -67,7 +67,10 @@ fn dictionary() -> TypeDictionary {
         def(
             StructureType::Structure,
             11,
-            vec![field("X", DataTypeId::Double, -1, false), field("Y", DataTypeId::Double, -1, false)],
+            vec![
+                field("X", DataTypeId::Double, -1, false),
+                field("Y", DataTypeId::Double, -1, false),
+            ],
         ),
     );
     d.add_structure(
@@ -90,7 +93,10 @@ fn dictionary() -> TypeDictionary {
         def(
             StructureType::Union,
             31,
-            vec![field("Number", DataTypeId::Int64, -1, false), field("Point", id(10), -1, false)],
+            vec![
+                field("Number", DataTypeId::Int64, -1, false),
+                field("Point", id(10), -1, false),
+            ],
         ),
     );
     // recursive tree, children optional
@@ -100,7 +106,10 @@ fn dictionary() -> TypeDictionary {
         def(
             StructureType::StructureWithOptionalFields,
             41,
-            vec![field("Label", DataTypeId::String, -1, false), field("Children", id(40), 1, true)],
+            vec![
+                field("Label", DataTypeId::String, -1, false),
+                field("Children", id(40), 1, true),
+            ],
         ),
     );
     d.add_structure(
@@ -130,7 +139,10 @@ fn dictionary() -> TypeDictionary {
         def(
             StructureType::StructureWithSubtypedValues,
             61,
-            vec![field("Shape", id(10), -1, true), field("Plain", DataTypeId::Int32, -1, false)],
+            vec![
+                field("Shape", id(10), -1, true),
+                field("Plain", DataTypeId::Int32, -1, false),
+            ],
         ),
     );
     d
@@ -145,13 +157,21 @@ fn point(x: f64, y: f64) -> DynamicValue {
 
 fn roundtrip(d: &TypeDictionary, s: &DynamicStructure) -> Vec<u8> {
     let eo = d.to_extension_object(s).unwrap();
-    let back = d.decode_extension_object(&eo, &DecodingOptions::default()).unwrap();
+    let back = d
+        .decode_extension_object(&eo, &DecodingOptions::default())
+        .unwrap();
     assert_eq!(&back, s);
-    let ExtensionObjectBody::Binary(b) = &eo.body else { panic!() };
+    let ExtensionObjectBody::Binary(b) = &eo.body else {
+        panic!()
+    };
     // through the wire encoding too
     let wire = encode_to_vec(&eo).unwrap();
     let eo2: ExtensionObject = decode_from_slice(&wire, &DecodingOptions::default()).unwrap();
-    assert_eq!(d.decode_extension_object(&eo2, &DecodingOptions::default()).unwrap(), *s);
+    assert_eq!(
+        d.decode_extension_object(&eo2, &DecodingOptions::default())
+            .unwrap(),
+        *s
+    );
     b.as_bytes().to_vec()
 }
 
@@ -165,7 +185,10 @@ fn optional_fields_and_enums() {
     // mask 0, "abc", 9
     assert_eq!(bytes, vec![0, 0, 0, 0, 3, 0, 0, 0, b'a', b'b', b'c', 9, 0, 0, 0]);
     s.set("Color", DynamicValue::Enum(7));
-    s.set("Points", DynamicValue::Array(vec![point(1.0, 2.0), point(3.0, 4.0)]));
+    s.set(
+        "Points",
+        DynamicValue::Array(vec![point(1.0, 2.0), point(3.0, 4.0)]),
+    );
     // the fields must be in definition order for the comparison: rebuild
     let mut ordered = DynamicStructure::new(id(20));
     for name in ["Name", "Color", "Points", "Count"] {
@@ -201,7 +224,10 @@ fn unions() {
     two.set("Number", DynamicValue::Scalar(Variant::Int64(1)));
     assert!(d.to_extension_object(&two).is_err());
     // unknown switch value
-    assert!(d.decode_body(&id(30), &[9, 0, 0, 0], &DecodingOptions::default()).is_err());
+    assert!(
+        d.decode_body(&id(30), &[9, 0, 0, 0], &DecodingOptions::default())
+            .is_err()
+    );
 }
 
 #[test]
@@ -210,7 +236,10 @@ fn everything_and_ns0_structures() {
     let mut e = DynamicStructure::new(id(50));
     e.set("Flag", DynamicValue::Scalar(Variant::Boolean(true)));
     e.set("Id", DynamicValue::Scalar(Variant::from(NodeId::string(1, "x"))));
-    e.set("Text", DynamicValue::Scalar(Variant::from(LocalizedText::new("en", "hello"))));
+    e.set(
+        "Text",
+        DynamicValue::Scalar(Variant::from(LocalizedText::new("en", "hello"))),
+    );
     e.set("Any", DynamicValue::Scalar(Variant::from(vec![1u16, 2, 3])));
     e.set("Num", DynamicValue::Scalar(Variant::Float(1.5)));
     // an abstract Structure field holding a known custom structure: decoded as Structure
@@ -246,11 +275,15 @@ fn everything_and_ns0_structures() {
         description: LocalizedText::text("input"),
     };
     let eo = ExtensionObject::from_value(arg.clone());
-    let s = d.decode_extension_object(&eo, &DecodingOptions::default()).unwrap();
+    let s = d
+        .decode_extension_object(&eo, &DecodingOptions::default())
+        .unwrap();
     assert_eq!(s.get("Name"), Some(&DynamicValue::Scalar(Variant::from("In"))));
     assert_eq!(
         s.get("ArrayDimensions"),
-        Some(&DynamicValue::Array(vec![DynamicValue::Scalar(Variant::UInt32(4))]))
+        Some(&DynamicValue::Array(vec![DynamicValue::Scalar(Variant::UInt32(
+            4
+        ))]))
     );
     let mut body = Vec::new();
     d.encode_body(&s, &mut body).unwrap();
@@ -320,8 +353,14 @@ fn malformed_input_never_panics() {
     let opts = DecodingOptions::default();
     // truncated, trailing bytes, huge array length, negative matrix dimension
     assert!(d.decode_body(&id(10), &[0; 15], &opts).is_err());
-    assert!(matches!(d.decode_body(&id(10), &[0; 17], &opts), Err(EncodingError::TrailingBytes(1))));
-    assert!(d.decode_body(&id(20), &[4, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0x7F], &opts).is_err());
+    assert!(matches!(
+        d.decode_body(&id(10), &[0; 17], &opts),
+        Err(EncodingError::TrailingBytes(1))
+    ));
+    assert!(
+        d.decode_body(&id(20), &[4, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0x7F], &opts)
+            .is_err()
+    );
     assert!(d.decode_body(&id(99), &[], &opts).is_err());
     // pseudo-random bodies for every type
     let mut seed = 0x1234_5678_u64;
@@ -354,11 +393,21 @@ fn dictionary_from_a_loaded_nodeset() {
     v.set("Name", DynamicValue::Scalar(Variant::from("pump")));
     v.set("Speed", DynamicValue::Scalar(Variant::Double(3.5)));
     v.set("Mode", DynamicValue::Enum(2));
-    v.set("Limits", DynamicValue::Array(vec![DynamicValue::Scalar(Variant::Int32(1))]));
-    v.set("Label", DynamicValue::Scalar(Variant::from(LocalizedText::text("l"))));
+    v.set(
+        "Limits",
+        DynamicValue::Array(vec![DynamicValue::Scalar(Variant::Int32(1))]),
+    );
+    v.set(
+        "Label",
+        DynamicValue::Scalar(Variant::from(LocalizedText::text("l"))),
+    );
     let eo = d.to_extension_object(&v).unwrap();
     assert_eq!(Some(&eo.type_id), s.binary_encoding_of(&settings));
-    assert_eq!(d.decode_extension_object(&eo, &DecodingOptions::default()).unwrap(), v);
+    assert_eq!(
+        d.decode_extension_object(&eo, &DecodingOptions::default())
+            .unwrap(),
+        v
+    );
     assert_eq!(d.enum_value_name(&NodeId::numeric(ns, 3000), 2), Some("Manual"));
     // the value loaded from the XML file decodes
     let with_value = s
@@ -369,7 +418,9 @@ fn dictionary_from_a_loaded_nodeset() {
         && let Some(Variant::ExtensionObject(eo)) = s.current_value(&vid).and_then(|v| v.value)
         && !eo.is_null()
     {
-        let decoded = d.decode_extension_object(&eo, &DecodingOptions::default()).unwrap();
+        let decoded = d
+            .decode_extension_object(&eo, &DecodingOptions::default())
+            .unwrap();
         assert_eq!(decoded.data_type, settings);
     }
 }

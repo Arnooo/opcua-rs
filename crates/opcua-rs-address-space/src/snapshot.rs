@@ -23,19 +23,19 @@ use std::collections::{HashMap, HashSet};
 
 use opcua_rs_types::{
     AccessLevelType, AccessRestrictionType, ArrayValues, BinaryDecode, BinaryEncode, DataValue, Decoder,
-    DecodingOptions, EncodingError, ExpandedNodeId, ExtensionObject, ExtensionObjectBody, LocalizedText, NodeClass,
-    NodeId, QualifiedName, RolePermissionType, StructureDefinition, UaString, Variant,
+    DecodingOptions, EncodingError, ExpandedNodeId, ExtensionObject, ExtensionObjectBody, LocalizedText,
+    NodeClass, NodeId, QualifiedName, RolePermissionType, StructureDefinition, UaString, Variant,
 };
 
 use crate::address_space::{AddressSpace, NodeHasher};
 use crate::error::AddressSpaceError;
 use crate::ids;
-use crate::security::NodeSecurity;
-use crate::xml::NodesetLoadSummary;
 use crate::node::{
     DataTypeAttributes, MethodAttributes, Node, NodeKind, ObjectAttributes, ObjectTypeAttributes, Reference,
     ReferenceTypeAttributes, VariableAttributes, VariableTypeAttributes, VariableValue, ViewAttributes,
 };
+use crate::security::NodeSecurity;
+use crate::xml::NodesetLoadSummary;
 
 /// The preprocessed namespace 0.
 pub(crate) const NS0_SNAPSHOT: &[u8] = include_bytes!("ns0.bin");
@@ -229,7 +229,8 @@ fn encode_security(
 type SecuritySection = (Vec<(NodeId, NodeSecurity)>, Vec<(u16, Vec<RolePermissionType>)>);
 
 fn decode_security(dec: &mut Decoder<'_>) -> Result<SecuritySection, EncodingError> {
-    let count = usize::try_from(dec.decode::<u32>()?).map_err(|_| EncodingError::InvalidData("security count"))?;
+    let count =
+        usize::try_from(dec.decode::<u32>()?).map_err(|_| EncodingError::InvalidData("security count"))?;
     if count > dec.remaining() {
         return Err(EncodingError::InvalidData("security count"));
     }
@@ -247,7 +248,8 @@ fn decode_security(dec: &mut Decoder<'_>) -> Result<SecuritySection, EncodingErr
             },
         ));
     }
-    let count = usize::try_from(dec.decode::<u32>()?).map_err(|_| EncodingError::InvalidData("defaults count"))?;
+    let count =
+        usize::try_from(dec.decode::<u32>()?).map_err(|_| EncodingError::InvalidData("defaults count"))?;
     if count > dec.remaining() {
         return Err(EncodingError::InvalidData("defaults count"));
     }
@@ -334,8 +336,11 @@ impl AddressSpace {
         }
         let mut security: Vec<(&NodeId, &NodeSecurity)> = self.security.iter().collect();
         security.sort_by(|a, b| a.0.cmp(b.0));
-        let mut defaults: Vec<(u16, &Vec<RolePermissionType>)> =
-            self.default_role_permissions.iter().map(|(k, v)| (*k, v)).collect();
+        let mut defaults: Vec<(u16, &Vec<RolePermissionType>)> = self
+            .default_role_permissions
+            .iter()
+            .map(|(k, v)| (*k, v))
+            .collect();
         defaults.sort_by_key(|(k, _)| *k);
         encode_security(&security, &defaults, &mut out)?;
         Ok(out)
@@ -350,7 +355,11 @@ impl AddressSpace {
     /// a namespace snapshot, loadable into another address space with
     /// [`load_namespace_snapshot`](Self::load_namespace_snapshot). `required_models` lists
     /// the URIs of the models it depends on (informational, in load order). Deterministic.
-    pub fn to_namespace_snapshot(&self, namespace: u16, required_models: &[String]) -> Result<Vec<u8>, AddressSpaceError> {
+    pub fn to_namespace_snapshot(
+        &self,
+        namespace: u16,
+        required_models: &[String],
+    ) -> Result<Vec<u8>, AddressSpaceError> {
         if namespace == 0 || usize::from(namespace) >= self.namespaces.len() {
             return Err(AddressSpaceError::NamespaceUnknown(namespace));
         }
@@ -369,8 +378,11 @@ impl AddressSpace {
                 encode_node(n, &mut out)?;
             }
         }
-        let mut security: Vec<(&NodeId, &NodeSecurity)> =
-            self.security.iter().filter(|(id, _)| id.namespace == namespace).collect();
+        let mut security: Vec<(&NodeId, &NodeSecurity)> = self
+            .security
+            .iter()
+            .filter(|(id, _)| id.namespace == namespace)
+            .collect();
         security.sort_by(|a, b| a.0.cmp(b.0));
         let defaults: Vec<(u16, &Vec<RolePermissionType>)> = self
             .default_role_permissions
@@ -386,7 +398,9 @@ impl AddressSpace {
     pub fn namespace_snapshot_info(bytes: &[u8]) -> Result<NamespaceSnapshotInfo, AddressSpaceError> {
         let body = bytes
             .strip_prefix(NS_MAGIC.as_slice())
-            .ok_or(AddressSpaceError::Encoding(EncodingError::InvalidData("bad namespace snapshot magic")))?;
+            .ok_or(AddressSpaceError::Encoding(EncodingError::InvalidData(
+                "bad namespace snapshot magic",
+            )))?;
         let opts = snapshot_options();
         let mut dec = Decoder::new(body, &opts);
         let (uris, model, required_models) = decode_ns_header(&mut dec)?;
@@ -409,7 +423,9 @@ impl AddressSpace {
     pub fn load_namespace_snapshot(&mut self, bytes: &[u8]) -> Result<NodesetLoadSummary, AddressSpaceError> {
         let body = bytes
             .strip_prefix(NS_MAGIC.as_slice())
-            .ok_or(AddressSpaceError::Encoding(EncodingError::InvalidData("bad namespace snapshot magic")))?;
+            .ok_or(AddressSpaceError::Encoding(EncodingError::InvalidData(
+                "bad namespace snapshot magic",
+            )))?;
         let opts = snapshot_options();
         let mut dec = Decoder::new(body, &opts);
         let (uris, _model, _required) = decode_ns_header(&mut dec)?;
@@ -471,7 +487,8 @@ impl AddressSpace {
         }
         // existing nodes may hold dangling references to the new nodes (models loaded out of
         // order): do not duplicate them. Long reference lists (type nodes) are indexed once.
-        let mut indexed: HashMap<NodeId, HashSet<(NodeId, bool, NodeId), NodeHasher>, NodeHasher> = HashMap::default();
+        let mut indexed: HashMap<NodeId, HashSet<(NodeId, bool, NodeId), NodeHasher>, NodeHasher> =
+            HashMap::default();
         for (source, r) in external {
             let Some(target) = self.nodes.get_mut(&r.target) else {
                 continue; // reference to a node of a model that is not loaded
@@ -528,7 +545,9 @@ fn has_binary_body(n: &Node) -> bool {
         match v {
             Variant::ExtensionObject(eo) => matches!(eo.body, ExtensionObjectBody::Binary(_)),
             Variant::Array(a) => match &a.values {
-                ArrayValues::ExtensionObject(list) => list.iter().any(|eo| matches!(eo.body, ExtensionObjectBody::Binary(_))),
+                ArrayValues::ExtensionObject(list) => list
+                    .iter()
+                    .any(|eo| matches!(eo.body, ExtensionObjectBody::Binary(_))),
                 ArrayValues::Variant(list) => list.iter().any(variant),
                 _ => false,
             },

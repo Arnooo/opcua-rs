@@ -61,9 +61,7 @@ impl AddressSpace {
     /// namespace DefaultRolePermissions then apply, see
     /// [`effective_role_permissions`](Self::effective_role_permissions)).
     pub fn role_permissions(&self, id: &NodeId) -> Option<&[RolePermissionType]> {
-        self.security
-            .get(id)
-            .and_then(|s| s.role_permissions.as_deref())
+        self.security.get(id).and_then(|s| s.role_permissions.as_deref())
     }
 
     /// Set (or, with `None`, remove) the RolePermissions attribute of a node.
@@ -172,7 +170,8 @@ impl AddressSpace {
             return true;
         }
         let roles = self.roles_for_context(ctx);
-        roles.contains(&WellKnownRole::ConfigureAdmin.node_id()) || roles.contains(&WellKnownRole::SecurityAdmin.node_id())
+        roles.contains(&WellKnownRole::ConfigureAdmin.node_id())
+            || roles.contains(&WellKnownRole::SecurityAdmin.node_id())
     }
 
     /// `true` if the caller holds the SecurityAdmin role (administrators always do).

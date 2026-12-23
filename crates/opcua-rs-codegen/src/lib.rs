@@ -255,11 +255,13 @@ pub fn write_nodeset(
     rustfmt_config_dir: Option<&Path>,
 ) -> Result<Vec<String>, Error> {
     let (files, warnings) = generate_nodeset(opts, rustfmt_config_dir)?;
-    std::fs::create_dir_all(out_dir).map_err(|e| Error(format!("cannot create {}: {e}", out_dir.display())))?;
+    std::fs::create_dir_all(out_dir)
+        .map_err(|e| Error(format!("cannot create {}: {e}", out_dir.display())))?;
     for (name, content) in files {
         let path = out_dir.join(&name);
         if std::fs::read_to_string(&path).ok().as_deref() != Some(content.as_str()) {
-            std::fs::write(&path, content).map_err(|e| Error(format!("cannot write {}: {e}", path.display())))?;
+            std::fs::write(&path, content)
+                .map_err(|e| Error(format!("cannot write {}: {e}", path.display())))?;
         }
     }
     Ok(warnings)

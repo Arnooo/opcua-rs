@@ -120,7 +120,9 @@ fn load_order(opts: &NodesetOptions) -> Result<Vec<ModelFile>, Error> {
         dirs.push(d.to_owned());
     }
     for d in &dirs {
-        let Ok(entries) = std::fs::read_dir(d) else { continue };
+        let Ok(entries) = std::fs::read_dir(d) else {
+            continue;
+        };
         let mut files: Vec<PathBuf> = entries
             .filter_map(Result::ok)
             .map(|e| e.path())
@@ -137,7 +139,12 @@ fn load_order(opts: &NodesetOptions) -> Result<Vec<ModelFile>, Error> {
         }
     }
     let mut order: Vec<ModelFile> = Vec::new();
-    fn visit(m: &ModelFile, cands: &[ModelFile], order: &mut Vec<ModelFile>, depth: usize) -> Result<(), Error> {
+    fn visit(
+        m: &ModelFile,
+        cands: &[ModelFile],
+        order: &mut Vec<ModelFile>,
+        depth: usize,
+    ) -> Result<(), Error> {
         if depth > 32 {
             return Err(Error("model requirements too deep (cycle?)".into()));
         }
@@ -210,7 +217,13 @@ fn builtin(n: u32) -> Option<&'static str> {
 fn field_name(name: &str) -> String {
     let cleaned: String = name
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let ident = field_ident(cleaned.trim_matches('_'));
     if ident.is_empty() { "field".into() } else { ident }
@@ -285,7 +298,10 @@ impl Gen<'_> {
 
     /// The type of a field of data type `dt` in module `ns`.
     fn field_type(&self, dt: &NodeId, ns: u16) -> Result<Ty, Error> {
-        let inline = |rust: String| Ty::Inline { rust, structure: None };
+        let inline = |rust: String| Ty::Inline {
+            rust,
+            structure: None,
+        };
         if let Some(n) = dt.as_ns0_numeric() {
             match n {
                 22 => return Ok(inline("ua::ExtensionObject".into())),
@@ -347,16 +363,27 @@ impl Gen<'_> {
 
     /// `true` if structure `from` reaches `target` through fields (scalar only when
     /// `scalar_only`).
-    fn reaches(&self, from: &NodeId, target: &NodeId, scalar_only: bool, seen: &mut BTreeSet<NodeId>) -> bool {
+    fn reaches(
+        &self,
+        from: &NodeId,
+        target: &NodeId,
+        scalar_only: bool,
+        seen: &mut BTreeSet<NodeId>,
+    ) -> bool {
         if !seen.insert(from.clone()) {
             return false;
         }
-        let Some(def) = self.definition(from).0 else { return false };
+        let Some(def) = self.definition(from).0 else {
+            return false;
+        };
         def.fields.iter().flatten().any(|f| {
             if scalar_only && (f.value_rank >= 0 || f.is_optional) {
                 return false;
             }
-            let Ok(Ty::Inline { structure: Some(t), .. }) = self.field_type(&f.data_type, from.namespace) else {
+            let Ok(Ty::Inline {
+                structure: Some(t), ..
+            }) = self.field_type(&f.data_type, from.namespace)
+            else {
                 return false;
             };
             &t == target || self.reaches(&t, target, scalar_only, seen)
@@ -382,7 +409,8 @@ impl Gen<'_> {
         let mut variants: Vec<(String, i32, String)> = Vec::new();
         let mut used = BTreeSet::new();
         for f in fields {
-            let v = i32::try_from(f.value).map_err(|_| Error(format!("{name}: value {} out of range", f.value)))?;
+            let v = i32::try_from(f.value)
+                .map_err(|_| Error(format!("{name}: value {} out of range", f.value)))?;
             if variants.iter().any(|x| x.1 == v) {
                 continue; // duplicate value
             }
@@ -396,7 +424,10 @@ impl Gen<'_> {
             variants.push((ident, v, f.name.as_str().to_owned()));
         }
         self.doc(out, id, &format!("Enumeration `{name}`."));
-        w!(out, "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]");
+        w!(
+            out,
+            "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]"
+        );
         w!(out, "#[repr(i32)]");
         w!(out, "pub enum {name} {{");
         for (i, (ident, v, n)) in variants.iter().enumerate() {
@@ -410,7 +441,10 @@ impl Gen<'_> {
         w!(out);
         w!(out, "impl TryFrom<i32> for {name} {{");
         w!(out, "    type Error = ua::EncodingError;");
-        w!(out, "    fn try_from(v: i32) -> Result<Self, ua::EncodingError> {{");
+        w!(
+            out,
+            "    fn try_from(v: i32) -> Result<Self, ua::EncodingError> {{"
+        );
         w!(out, "        match v {{");
         for (ident, v, _) in &variants {
             w!(out, "            {v} => Ok(Self::{ident}),");
@@ -471,7 +505,10 @@ impl Gen<'_> {
             _ => 64,
         };
         self.doc(out, id, &format!("Option set `{name}` (bit mask)."));
-        w!(out, "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]");
+        w!(
+            out,
+            "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]"
+        );
         w!(out, "pub struct {name}(pub {int});");
         w!(out);
         w!(out, "impl {name} {{");
@@ -488,12 +525,18 @@ impl Gen<'_> {
             w!(out, "    pub const {c}: Self = Self(1 << {});", f.value);
         }
         w!(out, "    /// `true` if all bits of `other` are set.");
-        w!(out, "    pub const fn contains(self, other: Self) -> bool {{ self.0 & other.0 == other.0 }}");
+        w!(
+            out,
+            "    pub const fn contains(self, other: Self) -> bool {{ self.0 & other.0 == other.0 }}"
+        );
         w!(out, "}}");
         w!(out);
         w!(out, "impl std::ops::BitOr for {name} {{");
         w!(out, "    type Output = Self;");
-        w!(out, "    fn bitor(self, rhs: Self) -> Self {{ Self(self.0 | rhs.0) }}");
+        w!(
+            out,
+            "    fn bitor(self, rhs: Self) -> Self {{ Self(self.0 | rhs.0) }}"
+        );
         w!(out, "}}");
         w!(out);
         w!(out, "impl ua::BinaryEncode for {name} {{");
@@ -515,9 +558,18 @@ impl Gen<'_> {
     }
 
     /// Rust type, boxed flag and "nested decode" flag of a structure field.
-    fn field_rust(&self, owner: &NodeId, f: &StructureField, subtyped: bool, ns: u16) -> Result<(String, bool, bool), Error> {
+    fn field_rust(
+        &self,
+        owner: &NodeId,
+        f: &StructureField,
+        subtyped: bool,
+        ns: u16,
+    ) -> Result<(String, bool, bool), Error> {
         if f.value_rank > 1 {
-            return Err(Error(format!("field {}: multi-dimensional arrays are not supported", f.name.as_str())));
+            return Err(Error(format!(
+                "field {}: multi-dimensional arrays are not supported",
+                f.name.as_str()
+            )));
         }
         let Ty::Inline { rust, structure } = self.field_type(&f.data_type, ns)?;
         let (rust, structure) = if subtyped {
@@ -537,7 +589,13 @@ impl Gen<'_> {
         Ok((rust, boxed, nested))
     }
 
-    fn emit_struct(&self, out: &mut String, id: &NodeId, def: &StructureDefinition, ns: u16) -> Result<(), Error> {
+    fn emit_struct(
+        &self,
+        out: &mut String,
+        id: &NodeId,
+        def: &StructureDefinition,
+        ns: u16,
+    ) -> Result<(), Error> {
         let name = self.ident(id);
         let fields = def.fields.as_deref().unwrap_or_default();
         let dec_expr = |nested: bool| {
@@ -553,7 +611,8 @@ impl Gen<'_> {
                 let mut arms = Vec::new();
                 let mut used = BTreeSet::new();
                 for (i, f) in fields.iter().enumerate() {
-                    let (rust, boxed, nested) = self.field_rust(id, f, subtyped_union && f.is_optional, ns)?;
+                    let (rust, boxed, nested) =
+                        self.field_rust(id, f, subtyped_union && f.is_optional, ns)?;
                     let t = if f.value_rank >= 0 {
                         format!("Vec<{rust}>")
                     } else if boxed {
@@ -588,21 +647,33 @@ impl Gen<'_> {
                 w!(out, "            Self::Null => 0,");
                 for (v, _, _, _, array) in &arms {
                     if *array {
-                        w!(out, "            Self::{v}(v) => ua::encoding::array_byte_len(v),");
+                        w!(
+                            out,
+                            "            Self::{v}(v) => ua::encoding::array_byte_len(v),"
+                        );
                     } else {
                         w!(out, "            Self::{v}(v) => v.byte_len(),");
                     }
                 }
                 w!(out, "        }}");
                 w!(out, "    }}");
-                w!(out, "    fn encode<B: BufMut + ?Sized>(&self, buf: &mut B) -> ua::EncodingResult<()> {{");
+                w!(
+                    out,
+                    "    fn encode<B: BufMut + ?Sized>(&self, buf: &mut B) -> ua::EncodingResult<()> {{"
+                );
                 w!(out, "        match self {{");
                 w!(out, "            Self::Null => 0u32.encode(buf),");
                 for (v, _, sw, _, array) in &arms {
                     if *array {
-                        w!(out, "            Self::{v}(v) => {{ {sw}u32.encode(buf)?; ua::encoding::encode_array(v, buf) }}");
+                        w!(
+                            out,
+                            "            Self::{v}(v) => {{ {sw}u32.encode(buf)?; ua::encoding::encode_array(v, buf) }}"
+                        );
                     } else {
-                        w!(out, "            Self::{v}(v) => {{ {sw}u32.encode(buf)?; v.encode(buf) }}");
+                        w!(
+                            out,
+                            "            Self::{v}(v) => {{ {sw}u32.encode(buf)?; v.encode(buf) }}"
+                        );
                     }
                 }
                 w!(out, "        }}");
@@ -610,7 +681,10 @@ impl Gen<'_> {
                 w!(out, "}}");
                 w!(out);
                 w!(out, "impl ua::BinaryDecode for {name} {{");
-                w!(out, "    fn decode(dec: &mut ua::Decoder<'_>) -> ua::EncodingResult<Self> {{");
+                w!(
+                    out,
+                    "    fn decode(dec: &mut ua::Decoder<'_>) -> ua::EncodingResult<Self> {{"
+                );
                 w!(out, "        Ok(match u32::decode(dec)? {{");
                 w!(out, "            0 => Self::Null,");
                 for (v, _, sw, nested, array) in &arms {
@@ -665,12 +739,23 @@ impl Gen<'_> {
                     } else {
                         rust
                     };
-                    let t = if opt_bit.is_some() { format!("Option<{base}>") } else { base };
+                    let t = if opt_bit.is_some() {
+                        format!("Option<{base}>")
+                    } else {
+                        base
+                    };
                     let mut ident = field_name(f.name.as_str());
                     while !used.insert(ident.clone()) {
                         ident.push('_');
                     }
-                    fields_gen.push((ident, t, opt_bit, nested, f.value_rank >= 0, f.name.as_str().to_owned()));
+                    fields_gen.push((
+                        ident,
+                        t,
+                        opt_bit,
+                        nested,
+                        f.value_rank >= 0,
+                        f.name.as_str().to_owned(),
+                    ));
                 }
                 if bit > 32 {
                     return Err(Error(format!("{name}: more than 32 optional fields")));
@@ -695,7 +780,9 @@ impl Gen<'_> {
                         (Some(_), true) => terms.push(format!(
                             "self.{ident}.as_ref().map_or(0, |v| ua::encoding::array_byte_len(v))"
                         )),
-                        (Some(_), false) => terms.push(format!("self.{ident}.as_ref().map_or(0, |v| v.byte_len())")),
+                        (Some(_), false) => {
+                            terms.push(format!("self.{ident}.as_ref().map_or(0, |v| v.byte_len())"))
+                        }
                         (None, _) => terms.push(format!("self.{ident}.byte_len()")),
                     }
                 }
@@ -704,8 +791,15 @@ impl Gen<'_> {
                 }
                 w!(out, "        {}", terms.join(" + "));
                 w!(out, "    }}");
-                let buf = if fields_gen.is_empty() && !optional { "_buf" } else { "buf" };
-                w!(out, "    fn encode<B: BufMut + ?Sized>(&self, {buf}: &mut B) -> ua::EncodingResult<()> {{");
+                let buf = if fields_gen.is_empty() && !optional {
+                    "_buf"
+                } else {
+                    "buf"
+                };
+                w!(
+                    out,
+                    "    fn encode<B: BufMut + ?Sized>(&self, {buf}: &mut B) -> ua::EncodingResult<()> {{"
+                );
                 if optional {
                     w!(out, "        let mut mask: u32 = 0;");
                     for (ident, _, opt, _, _, _) in &fields_gen {
@@ -718,9 +812,15 @@ impl Gen<'_> {
                 for (ident, _, opt, _, array, _) in &fields_gen {
                     match (opt, array) {
                         (Some(_), true) => {
-                            w!(out, "        if let Some(v) = &self.{ident} {{ ua::encoding::encode_array(v, buf)?; }}")
+                            w!(
+                                out,
+                                "        if let Some(v) = &self.{ident} {{ ua::encoding::encode_array(v, buf)?; }}"
+                            )
                         }
-                        (Some(_), false) => w!(out, "        if let Some(v) = &self.{ident} {{ v.encode(buf)?; }}"),
+                        (Some(_), false) => w!(
+                            out,
+                            "        if let Some(v) = &self.{ident} {{ v.encode(buf)?; }}"
+                        ),
                         (None, _) => w!(out, "        self.{ident}.encode(buf)?;"),
                     }
                 }
@@ -729,8 +829,15 @@ impl Gen<'_> {
                 w!(out, "}}");
                 w!(out);
                 w!(out, "impl ua::BinaryDecode for {name} {{");
-                let dec = if fields_gen.is_empty() && !optional { "_dec" } else { "dec" };
-                w!(out, "    fn decode({dec}: &mut ua::Decoder<'_>) -> ua::EncodingResult<Self> {{");
+                let dec = if fields_gen.is_empty() && !optional {
+                    "_dec"
+                } else {
+                    "dec"
+                };
+                w!(
+                    out,
+                    "    fn decode({dec}: &mut ua::Decoder<'_>) -> ua::EncodingResult<Self> {{"
+                );
                 if optional {
                     w!(out, "        let mask = u32::decode(dec)?;");
                 }
@@ -772,11 +879,22 @@ impl Gen<'_> {
                     }
                 }
             };
-            let browse = self.node(id).map(|n| n.browse_name.name.as_str().to_owned()).unwrap_or_default();
+            let browse = self
+                .node(id)
+                .map(|n| n.browse_name.name.as_str().to_owned())
+                .unwrap_or_default();
             w!(out, "impl ua::UaStructure for {name} {{");
             w!(out, "    const TYPE_NAME: &'static str = {browse:?};");
-            w!(out, "    fn data_type_id() -> ua::NodeId {{ {} }}", id_expr(id, &ns_of(id))?);
-            w!(out, "    fn binary_encoding_id() -> ua::NodeId {{ {} }}", id_expr(enc, &ns_of(enc))?);
+            w!(
+                out,
+                "    fn data_type_id() -> ua::NodeId {{ {} }}",
+                id_expr(id, &ns_of(id))?
+            );
+            w!(
+                out,
+                "    fn binary_encoding_id() -> ua::NodeId {{ {} }}",
+                id_expr(enc, &ns_of(enc))?
+            );
             w!(out, "}}");
             w!(out);
         }
@@ -787,12 +905,21 @@ impl Gen<'_> {
     fn module(&self, ns: u16, uri: &str, source: &str) -> Result<(String, Vec<String>), Error> {
         let mut warnings = Vec::new();
         let mut out = String::new();
-        w!(out, "// This file is generated by opcua-rs-codegen from {source}.");
-        w!(out, "// Do not edit: run `cargo run -p opcua-rs-codegen -- nodeset <file> --out <dir>`.");
+        w!(
+            out,
+            "// This file is generated by opcua-rs-codegen from {source}."
+        );
+        w!(
+            out,
+            "// Do not edit: run `cargo run -p opcua-rs-codegen -- nodeset <file> --out <dir>`."
+        );
         w!(out);
         w!(out, "//! Model `{uri}`.");
         w!(out);
-        w!(out, "#![allow(unused_imports, clippy::all, non_camel_case_types, dead_code)]");
+        w!(
+            out,
+            "#![allow(unused_imports, clippy::all, non_camel_case_types, dead_code)]"
+        );
         w!(out);
         w!(out, "use bytes::BufMut;");
         w!(out, "use opcua_rs_types as ua;");
@@ -801,17 +928,35 @@ impl Gen<'_> {
         w!(out, "/// The namespace URI of the model.");
         w!(out, "pub const NAMESPACE_URI: &str = {uri:?};");
         w!(out);
-        w!(out, "/// Namespace index used by the generated NodeIds by default.");
+        w!(
+            out,
+            "/// Namespace index used by the generated NodeIds by default."
+        );
         w!(out, "pub const DEFAULT_NAMESPACE_INDEX: u16 = {ns};");
         w!(out);
-        w!(out, "static NAMESPACE_INDEX: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new({ns});");
+        w!(
+            out,
+            "static NAMESPACE_INDEX: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new({ns});"
+        );
         w!(out);
-        w!(out, "/// The namespace index of the model in the address space or session in use.");
-        w!(out, "pub fn namespace_index() -> u16 {{ NAMESPACE_INDEX.load(std::sync::atomic::Ordering::Relaxed) }}");
+        w!(
+            out,
+            "/// The namespace index of the model in the address space or session in use."
+        );
+        w!(
+            out,
+            "pub fn namespace_index() -> u16 {{ NAMESPACE_INDEX.load(std::sync::atomic::Ordering::Relaxed) }}"
+        );
         w!(out);
-        w!(out, "/// Set the namespace index of the model (after loading it, or from the server's");
+        w!(
+            out,
+            "/// Set the namespace index of the model (after loading it, or from the server's"
+        );
         w!(out, "/// NamespaceArray on the client side).");
-        w!(out, "pub fn set_namespace_index(index: u16) {{ NAMESPACE_INDEX.store(index, std::sync::atomic::Ordering::Relaxed) }}");
+        w!(
+            out,
+            "pub fn set_namespace_index(index: u16) {{ NAMESPACE_INDEX.store(index, std::sync::atomic::Ordering::Relaxed) }}"
+        );
         w!(out);
 
         let mut data_types: Vec<&Node> = self
@@ -878,13 +1023,28 @@ impl Gen<'_> {
         }
 
         // decoding by encoding id
-        w!(out, "fn boxed<T: ua::UaStructure>(dec: &mut ua::Decoder<'_>) -> ua::EncodingResult<Box<dyn ua::DynEncodable>> {{");
-        w!(out, "    T::decode(dec).map(|v| Box::new(v) as Box<dyn ua::DynEncodable>)");
+        w!(
+            out,
+            "fn boxed<T: ua::UaStructure>(dec: &mut ua::Decoder<'_>) -> ua::EncodingResult<Box<dyn ua::DynEncodable>> {{"
+        );
+        w!(
+            out,
+            "    T::decode(dec).map(|v| Box::new(v) as Box<dyn ua::DynEncodable>)"
+        );
         w!(out, "}}");
         w!(out);
-        w!(out, "/// Decode the body of an extension object whose type id is `encoding_id`, the binary");
-        w!(out, "/// encoding of a structure of this model (`None` for other ids).");
-        w!(out, "pub fn decode_body(encoding_id: &ua::NodeId, dec: &mut ua::Decoder<'_>) -> Option<ua::EncodingResult<Box<dyn ua::DynEncodable>>> {{");
+        w!(
+            out,
+            "/// Decode the body of an extension object whose type id is `encoding_id`, the binary"
+        );
+        w!(
+            out,
+            "/// encoding of a structure of this model (`None` for other ids)."
+        );
+        w!(
+            out,
+            "pub fn decode_body(encoding_id: &ua::NodeId, dec: &mut ua::Decoder<'_>) -> Option<ua::EncodingResult<Box<dyn ua::DynEncodable>>> {{"
+        );
 
         let mut numeric: Vec<(u32, String)> = Vec::new();
         let mut strings: Vec<(String, String)> = Vec::new();
@@ -905,22 +1065,34 @@ impl Gen<'_> {
             w!(out, "    let _ = (encoding_id, dec);");
             w!(out, "    None");
         } else {
-            w!(out, "    if encoding_id.namespace != namespace_index() {{ return None; }}");
+            w!(
+                out,
+                "    if encoding_id.namespace != namespace_index() {{ return None; }}"
+            );
             w!(out, "    Some(match &encoding_id.identifier {{");
             for (n, t) in &numeric {
                 w!(out, "        ua::Identifier::Numeric({n}) => boxed::<{t}>(dec),");
             }
             for (s, t) in &strings {
-                w!(out, "        ua::Identifier::String(s) if s.as_str() == {s:?} => boxed::<{t}>(dec),");
+                w!(
+                    out,
+                    "        ua::Identifier::String(s) if s.as_str() == {s:?} => boxed::<{t}>(dec),"
+                );
             }
             w!(out, "        _ => return None,");
             w!(out, "    }})");
         }
         w!(out, "}}");
         w!(out);
-        w!(out, "/// The default value of every structure of the model with a binary encoding (tests).");
+        w!(
+            out,
+            "/// The default value of every structure of the model with a binary encoding (tests)."
+        );
         w!(out, "#[doc(hidden)]");
-        w!(out, "pub fn default_values() -> Vec<Box<dyn ua::DynEncodable>> {{");
+        w!(
+            out,
+            "pub fn default_values() -> Vec<Box<dyn ua::DynEncodable>> {{"
+        );
         w!(out, "    vec![");
         for id in &structures {
             w!(out, "        Box::new({}::default()),", self.ident(id));
@@ -952,9 +1124,10 @@ impl Gen<'_> {
             .filter(|r| {
                 !r.is_forward
                     && r.target.namespace != 0
-                    && self
-                        .space
-                        .is_subtype_of(&r.reference_type, &ReferenceTypeId::HierarchicalReferences.node_id())
+                    && self.space.is_subtype_of(
+                        &r.reference_type,
+                        &ReferenceTypeId::HierarchicalReferences.node_id(),
+                    )
             })
             .map(|r| &r.target)
             .next();
@@ -983,7 +1156,10 @@ impl Gen<'_> {
             }
         }
         let mut out = String::new();
-        w!(out, "/// NodeId identifiers of the nodes of the model, by node class (namespace");
+        w!(
+            out,
+            "/// NodeId identifiers of the nodes of the model, by node class (namespace"
+        );
         w!(out, "/// [`namespace_index`]).");
         w!(out, "pub mod ids {{");
         let classes = [
@@ -1006,7 +1182,10 @@ impl Gen<'_> {
             let mut used = BTreeSet::new();
             for n in members {
                 let base = const_ident(names.get(&n.node_id).map(String::as_str).unwrap_or("Node"));
-                let base: String = base.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                let base: String = base
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .collect();
                 let base = if base.is_empty() || base.starts_with(|c: char| c.is_ascii_digit()) {
                     format!("N_{base}")
                 } else {
@@ -1036,9 +1215,13 @@ impl Gen<'_> {
 pub type GeneratedNodeset = (Vec<(String, String)>, Vec<String>);
 
 /// Generate the modules of a nodeset and of the models it requires. Deterministic.
-pub fn generate_nodeset(opts: &NodesetOptions, rustfmt_config_dir: Option<&Path>) -> Result<GeneratedNodeset, Error> {
+pub fn generate_nodeset(
+    opts: &NodesetOptions,
+    rustfmt_config_dir: Option<&Path>,
+) -> Result<GeneratedNodeset, Error> {
     let order = load_order(opts)?;
-    let mut space = AddressSpace::new_standard().map_err(|e| Error(format!("standard address space: {e}")))?;
+    let mut space =
+        AddressSpace::new_standard().map_err(|e| Error(format!("standard address space: {e}")))?;
     for m in &order {
         let xml = read(&m.path)?;
         load_nodeset_xml(&mut space, &xml).map_err(|e| Error(format!("{}: {e}", m.path.display())))?;
@@ -1063,7 +1246,10 @@ pub fn generate_nodeset(opts: &NodesetOptions, rustfmt_config_dir: Option<&Path>
     let mut warnings = Vec::new();
     let mut mod_rs = String::new();
     w!(mod_rs, "// This file is generated by opcua-rs-codegen.");
-    w!(mod_rs, "// Do not edit: run `cargo run -p opcua-rs-codegen -- nodeset <file> --out <dir>`.");
+    w!(
+        mod_rs,
+        "// Do not edit: run `cargo run -p opcua-rs-codegen -- nodeset <file> --out <dir>`."
+    );
     w!(mod_rs);
     w!(mod_rs, "//! Types and NodeIds of the companion models:");
     w!(mod_rs, "//!");

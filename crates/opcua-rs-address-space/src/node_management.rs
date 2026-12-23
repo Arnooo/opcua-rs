@@ -9,12 +9,14 @@
 //! users get `BadUserAccessDenied`. Namespace 0 cannot be modified.
 
 use opcua_rs_types::{
-    AccessLevelType, AddNodesItem, AddNodesResult, AddReferencesItem, DataTypeAttributes as UaDataTypeAttributes,
-    DataValue, DeleteNodesItem, DeleteReferencesItem, ExpandedNodeId, ExtensionObject, ExtensionObjectBody,
-    LocalizedText, MethodAttributes as UaMethodAttributes, NodeClass, NodeId, ObjectAttributes as UaObjectAttributes,
-    ObjectTypeAttributes as UaObjectTypeAttributes, PermissionType, ReferenceTypeAttributes as UaReferenceTypeAttributes,
-    StatusCode, UaStructure, VariableAttributes as UaVariableAttributes,
-    VariableTypeAttributes as UaVariableTypeAttributes, Variant, ViewAttributes as UaViewAttributes,
+    AccessLevelType, AddNodesItem, AddNodesResult, AddReferencesItem,
+    DataTypeAttributes as UaDataTypeAttributes, DataValue, DeleteNodesItem, DeleteReferencesItem,
+    ExpandedNodeId, ExtensionObject, ExtensionObjectBody, LocalizedText,
+    MethodAttributes as UaMethodAttributes, NodeClass, NodeId, ObjectAttributes as UaObjectAttributes,
+    ObjectTypeAttributes as UaObjectTypeAttributes, PermissionType,
+    ReferenceTypeAttributes as UaReferenceTypeAttributes, StatusCode, UaStructure,
+    VariableAttributes as UaVariableAttributes, VariableTypeAttributes as UaVariableTypeAttributes, Variant,
+    ViewAttributes as UaViewAttributes,
 };
 
 use crate::address_space::AddressSpace;
@@ -54,10 +56,10 @@ pub const MAX_NODE_MANAGEMENT_OPERATIONS: usize = 10_000;
 fn decode_attributes<T: UaStructure>(eo: &ExtensionObject) -> Option<T> {
     match &eo.body {
         ExtensionObjectBody::None => None,
-        _ => eo
-            .inner_as::<T>()
-            .cloned()
-            .or_else(|| eo.decode_inner::<T>(&opcua_rs_types::DecodingOptions::default()).ok()),
+        _ => eo.inner_as::<T>().cloned().or_else(|| {
+            eo.decode_inner::<T>(&opcua_rs_types::DecodingOptions::default())
+                .ok()
+        }),
     }
 }
 
@@ -83,7 +85,14 @@ struct Common {
     user_write_mask: u32,
 }
 
-fn common(m: u32, display_name: &LocalizedText, description: &LocalizedText, wm: u32, uwm: u32, name: &str) -> Common {
+fn common(
+    m: u32,
+    display_name: &LocalizedText,
+    description: &LocalizedText,
+    wm: u32,
+    uwm: u32,
+    name: &str,
+) -> Common {
     Common {
         display_name: display(m, display_name, name),
         description: if has(m, mask::DESCRIPTION) {
@@ -119,12 +128,20 @@ impl AddressSpace {
     /// Is a reference of type `rt` allowed from a `source` node to a `target` node?
     fn reference_allowed(&self, source: NodeClass, rt: &NodeId, target: NodeClass) -> bool {
         use NodeClass as C;
-        let is_type = |c: C| matches!(c, C::ObjectType | C::VariableType | C::ReferenceType | C::DataType);
+        let is_type = |c: C| {
+            matches!(
+                c,
+                C::ObjectType | C::VariableType | C::ReferenceType | C::DataType
+            )
+        };
         if self.is_subtype_of(rt, &ids::HAS_SUBTYPE) {
             return is_type(source) && source == target;
         }
         if *rt == ids::HAS_TYPE_DEFINITION {
-            return matches!((source, target), (C::Object, C::ObjectType) | (C::Variable, C::VariableType));
+            return matches!(
+                (source, target),
+                (C::Object, C::ObjectType) | (C::Variable, C::VariableType)
+            );
         }
         if is_type(target) {
             // types hang below their supertype only
@@ -137,7 +154,10 @@ impl AddressSpace {
             return match target {
                 C::Method => matches!(source, C::Object | C::ObjectType),
                 C::Object | C::Variable => {
-                    matches!(source, C::Object | C::ObjectType | C::Variable | C::VariableType | C::View)
+                    matches!(
+                        source,
+                        C::Object | C::ObjectType | C::Variable | C::VariableType | C::View
+                    )
                 }
                 _ => false,
             };
@@ -203,7 +223,9 @@ impl AddressSpace {
             .local_id(&item.parent_node_id)
             .filter(|p| self.nodes.contains_key(p))
             .ok_or(StatusCode::BAD_PARENT_NODE_ID_INVALID)?;
-        let parent_class = self.class_of(&parent).ok_or(StatusCode::BAD_PARENT_NODE_ID_INVALID)?;
+        let parent_class = self
+            .class_of(&parent)
+            .ok_or(StatusCode::BAD_PARENT_NODE_ID_INVALID)?;
         let rt = item.reference_type_id.clone();
         self.check_reference_type(&rt)?;
         if !self.is_subtype_of(&rt, &ids::HIERARCHICAL_REFERENCES) {
@@ -283,7 +305,14 @@ impl AddressSpace {
                     None => return Err(invalid),
                 };
                 let m = a.specified_attributes;
-                let c = common(m, &a.display_name, &a.description, a.write_mask, a.user_write_mask, &name);
+                let c = common(
+                    m,
+                    &a.display_name,
+                    &a.description,
+                    a.write_mask,
+                    a.user_write_mask,
+                    &name,
+                );
                 let td = type_definition.unwrap_or(ids::BASE_OBJECT_TYPE);
                 let id = self
                     .instantiate(
@@ -307,13 +336,23 @@ impl AddressSpace {
             NodeClass::Variable => {
                 let a: UaVariableAttributes = match decode_attributes(attrs) {
                     Some(a) => a,
-                    None if matches!(attrs.body, ExtensionObjectBody::None) => UaVariableAttributes::default(),
+                    None if matches!(attrs.body, ExtensionObjectBody::None) => {
+                        UaVariableAttributes::default()
+                    }
                     None => return Err(invalid),
                 };
                 let m = a.specified_attributes;
-                let c = common(m, &a.display_name, &a.description, a.write_mask, a.user_write_mask, &name);
+                let c = common(
+                    m,
+                    &a.display_name,
+                    &a.description,
+                    a.write_mask,
+                    a.user_write_mask,
+                    &name,
+                );
                 let td = type_definition.unwrap_or(ids::BASE_DATA_VARIABLE_TYPE);
-                let data_type = (has(m, mask::DATA_TYPE) && !a.data_type.is_null()).then(|| a.data_type.clone());
+                let data_type =
+                    (has(m, mask::DATA_TYPE) && !a.data_type.is_null()).then(|| a.data_type.clone());
                 if let Some(dt) = &data_type
                     && !self.is_data_type(dt)
                 {
@@ -326,10 +365,12 @@ impl AddressSpace {
                     None
                 };
                 let value = if has(m, mask::VALUE) && !matches!(a.value, Variant::Empty) {
-                    let dt = data_type.clone().or_else(|| match self.nodes.get(&td).map(|n| &n.kind) {
-                        Some(NodeKind::VariableType(t)) => Some(t.data_type.clone()),
-                        _ => None,
-                    });
+                    let dt = data_type
+                        .clone()
+                        .or_else(|| match self.nodes.get(&td).map(|n| &n.kind) {
+                            Some(NodeKind::VariableType(t)) => Some(t.data_type.clone()),
+                            _ => None,
+                        });
                     let rank = value_rank.or_else(|| match self.nodes.get(&td).map(|n| &n.kind) {
                         Some(NodeKind::VariableType(t)) => Some(t.value_rank),
                         _ => None,
@@ -426,7 +467,14 @@ impl AddressSpace {
                 let a = get!(UaMethodAttributes);
                 let m = a.specified_attributes;
                 (
-                    common(m, &a.display_name, &a.description, a.write_mask, a.user_write_mask, name),
+                    common(
+                        m,
+                        &a.display_name,
+                        &a.description,
+                        a.write_mask,
+                        a.user_write_mask,
+                        name,
+                    ),
                     NodeKind::Method(MethodAttributes {
                         executable: none || !has(m, mask::EXECUTABLE) || a.executable,
                         user_executable: none || !has(m, mask::USER_EXECUTABLE) || a.user_executable,
@@ -438,7 +486,14 @@ impl AddressSpace {
                 let a = get!(UaObjectTypeAttributes);
                 let m = a.specified_attributes;
                 (
-                    common(m, &a.display_name, &a.description, a.write_mask, a.user_write_mask, name),
+                    common(
+                        m,
+                        &a.display_name,
+                        &a.description,
+                        a.write_mask,
+                        a.user_write_mask,
+                        name,
+                    ),
                     NodeKind::ObjectType(ObjectTypeAttributes {
                         is_abstract: has(m, mask::IS_ABSTRACT) && a.is_abstract,
                     }),
@@ -455,9 +510,20 @@ impl AddressSpace {
                 } else {
                     NodeId::numeric(0, 24)
                 };
-                let value_rank = if has(m, mask::VALUE_RANK) { a.value_rank } else { -2 };
+                let value_rank = if has(m, mask::VALUE_RANK) {
+                    a.value_rank
+                } else {
+                    -2
+                };
                 (
-                    common(m, &a.display_name, &a.description, a.write_mask, a.user_write_mask, name),
+                    common(
+                        m,
+                        &a.display_name,
+                        &a.description,
+                        a.write_mask,
+                        a.user_write_mask,
+                        name,
+                    ),
                     NodeKind::VariableType(VariableTypeAttributes {
                         value: if has(m, mask::VALUE) && !matches!(a.value, Variant::Empty) {
                             DataValue::new(a.value.clone())
@@ -479,12 +545,20 @@ impl AddressSpace {
                 let a = get!(UaReferenceTypeAttributes);
                 let m = a.specified_attributes;
                 (
-                    common(m, &a.display_name, &a.description, a.write_mask, a.user_write_mask, name),
+                    common(
+                        m,
+                        &a.display_name,
+                        &a.description,
+                        a.write_mask,
+                        a.user_write_mask,
+                        name,
+                    ),
                     NodeKind::ReferenceType(ReferenceTypeAttributes {
                         is_abstract: has(m, mask::IS_ABSTRACT) && a.is_abstract,
                         symmetric: has(m, mask::SYMMETRIC) && a.symmetric,
-                        inverse_name: (has(m, mask::INVERSE_NAME) && !a.inverse_name.text.as_str().is_empty())
-                            .then(|| a.inverse_name.clone()),
+                        inverse_name: (has(m, mask::INVERSE_NAME)
+                            && !a.inverse_name.text.as_str().is_empty())
+                        .then(|| a.inverse_name.clone()),
                     }),
                 )
             }
@@ -492,7 +566,14 @@ impl AddressSpace {
                 let a = get!(UaDataTypeAttributes);
                 let m = a.specified_attributes;
                 (
-                    common(m, &a.display_name, &a.description, a.write_mask, a.user_write_mask, name),
+                    common(
+                        m,
+                        &a.display_name,
+                        &a.description,
+                        a.write_mask,
+                        a.user_write_mask,
+                        name,
+                    ),
                     NodeKind::DataType(DataTypeAttributes {
                         is_abstract: has(m, mask::IS_ABSTRACT) && a.is_abstract,
                         definition: None,
@@ -503,10 +584,21 @@ impl AddressSpace {
                 let a = get!(UaViewAttributes);
                 let m = a.specified_attributes;
                 (
-                    common(m, &a.display_name, &a.description, a.write_mask, a.user_write_mask, name),
+                    common(
+                        m,
+                        &a.display_name,
+                        &a.description,
+                        a.write_mask,
+                        a.user_write_mask,
+                        name,
+                    ),
                     NodeKind::View(ViewAttributes {
                         contains_no_loops: has(m, mask::CONTAINS_NO_LOOPS) && a.contains_no_loops,
-                        event_notifier: if has(m, mask::EVENT_NOTIFIER) { a.event_notifier } else { 0 },
+                        event_notifier: if has(m, mask::EVENT_NOTIFIER) {
+                            a.event_notifier
+                        } else {
+                            0
+                        },
                     }),
                 )
             }
@@ -537,9 +629,15 @@ impl AddressSpace {
             .collect()
     }
 
-    fn add_references_item(&mut self, item: &AddReferencesItem, ctx: &AccessContext) -> Result<(), StatusCode> {
+    fn add_references_item(
+        &mut self,
+        item: &AddReferencesItem,
+        ctx: &AccessContext,
+    ) -> Result<(), StatusCode> {
         let source = &item.source_node_id;
-        let source_class = self.class_of(source).ok_or(StatusCode::BAD_SOURCE_NODE_ID_INVALID)?;
+        let source_class = self
+            .class_of(source)
+            .ok_or(StatusCode::BAD_SOURCE_NODE_ID_INVALID)?;
         let rt = &item.reference_type_id;
         self.check_reference_type(rt)?;
         if (!item.target_server_uri.is_null() && !item.target_server_uri.as_str().is_empty())
@@ -550,7 +648,9 @@ impl AddressSpace {
         let target = self
             .local_id(&item.target_node_id)
             .ok_or(StatusCode::BAD_TARGET_NODE_ID_INVALID)?;
-        let target_class = self.class_of(&target).ok_or(StatusCode::BAD_TARGET_NODE_ID_INVALID)?;
+        let target_class = self
+            .class_of(&target)
+            .ok_or(StatusCode::BAD_TARGET_NODE_ID_INVALID)?;
         if item.target_node_class != NodeClass::Unspecified && item.target_node_class != target_class {
             return Err(StatusCode::BAD_NODE_CLASS_INVALID);
         }
@@ -559,15 +659,23 @@ impl AddressSpace {
         } else {
             (target_class, source_class)
         };
-        let (src, tgt) = if item.is_forward { (source, &target) } else { (&target, source) };
+        let (src, tgt) = if item.is_forward {
+            (source, &target)
+        } else {
+            (&target, source)
+        };
         if self.is_subtype_of(rt, &ids::HAS_SUBTYPE) || *rt == ids::HAS_TYPE_DEFINITION {
             if !self.reference_allowed(src_class, rt, tgt_class) {
                 return Err(StatusCode::BAD_REFERENCE_NOT_ALLOWED);
             }
-            if *rt == ids::HAS_TYPE_DEFINITION && self.nodes.get(src).and_then(|n| n.type_definition()).is_some() {
+            if *rt == ids::HAS_TYPE_DEFINITION
+                && self.nodes.get(src).and_then(|n| n.type_definition()).is_some()
+            {
                 return Err(StatusCode::BAD_REFERENCE_NOT_ALLOWED);
             }
-            if self.is_subtype_of(rt, &ids::HAS_SUBTYPE) && (self.supertype(tgt).is_some() || self.is_subtype_of(src, tgt)) {
+            if self.is_subtype_of(rt, &ids::HAS_SUBTYPE)
+                && (self.supertype(tgt).is_some() || self.is_subtype_of(src, tgt))
+            {
                 // a type has one supertype; no cycles
                 return Err(StatusCode::BAD_REFERENCE_NOT_ALLOWED);
             }
@@ -640,7 +748,9 @@ impl AddressSpace {
             let parents = self.nodes.get(&c).map_or(0, |t| {
                 t.references
                     .iter()
-                    .filter(|x| !x.is_forward && self.is_subtype_of(&x.reference_type, &ids::HIERARCHICAL_REFERENCES))
+                    .filter(|x| {
+                        !x.is_forward && self.is_subtype_of(&x.reference_type, &ids::HIERARCHICAL_REFERENCES)
+                    })
                     .count()
             });
             if parents <= 1 && c.namespace != 0 {
@@ -675,7 +785,11 @@ impl AddressSpace {
     /// (remote target), `BadUserAccessDenied` (no RemoveReference permission, or a reference
     /// between two namespace 0 nodes), `BadNotFound` (no such reference). With
     /// `delete_bidirectional` the opposite direction stored on the target is removed too.
-    pub fn delete_references(&mut self, items: &[DeleteReferencesItem], ctx: &AccessContext) -> Vec<StatusCode> {
+    pub fn delete_references(
+        &mut self,
+        items: &[DeleteReferencesItem],
+        ctx: &AccessContext,
+    ) -> Vec<StatusCode> {
         if items.len() > MAX_NODE_MANAGEMENT_OPERATIONS {
             return vec![StatusCode::BAD_TOO_MANY_OPERATIONS; items.len()];
         }
@@ -688,7 +802,11 @@ impl AddressSpace {
             .collect()
     }
 
-    fn delete_references_item(&mut self, item: &DeleteReferencesItem, ctx: &AccessContext) -> Result<(), StatusCode> {
+    fn delete_references_item(
+        &mut self,
+        item: &DeleteReferencesItem,
+        ctx: &AccessContext,
+    ) -> Result<(), StatusCode> {
         let source = &item.source_node_id;
         if !self.nodes.contains_key(source) {
             return Err(StatusCode::BAD_SOURCE_NODE_ID_INVALID);
