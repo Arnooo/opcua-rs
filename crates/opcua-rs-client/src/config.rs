@@ -280,7 +280,8 @@ impl ClientBuilder {
         self
     }
 
-    /// Pick the most secure endpoint offered by the server.
+    /// Pick the most secure endpoint offered by the server; with a client certificate
+    /// ([`pki_dir`](Self::pki_dir)), never one without security.
     pub fn security_auto(mut self) -> Self {
         self.config.security = SecurityChoice::Auto;
         self

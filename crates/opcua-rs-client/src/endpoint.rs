@@ -26,7 +26,7 @@ fn is_tcp(e: &EndpointDescription) -> bool {
             .is_some_and(|s| s.eq_ignore_ascii_case("opc.tcp://"))
 }
 
-fn mode_rank(m: MessageSecurityMode) -> u8 {
+pub(crate) fn mode_rank(m: MessageSecurityMode) -> u8 {
     match m {
         MessageSecurityMode::None => 0,
         MessageSecurityMode::Sign => 1,
@@ -42,6 +42,36 @@ fn policy_rank(p: SecurityPolicy) -> u8 {
         SecurityPolicy::Aes256Sha256RsaPss => 3,
         // at equal security level the RSA policies are preferred (widest support)
         SecurityPolicy::EccNistP256 | SecurityPolicy::EccNistP384 => 0,
+    }
+}
+
+/// Order of the endpoints with [`SecurityChoice::Auto`].
+fn preference(e: &EndpointDescription, p: SecurityPolicy, m: MessageSecurityMode) -> (u8, u8, u8) {
+    (e.security_level, mode_rank(m), policy_rank(p))
+}
+
+/// Checks the endpoint selected in the answer of GetEndpoints, which is not protected, against
+/// the list received on the secure channel (CreateSession): it is offered and, with
+/// [`SecurityChoice::Auto`], no better one was hidden.
+pub(crate) fn is_confirmed(
+    authentic: &[EndpointDescription],
+    security: SecurityChoice,
+    token_type: UserTokenType,
+    selected: (SecurityPolicy, MessageSecurityMode),
+) -> bool {
+    let offered = authentic
+        .iter()
+        .filter(|e| endpoint_security(e) == Some(selected))
+        .map(|e| preference(e, selected.0, selected.1))
+        .max();
+    let Some(offered) = offered else { return false };
+    if security != SecurityChoice::Auto {
+        return true;
+    }
+    match select_endpoint(authentic, security, token_type, true) {
+        Ok(best) => endpoint_security(&best).is_some_and(|(p, m)| preference(&best, p, m) <= offered),
+        // none for this user: ActivateSession will tell
+        Err(_) => true,
     }
 }
 
@@ -86,8 +116,9 @@ pub fn token_security_policy(
 /// Only `opc.tcp` endpoints with a supported policy are considered, and only those offering
 /// a user token policy for `token_type`. With [`SecurityChoice::Fixed`], the policy and
 /// mode must match; with [`SecurityChoice::Auto`], the endpoint with the highest
-/// `securityLevel` wins, then the strongest mode, then the strongest policy. Without a
-/// client certificate (`has_certificate == false`) only `None` endpoints are eligible.
+/// `securityLevel` wins, then the strongest mode, then the strongest policy. Endpoints without
+/// security are only eligible without a client certificate (`has_certificate == false`), and
+/// they are then the only ones: the list comes from an unprotected GetEndpoints.
 pub fn select_endpoint(
     endpoints: &[EndpointDescription],
     security: SecurityChoice,
@@ -103,7 +134,7 @@ pub fn select_endpoint(
         .iter()
         .filter(|(_, p, m)| match security {
             SecurityChoice::Fixed(fp, fm) => *p == fp && *m == fm,
-            SecurityChoice::Auto => has_certificate || p.is_none(),
+            SecurityChoice::Auto => has_certificate != p.is_none(),
         })
         .collect();
     if matching.is_empty() {
@@ -122,7 +153,7 @@ pub fn select_endpoint(
         .collect();
     let best = with_token
         .iter()
-        .max_by_key(|(e, p, m)| (e.security_level, mode_rank(*m), policy_rank(*p)))
+        .max_by_key(|(e, p, m)| preference(e, *p, *m))
         .ok_or_else(|| {
             ClientError::Config(format!(
                 "no matching endpoint offers a {token_type:?} user token policy"
@@ -276,6 +307,13 @@ mod tests {
             e.security_policy_uri.as_str(),
             SecurityPolicy::Basic256Sha256.uri()
         );
+        // never None with a certificate, whatever the levels
+        let mut lies = sample();
+        lies[0].security_level = 255;
+        let e = select_endpoint(&lies, SecurityChoice::Auto, UserTokenType::Anonymous, true).unwrap();
+        assert_ne!(e.security_policy_uri.as_str(), SecurityPolicy::None.uri());
+        lies.truncate(1);
+        assert!(select_endpoint(&lies, SecurityChoice::Auto, UserTokenType::Anonymous, true).is_err());
         // without certificate: None only
         let e = select_endpoint(&sample(), SecurityChoice::Auto, UserTokenType::Anonymous, false).unwrap();
         assert_eq!(e.security_policy_uri.as_str(), SecurityPolicy::None.uri());

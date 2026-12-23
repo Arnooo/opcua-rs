@@ -9,7 +9,6 @@ use opcua_rs_crypto::{
 };
 use opcua_rs_secure_channel::{
     ChannelSecurity, ClientChannel, ClientChannelConfig, MessageSecurityMode, SecurityPolicy,
-    security_mode_to_wire,
 };
 use opcua_rs_transport::parse_endpoint_url;
 use opcua_rs_types::additional_header::{EcdhKey, ecdh_policy_uri_header, read_ecdh_key};
@@ -22,7 +21,7 @@ use opcua_rs_types::{
 use parking_lot::Mutex;
 
 use crate::config::{ClientBuilder, ClientConfig};
-use crate::endpoint::{endpoint_security, select_endpoint};
+use crate::endpoint::{endpoint_security, is_confirmed, select_endpoint};
 use crate::error::{ClientError, ClientResult};
 use crate::identity::{TokenContext, build_identity_token, client_signature, verify_server_signature};
 use crate::session::Session;
@@ -470,13 +469,17 @@ impl ClientInner {
                 &client_nonce,
                 &r.server_signature,
             )?;
-            // the endpoint list must still offer what was selected (downgrade protection)
+            // the endpoint list must still offer what was selected, and nothing better when the
+            // choice was free (downgrade protection)
             if let Some(eps) = r.server_endpoints.as_ref().filter(|e| !e.is_empty())
-                && !eps.iter().any(|e| {
-                    e.security_policy_uri == c.endpoint.security_policy_uri
-                        && e.security_mode == security_mode_to_wire(c.mode)
-                })
+                && !is_confirmed(
+                    eps,
+                    self.config.security,
+                    self.config.identity.token_type(),
+                    (c.policy, c.mode),
+                )
             {
+                tracing::warn!("the endpoints announced by GetEndpoints are not those of the server");
                 return Err(ClientError::Status(StatusCode::BAD_SECURITY_CHECKS_FAILED));
             }
         }
