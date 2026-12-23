@@ -258,3 +258,31 @@ fn shelving_needs_the_rights_on_the_alarm() {
     let operator = AccessContext::anonymous().with_roles(vec![WellKnownRole::Operator.node_id()]);
     assert_eq!(call(&operator), Ok(vec![]));
 }
+
+/// A few types with nested mandatory members make thousands of nodes for each instance: the
+/// clients cannot fill the memory with them.
+#[test]
+fn clients_add_a_limited_number_of_nodes() {
+    let (mut s, ns) = space();
+    let limit = s.node_count() + 5;
+    s.set_client_node_limit(limit);
+    let parent = ObjectId::ObjectsFolder.node_id();
+    let results: Vec<StatusCode> = (0..10)
+        .map(|i| {
+            let item = AddNodesItem {
+                parent_node_id: ExpandedNodeId::new(parent.clone()),
+                reference_type_id: ReferenceTypeId::Organizes.into(),
+                browse_name: QualifiedName::new(ns, format!("Node{i}")),
+                node_class: NodeClass::Object,
+                type_definition: ExpandedNodeId::new(ObjectTypeId::FolderType.node_id()),
+                ..Default::default()
+            };
+            s.add_nodes(&[item], &configure_admin())[0].status_code
+        })
+        .collect();
+    let added = results.iter().filter(|r| r.is_good()).count();
+    assert_eq!(added, 5);
+    assert_eq!(results[9], StatusCode::BAD_RESOURCE_UNAVAILABLE);
+    // the application is not limited
+    object(&mut s, ns, "Object");
+}

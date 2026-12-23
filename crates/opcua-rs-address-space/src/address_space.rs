@@ -23,6 +23,9 @@ pub(crate) type NodeMap<V> = HashMap<NodeId, V, NodeHasher>;
 /// First numeric identifier generated for new nodes of a namespace (like node-opcua).
 pub(crate) const FIRST_GENERATED_ID: u32 = 1000;
 
+/// Default of [`AddressSpace::set_client_node_limit`].
+const DEFAULT_CLIENT_NODE_LIMIT: usize = 1_000_000;
+
 /// Maximum depth followed when walking a type hierarchy (protects against cycles).
 const MAX_TYPE_DEPTH: usize = 64;
 
@@ -58,6 +61,8 @@ pub struct AddressSpace {
     pub(crate) events: crate::events::EventHub,
     /// Conditions and alarms.
     pub(crate) alarms: crate::alarms::AlarmRegistry,
+    /// Nodes beyond which the AddNodes service is refused.
+    pub(crate) client_node_limit: usize,
 }
 
 impl fmt::Debug for AddressSpace {
@@ -93,6 +98,7 @@ impl AddressSpace {
             role_revision: 0,
             events: crate::events::EventHub::default(),
             alarms: crate::alarms::AlarmRegistry::default(),
+            client_node_limit: DEFAULT_CLIENT_NODE_LIMIT,
         }
     }
 
@@ -171,6 +177,12 @@ impl AddressSpace {
     /// Number of nodes.
     pub fn node_count(&self) -> usize {
         self.nodes.len()
+    }
+
+    /// Number of nodes, those of the application included, from which the AddNodes service answers
+    /// `BadResourceUnavailable` (default 1 000 000; an instance being made may exceed it).
+    pub fn set_client_node_limit(&mut self, nodes: usize) {
+        self.client_node_limit = nodes;
     }
 
     /// Iterate over all nodes (arbitrary order).

@@ -294,6 +294,9 @@ impl AddressSpace {
         {
             return Err(StatusCode::BAD_USER_ACCESS_DENIED);
         }
+        if self.nodes.len() >= self.client_node_limit {
+            return Err(StatusCode::BAD_RESOURCE_UNAVAILABLE);
+        }
         let ns = match &requested {
             Some(id) => id.namespace,
             None => self.own_namespace().ok_or(StatusCode::BAD_NODE_ID_REJECTED)?,
