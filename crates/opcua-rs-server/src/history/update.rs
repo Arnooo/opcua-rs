@@ -107,7 +107,11 @@ impl Request<'_> {
         node: &NodeId,
         permission: PermissionType,
     ) -> Result<std::sync::Arc<dyn super::HistoryEventSource>, StatusCode> {
-        self.space.read().check_permission(node, self.ctx, permission)?;
+        {
+            let space = self.space.read();
+            space.check_channel_access(node, self.ctx, false)?;
+            space.check_permission(node, self.ctx, permission)?;
+        }
         self.manager
             .event_sources
             .read()
@@ -133,9 +137,10 @@ impl Request<'_> {
             PerformUpdateType::Remove => (None, PermissionType::DELETE_HISTORY),
         };
         // a status for the values refused without asking the storage
+        let h;
         let checked: Vec<Result<(), StatusCode>> = {
             let space = self.space.read();
-            space.check_history_access(node, self.ctx, Some(permission))?;
+            h = self.manager.check(&space, self.ctx, node, Some(permission))?;
             self.check_count(values.len())?;
             let v = space
                 .find_node(node)
@@ -159,7 +164,6 @@ impl Request<'_> {
                 })
                 .collect()
         };
-        let h = self.manager.node(node)?;
         h.recorder.flush();
         let accepted: Vec<DataValue> = values
             .iter()
@@ -192,13 +196,11 @@ impl Request<'_> {
 
     fn delete_range(&self, d: &DeleteRawModifiedDetails) -> Result<HistoryUpdateResult, StatusCode> {
         let node = &d.node_id;
-        self.space
-            .read()
-            .check_history_access(node, self.ctx, Some(PermissionType::DELETE_HISTORY))?;
+        let delete = Some(PermissionType::DELETE_HISTORY);
+        let h = self.manager.check(&self.space.read(), self.ctx, node, delete)?;
         if d.start_time.is_null() || d.end_time.is_null() || d.start_time > d.end_time {
             return Err(StatusCode::BAD_INVALID_ARGUMENT);
         }
-        let h = self.manager.node(node)?;
         h.recorder.flush();
         // the end is excluded, unless both times are equal
         let end = if d.start_time == d.end_time {
@@ -218,11 +220,9 @@ impl Request<'_> {
     }
 
     fn delete_at(&self, node: &NodeId, times: &[DateTime]) -> Result<HistoryUpdateResult, StatusCode> {
-        self.space
-            .read()
-            .check_history_access(node, self.ctx, Some(PermissionType::DELETE_HISTORY))?;
+        let delete = Some(PermissionType::DELETE_HISTORY);
+        let h = self.manager.check(&self.space.read(), self.ctx, node, delete)?;
         self.check_count(times.len())?;
-        let h = self.manager.node(node)?;
         h.recorder.flush();
         let results = h
             .storage()

@@ -34,6 +34,7 @@ opcua-rs-client = { workspace = true, optional = true }
 
 [dev-dependencies]
 futures = { workspace = true }
+opcua-rs-address-space = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
 
@@ -51,3 +52,7 @@ required-features = ["server"]
 [[example]]
 name = "client"
 required-features = ["client"]
+
+[[test]]
+name = "end_to_end"
+required-features = ["server", "client"]

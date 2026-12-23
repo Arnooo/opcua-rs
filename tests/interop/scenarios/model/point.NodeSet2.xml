@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <NamespaceUris><Uri>urn:opcua-rs:point</Uri></NamespaceUris>
+  <Models>
+    <Model ModelUri="urn:opcua-rs:point" Version="1.0.0" PublicationDate="2026-01-01T00:00:00Z">
+      <RequiredModel ModelUri="http://opcfoundation.org/UA/" Version="1.05.02" PublicationDate="2022-11-01T00:00:00Z"/>
+    </Model>
+  </Models>
+  <UADataType NodeId="ns=1;i=1" BrowseName="1:Point">
+    <DisplayName>Point</DisplayName>
+    <References>
+      <Reference ReferenceType="i=45" IsForward="false">i=22</Reference>
+      <Reference ReferenceType="i=38">ns=1;i=2</Reference>
+    </References>
+    <Definition Name="1:Point">
+      <Field Name="X" DataType="i=11"/><Field Name="Y" DataType="i=11"/><Field Name="Label" DataType="i=12"/>
+    </Definition>
+  </UADataType>
+  <UAObject NodeId="ns=1;i=2" BrowseName="Default Binary" SymbolicName="DefaultBinary">
+    <DisplayName>Default Binary</DisplayName>
+    <References>
+      <Reference ReferenceType="i=38" IsForward="false">ns=1;i=1</Reference>
+      <Reference ReferenceType="i=40">i=76</Reference>
+    </References>
+  </UAObject>
+</UANodeSet>

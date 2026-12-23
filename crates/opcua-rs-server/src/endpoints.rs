@@ -1,6 +1,5 @@
 //! Endpoint descriptions and user token policies (node-opcua `OPCUAServerEndPoint`).
 
-use opcua_rs_crypto::Certificate;
 use opcua_rs_secure_channel::{MessageSecurityMode, SecurityPolicy, security_mode_to_wire};
 use opcua_rs_types::{
     ApplicationDescription, ApplicationType, ByteString, EndpointDescription, LocalizedText, UaString,
@@ -8,6 +7,7 @@ use opcua_rs_types::{
 };
 
 use crate::config::ServerConfig;
+use crate::identities::OwnIdentities;
 
 /// Transport profile of OPC UA TCP binary.
 pub const TRANSPORT_PROFILE_URI: &str = "http://opcfoundation.org/UA-Profile/Transport/uatcp-uasc-uabinary";
@@ -21,7 +21,7 @@ fn policy_strength(p: SecurityPolicy) -> u8 {
         SecurityPolicy::Basic256Sha256 => 3,
         SecurityPolicy::Aes128Sha256RsaOaep => 2,
         SecurityPolicy::Aes256Sha256RsaPss => 4,
-        // below the RSA policies: user tokens of ECC policies need the ECDHKey header exchange
+        // below the RSA policies, which every client supports
         SecurityPolicy::EccNistP256 | SecurityPolicy::EccNistP384 => 1,
     }
 }
@@ -54,13 +54,14 @@ pub fn application_description(config: &ServerConfig, discovery_url: &str) -> Ap
 }
 
 /// The secure policy used to protect user secrets on endpoints without security: the
-/// strongest configured secure policy, `None` if the server has no secure endpoint.
+/// strongest configured RSA policy (the ECC ones need the key exchange of an ECC channel),
+/// `None` if there is none.
 fn token_security_policy(config: &ServerConfig) -> SecurityPolicy {
     config
         .security
         .iter()
         .map(|(p, _)| *p)
-        .filter(|p| !p.is_none())
+        .filter(|p| !p.is_none() && !p.is_ecc())
         .max_by_key(|p| match p {
             // Basic256Sha256 is the most widely supported policy for user tokens
             SecurityPolicy::Basic256Sha256 => 10,
@@ -107,17 +108,18 @@ pub fn user_token_policies(config: &ServerConfig, endpoint_policy: SecurityPolic
 pub fn endpoint_descriptions(
     config: &ServerConfig,
     url: &str,
-    certificate: Option<&Certificate>,
+    identities: &OwnIdentities,
 ) -> Vec<EndpointDescription> {
     let server = application_description(config, url);
-    let cert = certificate.map_or_else(ByteString::null, |c| ByteString::from(c.to_der()));
     config
         .security
         .iter()
         .map(|&(policy, mode)| EndpointDescription {
             endpoint_url: url.into(),
             server: server.clone(),
-            server_certificate: cert.clone(),
+            server_certificate: identities
+                .for_channel(policy)
+                .map_or_else(ByteString::null, |i| ByteString::from(i.certificate.to_der())),
             security_mode: security_mode_to_wire(mode),
             security_policy_uri: policy.uri().into(),
             user_identity_tokens: Some(user_token_policies(config, policy)),

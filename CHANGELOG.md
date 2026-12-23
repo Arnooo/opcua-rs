@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/) (0.x: minor versions may break the API).
 
-## [0.2.0] — unreleased
+## [Unreleased] — 0.2
 
 ### Added
 
@@ -15,6 +15,25 @@ All notable changes to this project are documented in this file. The format foll
   (`Server::history()`, feature `history-sqlite`); client helpers (`Session::history_*`).
 - Address space: `set_value_observer`, `set_historizing`, `set_access_levels`,
   `check_history_access`.
+- **ECC sessions** (ECC_nistP256, ECC_nistP384) in the server and the client: one own certificate per
+  key type, `ECDHPolicyUri` / `ECDHKey` additional headers, `EccEncryptedSecret` passwords.
+- **Server**: roles (`role_mapping`, `Authenticator::roles`, `UserStore::set_user_roles`, opt-in RoleSet
+  methods), AccessRestrictions, opt-in NodeManagement services and `ServerHandle::model_changes`,
+  session / security / subscription diagnostics with `EnabledFlag`, `channel_timeouts`,
+  `ServerLimits::max_total_request_memory`.
+- **Client**: node management, `find_servers`, `register_nodes`, `Subscription::{modify,
+  set_publishing_mode, modify_items, set_monitoring_mode}`, custom structures (`type_dictionary`,
+  `read_dynamic_value`, `write_structure`).
+
+### Changed
+
+- Server: channels without an activated session are closed after 30 s; an anonymous subscription is
+  transferred to the same client application only; values queued for the previous user of a session
+  are dropped when the user changes.
+- Session and subscription diagnostics are readable by administrators only by default.
+- Breaking for struct literals and patterns without `..`: `AccessContext`, `MethodContext`,
+  `RoleClaims`, `IncomingRequest`, `identity::TokenContext`, `ServerLimits`, `ServerConfig`.
+  `Subscription::options()` returns a value instead of a reference.
 
 ## [0.1.0] — unreleased
 

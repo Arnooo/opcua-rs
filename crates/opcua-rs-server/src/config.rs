@@ -4,9 +4,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use opcua_rs_address_space::IdentityCriteria;
 use opcua_rs_crypto::{Certificate, PkiOptions, PrivateKey};
 use opcua_rs_secure_channel::{MessageSecurityMode, SecurityPolicy};
-use opcua_rs_types::DateTime;
+use opcua_rs_types::{DateTime, NodeId};
 
 use crate::auth::{Authenticator, X509Authenticator};
 
@@ -84,6 +85,12 @@ pub struct ServerLimits {
     pub max_nodes_per_translate_browse_paths: usize,
     /// Nodes per RegisterNodes / UnregisterNodes.
     pub max_nodes_per_register_nodes: usize,
+    /// Nodes or references per AddNodes / AddReferences / DeleteNodes / DeleteReferences.
+    pub max_nodes_per_node_management: usize,
+    /// Memory of the requests being received, decoded and processed by the whole server, all
+    /// connections included (bytes; 0 = no limit). When it is exhausted, requests are answered
+    /// `BadOutOfMemory` until others complete.
+    pub max_total_request_memory: usize,
     /// Largest request message accepted (bytes, also the transport MaxMessageSize).
     pub max_request_size: u32,
     /// Lower bound of the revised session timeout.
@@ -130,6 +137,8 @@ impl Default for ServerLimits {
             max_nodes_per_method_call: 1_000,
             max_nodes_per_translate_browse_paths: 1_000,
             max_nodes_per_register_nodes: 1_000,
+            max_nodes_per_node_management: 1_000,
+            max_total_request_memory: 512 * 1024 * 1024,
             max_request_size: 16 * 1024 * 1024,
             min_session_timeout: Duration::from_secs(10),
             max_session_timeout: Duration::from_secs(3600),
@@ -169,6 +178,10 @@ pub struct ServerConfig {
     pub pki_options: PkiOptions,
     /// Explicit certificate and key (instead of the PKI own certificate).
     pub certificate: Option<(Arc<Certificate>, Arc<PrivateKey>)>,
+    /// Own certificates and keys of other key types (ECC P-256 / P-384), used with an explicit
+    /// [`certificate`](Self::certificate). With a PKI folder, the certificates of the key types
+    /// needed by the endpoints that are not given here are created on first start.
+    pub additional_certificates: Vec<(Arc<Certificate>, Arc<PrivateKey>)>,
     /// Extra DNS names for the generated own certificate.
     pub certificate_dns_names: Vec<String>,
     /// Allow anonymous sessions (default `false`).
@@ -187,6 +200,31 @@ pub struct ServerConfig {
     pub max_token_lifetime: Duration,
     /// Hello + first OpenSecureChannel timeout.
     pub hello_timeout: Duration,
+    /// A secure channel without activated session is closed after this delay (default 30 s,
+    /// `None` = never): idle channels must not hold the connection slots.
+    pub session_bind_timeout: Option<Duration>,
+    /// A secure channel on which nothing is received for this long is closed (default `None`;
+    /// a silent channel is closed anyway when its security token expires).
+    pub channel_idle_timeout: Option<Duration>,
+    /// Identities granted a role in addition to the default mapping (anonymous sessions:
+    /// `Anonymous`, authenticated ones: `AuthenticatedUser`, administrators: `SecurityAdmin`
+    /// and `ConfigureAdmin`). See [`ServerBuilder::role_mapping`](crate::ServerBuilder::role_mapping).
+    pub role_mappings: Vec<(NodeId, IdentityCriteria)>,
+    /// Bind the RoleSet methods (AddRole, AddIdentity...), callable by SecurityAdmin
+    /// (default `false`: the methods answer `BadNotImplemented`).
+    pub role_management: bool,
+    /// Enforce the RolePermissions and AccessRestrictions of the standard nodeset on
+    /// namespace 0 (default `false`).
+    pub enforce_standard_role_permissions: bool,
+    /// Enable the NodeManagement services (default `false`: `BadServiceUnsupported`). They
+    /// need the ConfigureAdmin (or SecurityAdmin) role, or explicit RolePermissions.
+    pub node_management: bool,
+    /// Initial value of `Server.ServerDiagnostics.EnabledFlag` (default `true`).
+    pub diagnostics_enabled: bool,
+    /// Let every session read the session and subscription diagnostics of the others, as
+    /// node-opcua does (default `false`: ConfigureAdmin and SecurityAdmin only). The
+    /// *security* diagnostics are always reserved to SecurityAdmin on an encrypted channel.
+    pub public_session_diagnostics: bool,
     /// Time between `ServerState = Shutdown` and closing the channels on shutdown.
     pub shutdown_delay: Duration,
     /// Server locale ids.
@@ -222,6 +260,7 @@ impl Default for ServerConfig {
             pki_dir: None,
             pki_options: PkiOptions::default(),
             certificate: None,
+            additional_certificates: Vec::new(),
             certificate_dns_names: Vec::new(),
             allow_anonymous: false,
             allow_plaintext_password: false,
@@ -231,6 +270,14 @@ impl Default for ServerConfig {
             min_token_lifetime: Duration::from_secs(10),
             max_token_lifetime: Duration::from_secs(3600),
             hello_timeout: Duration::from_secs(10),
+            session_bind_timeout: Some(opcua_rs_secure_channel::DEFAULT_SESSION_BIND_TIMEOUT),
+            channel_idle_timeout: None,
+            role_mappings: Vec::new(),
+            role_management: false,
+            enforce_standard_role_permissions: false,
+            node_management: false,
+            diagnostics_enabled: true,
+            public_session_diagnostics: false,
             shutdown_delay: Duration::ZERO,
             locale_ids: vec!["en".into()],
         }

@@ -64,7 +64,8 @@ impl AddressSpace {
     /// of an update (Insert, Modify, DeleteHistory), `HistoryWrite` and these permissions.
     ///
     /// `BadNodeIdUnknown`, `BadHistoryOperationUnsupported` (not a variable, or no such access
-    /// for anybody), `BadUserAccessDenied`.
+    /// for anybody), `BadUserAccessDenied`, `BadSecurityModeInsufficient` (AccessRestrictions of the
+    /// node and channel of `ctx`).
     pub fn check_history_access(
         &self,
         id: &NodeId,
@@ -72,6 +73,7 @@ impl AddressSpace {
         update: Option<PermissionType>,
     ) -> Result<(), StatusCode> {
         let node = self.find_node(id).ok_or(StatusCode::BAD_NODE_ID_UNKNOWN)?;
+        self.check_channel_access(id, ctx, false)?;
         let NodeKind::Variable(v) = &node.kind else {
             return Err(StatusCode::BAD_HISTORY_OPERATION_UNSUPPORTED);
         };

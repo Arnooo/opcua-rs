@@ -78,6 +78,9 @@ pub(crate) struct SessionInner {
     pub(crate) decoding: DecodingOptions,
     pub(crate) client_handles: std::sync::atomic::AtomicU32,
     pub(crate) publish_stats: Mutex<PublishEngineStats>,
+    /// Data types of the server, with the session they were read in.
+    pub(crate) types:
+        tokio::sync::Mutex<Option<(NodeId, Arc<opcua_rs_address_space::dynamic::TypeDictionary>)>>,
 }
 
 /// Owner of the background tasks: when the last [`Session`] clone is dropped, they stop.
@@ -152,6 +155,7 @@ impl Session {
             decoding: DecodingOptions::default(),
             client_handles: std::sync::atomic::AtomicU32::new(1),
             publish_stats: Mutex::new(PublishEngineStats::default()),
+            types: tokio::sync::Mutex::new(None),
         });
         tokio::spawn(inner.clone().supervise());
         tokio::spawn(inner.clone().publish_loop());
@@ -365,12 +369,15 @@ impl Session {
             if result.status_code.is_bad() {
                 return Err(ClientError::Status(result.status_code));
             }
-            out.extend(result.references.take().unwrap_or_default());
+            let page = result.references.take().unwrap_or_default();
+            // a hostile server could send empty pages with a continuation point forever
+            let progress = !page.is_empty();
+            out.extend(page);
             let cp = result.continuation_point;
             if cp.as_bytes().is_empty() {
                 break;
             }
-            if out.len() >= limit {
+            if out.len() >= limit || !progress {
                 let _ = self.browse_next(std::slice::from_ref(&cp), true).await;
                 out.truncate(limit);
                 break;
@@ -533,7 +540,7 @@ impl Session {
 }
 
 /// Exactly `n` results expected.
-fn expect_len<T>(v: Vec<T>, n: usize) -> ClientResult<Vec<T>> {
+pub(crate) fn expect_len<T>(v: Vec<T>, n: usize) -> ClientResult<Vec<T>> {
     if v.len() == n {
         Ok(v)
     } else {

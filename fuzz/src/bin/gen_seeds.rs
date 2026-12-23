@@ -16,12 +16,14 @@ use bytes::{BufMut, BytesMut};
 use opcua_rs_crypto::{
     EccCurve, EccSecretOptions, EphemeralKey, KeyType, OwnCertificateParams, SecurityPolicy,
     create_self_signed_certificate, create_self_signed_certificate_for, encrypt_ecc_user_secret_with,
+    sign_ephemeral_key,
 };
 use opcua_rs_fuzz::{COMBINATIONS, ecc_identity, ecc_server_ephemeral, server_identity, symmetric_keys};
 use opcua_rs_secure_channel::chunk::{
     AsymmetricSeal, AsymmetricSecurityHeader, ChunkInfo, SYMMETRIC_HEADROOM, seal_asymmetric, seal_symmetric,
 };
 use opcua_rs_transport::{ChunkType, MessageType, SECURE_MESSAGE_HEADER_SIZE};
+use opcua_rs_types::additional_header::{EcdhKey, ecdh_key_header, ecdh_policy_uri_header};
 use opcua_rs_types::*;
 
 struct Corpus {
@@ -541,6 +543,26 @@ fn main() {
         }
     }
     println!("ecc_secret: {} seeds", c.count);
+
+    // (e''') additional headers of CreateSession / ActivateSession (first byte: limits)
+    let mut c = Corpus::new(&fuzz, "additional_header");
+    let signature = sign_ephemeral_key(SecurityPolicy::EccNistP256, ecc_key, &receiver).expect("signature");
+    for header in [
+        ExtensionObject::null(),
+        ecdh_policy_uri_header(SecurityPolicy::EccNistP256.uri()),
+        ecdh_key_header(EcdhKey::Refused(StatusCode::BAD_SECURITY_POLICY_REJECTED)),
+        ecdh_key_header(EcdhKey::Key {
+            public_key: receiver.public_key().to_vec().into(),
+            signature: signature.into(),
+        }),
+    ] {
+        for limits in [0u8, 1] {
+            let mut seed = vec![limits];
+            seed.extend(enc(&header));
+            c.add(&seed);
+        }
+    }
+    println!("additional_header: {} seeds", c.count);
 
     // (f) text
     let mut c = Corpus::new(&fuzz, "text_parsing");

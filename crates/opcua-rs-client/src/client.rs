@@ -5,18 +5,21 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use opcua_rs_crypto::{
     Certificate, CertificateManager, CertificateUsage, OwnCertificateParams, PkiOptions, PrivateKey,
-    VerifyContext, random_bytes,
+    VerifyContext, random_bytes, verify_ephemeral_key,
 };
 use opcua_rs_secure_channel::{
     ChannelSecurity, ClientChannel, ClientChannelConfig, MessageSecurityMode, SecurityPolicy,
     security_mode_to_wire,
 };
 use opcua_rs_transport::parse_endpoint_url;
+use opcua_rs_types::additional_header::{EcdhKey, ecdh_policy_uri_header, read_ecdh_key};
 use opcua_rs_types::{
     ActivateSessionRequest, ApplicationDescription, ApplicationType, ByteString, CreateSessionRequest,
-    EndpointDescription, GetEndpointsRequest, LocalizedText, NodeId, RequestHeader, ServiceResponse,
-    StatusCode, UaString,
+    DecodingOptions, EndpointDescription, ExtensionObject, GetEndpointsRequest, LocalizedText, NodeId,
+    RequestHeader, ServiceRequest, ServiceResponse, StatusCode, UaString,
 };
+
+use parking_lot::Mutex;
 
 use crate::config::{ClientBuilder, ClientConfig};
 use crate::endpoint::{endpoint_security, select_endpoint};
@@ -29,7 +32,10 @@ use crate::session::Session;
 pub(crate) struct ClientInner {
     pub(crate) config: ClientConfig,
     pub(crate) pki: Option<Arc<CertificateManager>>,
-    pub(crate) own: Option<(Arc<Certificate>, Arc<PrivateKey>)>,
+    pub(crate) own: Option<OwnIdentity>,
+    /// Parameters of the own certificates, and the ECC ones created so far.
+    params: OwnCertificateParams,
+    ecc: Mutex<Vec<OwnIdentity>>,
     next_handle: AtomicU32,
 }
 
@@ -57,6 +63,9 @@ pub struct Client {
     pub(crate) inner: Arc<ClientInner>,
 }
 
+/// An own certificate and its private key.
+pub(crate) type OwnIdentity = (Arc<Certificate>, Arc<PrivateKey>);
+
 /// Everything needed to (re)create a session on a fresh channel.
 #[derive(Debug, Clone)]
 pub(crate) struct ConnectedChannel {
@@ -65,6 +74,8 @@ pub(crate) struct ConnectedChannel {
     pub(crate) policy: SecurityPolicy,
     pub(crate) mode: MessageSecurityMode,
     pub(crate) server_certificate: Option<Certificate>,
+    /// Own identity of the channel policy (the default one for policy None).
+    pub(crate) own: Option<OwnIdentity>,
 }
 
 /// Session identity returned by CreateSession / ActivateSession.
@@ -73,6 +84,9 @@ pub(crate) struct SessionData {
     pub(crate) session_id: NodeId,
     pub(crate) authentication_token: NodeId,
     pub(crate) server_nonce: Vec<u8>,
+    /// Ephemeral public key of the server for the password of the next user token (ECC
+    /// policies), signature verified.
+    pub(crate) server_key: Option<Vec<u8>>,
     pub(crate) revised_timeout_ms: f64,
 }
 
@@ -100,20 +114,18 @@ impl Client {
         if config.application_uri.is_empty() {
             return Err(ClientError::Config("the application URI is empty".into()));
         }
+        let mut params =
+            OwnCertificateParams::new(config.application_uri.clone(), config.application_name.clone());
+        let host = host_name();
+        params.dns_names = if host == "localhost" {
+            vec![host]
+        } else {
+            vec![host, "localhost".into()]
+        };
         let (pki, own) = match &config.pki_dir {
             Some(dir) => {
                 let pki = CertificateManager::new(dir.clone(), PkiOptions::default())
                     .map_err(|e| ClientError::Config(format!("PKI {}: {e}", dir.display())))?;
-                let mut params = OwnCertificateParams::new(
-                    config.application_uri.clone(),
-                    config.application_name.clone(),
-                );
-                let host = host_name();
-                params.dns_names = if host == "localhost" {
-                    vec![host]
-                } else {
-                    vec![host, "localhost".into()]
-                };
                 let (cert, key) = pki
                     .ensure_own_certificate(&params)
                     .map_err(|e| ClientError::Config(format!("own certificate: {e}")))?;
@@ -142,6 +154,8 @@ impl Client {
                 config,
                 pki,
                 own,
+                params,
+                ecc: Mutex::new(Vec::new()),
                 next_handle: AtomicU32::new(1),
             }),
         })
@@ -214,6 +228,16 @@ impl ClientInner {
         RequestHeader::new(token, self.next_handle(), ms(self.config.request_timeout))
     }
 
+    /// Header of CreateSession / ActivateSession: asks for the ephemeral key that protects the
+    /// password of the next user token when the policy is an ECC one (OPC 10000-6 §6.8.2).
+    fn session_header(&self, token: NodeId, policy: SecurityPolicy) -> RequestHeader {
+        let mut h = self.header(token);
+        if policy.is_ecc() {
+            h.additional_header = ecdh_policy_uri_header(policy.uri());
+        }
+        h
+    }
+
     fn channel_config(&self, url: &str, security: ChannelSecurity) -> ClientChannelConfig {
         let mut c = ClientChannelConfig::new(url, security);
         c.request_timeout = self.config.request_timeout;
@@ -223,20 +247,44 @@ impl ClientInner {
         c
     }
 
-    pub(crate) async fn get_endpoints(&self, url: &str) -> ClientResult<Vec<EndpointDescription>> {
+    /// The own certificate for a policy: one per key type, the ECC ones being loaded or created
+    /// in the PKI when first needed.
+    fn identity_for(&self, policy: SecurityPolicy) -> ClientResult<Option<OwnIdentity>> {
+        let Some(key_type) = policy.key_type().filter(|_| policy.is_ecc()) else {
+            return Ok(self.own.clone());
+        };
+        let Some(pki) = &self.pki else { return Ok(None) };
+        let mut known = self.ecc.lock();
+        if let Some(i) = known.iter().find(|(_, k)| k.key_type() == key_type) {
+            return Ok(Some(i.clone()));
+        }
+        let (cert, key) = pki
+            .ensure_own_certificate_for(&self.params, key_type)
+            .map_err(|e| ClientError::Config(format!("own {key_type} certificate: {e}")))?;
+        let identity = (Arc::new(cert), Arc::new(key));
+        known.push(identity.clone());
+        Ok(Some(identity))
+    }
+
+    /// Sends a discovery request (no session) over an unsecured channel.
+    pub(crate) async fn discovery_request(
+        &self,
+        url: &str,
+        mut request: ServiceRequest,
+    ) -> ClientResult<ServiceResponse> {
         let channel = ClientChannel::connect(self.channel_config(url, ChannelSecurity::none())).await?;
-        let response = channel
-            .send(
-                GetEndpointsRequest {
-                    request_header: self.header(NodeId::NULL),
-                    endpoint_url: url.into(),
-                    ..Default::default()
-                }
-                .into(),
-            )
-            .await;
+        *request.request_header_mut() = self.header(NodeId::NULL);
+        let response = channel.send(request).await;
         channel.close().await;
-        match check_response(response?)? {
+        check_response(response?)
+    }
+
+    pub(crate) async fn get_endpoints(&self, url: &str) -> ClientResult<Vec<EndpointDescription>> {
+        let request = GetEndpointsRequest {
+            endpoint_url: url.into(),
+            ..Default::default()
+        };
+        match self.discovery_request(url, request.into()).await? {
             ServiceResponse::GetEndpoints(r) => Ok(r.endpoints.unwrap_or_default()),
             _ => Err(ClientError::Status(StatusCode::BAD_UNKNOWN_RESPONSE)),
         }
@@ -323,11 +371,11 @@ impl ClientInner {
             }
             Some(leaf)
         };
+        let own = self.identity_for(policy)?;
         let security = if policy.is_none() {
             ChannelSecurity::none()
         } else {
-            let (cert, key) = self
-                .own
+            let (cert, key) = own
                 .clone()
                 .ok_or_else(|| ClientError::Config("a client certificate is required (pki_dir)".into()))?;
             ChannelSecurity::new(policy, mode, cert, key)
@@ -342,6 +390,7 @@ impl ClientInner {
             policy,
             mode,
             server_certificate,
+            own,
         })
     }
 
@@ -352,9 +401,9 @@ impl ClientInner {
         url: &str,
     ) -> ClientResult<SessionData> {
         let client_nonce = random_bytes(32);
-        let client_certificate = self.own.as_ref().map(|(c, _)| c.to_der()).unwrap_or_default();
+        let client_certificate = c.own.as_ref().map(|(c, _)| c.to_der()).unwrap_or_default();
         let request = CreateSessionRequest {
-            request_header: self.header(NodeId::NULL),
+            request_header: self.session_header(NodeId::NULL, c.policy),
             client_description: ApplicationDescription {
                 application_uri: self.config.application_uri.as_str().into(),
                 product_uri: self.config.product_uri.as_str().into(),
@@ -413,6 +462,7 @@ impl ClientInner {
             session_id: r.session_id.clone(),
             authentication_token: r.authentication_token.clone(),
             server_nonce,
+            server_key: server_ephemeral_key(c, &r.response_header.additional_header)?,
             revised_timeout_ms: r.revised_session_timeout,
         };
         match self.activate(c, &mut data).await {
@@ -434,7 +484,7 @@ impl ClientInner {
             .unwrap_or_default();
         let client_signature = client_signature(
             c.policy,
-            self.own.as_ref().map(|(_, k)| k.as_ref()),
+            c.own.as_ref().map(|(_, k)| k.as_ref()),
             server_cert_der,
             &data.server_nonce,
         )?;
@@ -445,11 +495,13 @@ impl ClientInner {
                 channel_mode: c.mode,
                 server_certificate: c.server_certificate.as_ref(),
                 server_nonce: &data.server_nonce,
+                client_key: c.own.as_ref().map(|(_, k)| k.as_ref()),
+                server_ephemeral_key: data.server_key.as_deref(),
                 allow_insecure_password: self.config.allow_insecure_password,
             },
         )?;
         let request = ActivateSessionRequest {
-            request_header: self.header(data.authentication_token.clone()),
+            request_header: self.session_header(data.authentication_token.clone(), c.policy),
             client_signature,
             client_software_certificates: None,
             locale_ids: (!self.config.locale_ids.is_empty()).then(|| {
@@ -466,6 +518,8 @@ impl ClientInner {
         else {
             return Err(ClientError::Status(StatusCode::BAD_UNKNOWN_RESPONSE));
         };
+        // a key is used once: without a new one, the next password token cannot be protected
+        data.server_key = server_ephemeral_key(c, &r.response_header.additional_header)?;
         let nonce = r.server_nonce.as_bytes();
         if !c.policy.is_none() && nonce.len() < crate::identity::MIN_SERVER_NONCE {
             return Err(ClientError::Status(StatusCode::BAD_NONCE_INVALID));
@@ -474,6 +528,33 @@ impl ClientInner {
             data.server_nonce = nonce.to_vec();
         }
         Ok(())
+    }
+}
+
+/// The ephemeral key of a CreateSession / ActivateSession response. It must be signed with
+/// the server certificate; a server may give none (it is needed for passwords only).
+fn server_ephemeral_key(c: &ConnectedChannel, header: &ExtensionObject) -> ClientResult<Option<Vec<u8>>> {
+    if !c.policy.is_ecc() {
+        return Ok(None);
+    }
+    match read_ecdh_key(header, &DecodingOptions::default()) {
+        Some(EcdhKey::Key {
+            public_key,
+            signature,
+        }) => {
+            let cert = c
+                .server_certificate
+                .as_ref()
+                .ok_or(ClientError::Status(StatusCode::BAD_CERTIFICATE_INVALID))?;
+            verify_ephemeral_key(c.policy, cert, public_key.as_bytes(), signature.as_bytes())
+                .map_err(|_| ClientError::Status(StatusCode::BAD_SECURITY_CHECKS_FAILED))?;
+            Ok(public_key.into_inner())
+        }
+        Some(EcdhKey::Refused(status)) => {
+            tracing::debug!(%status, "the server gives no ephemeral key");
+            Ok(None)
+        }
+        None => Ok(None),
     }
 }
 

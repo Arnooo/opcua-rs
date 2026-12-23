@@ -35,6 +35,10 @@ jobs:
           - nodeset_xml
           - server_requests
           - history_read
+          - json_decode
+          - ecc_open
+          - ecc_secret
+          - additional_header
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@nightly

@@ -27,11 +27,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use opcua_rs_address_space::{
-    AddressSpace, AddressSpaceError, InstantiateOptions, VariableOptions, VariableValue,
+    AccessContext, AddressSpace, AddressSpaceError, InstantiateOptions, VariableOptions, VariableValue,
 };
 use opcua_rs_types::{
-    AccessLevelType, DataTypeId, DataValue, DateTime, NodeId, ObjectId, ObjectTypeId, QualifiedName,
-    ReferenceTypeId, StatusCode, VariableId, Variant,
+    AccessLevelType, DataTypeId, DataValue, DateTime, NodeId, ObjectId, ObjectTypeId, PermissionType,
+    QualifiedName, ReferenceTypeId, StatusCode, VariableId, Variant,
 };
 use parking_lot::RwLock;
 
@@ -172,6 +172,8 @@ struct HistoryNode {
     aggregates: Vec<AggregateType>,
     /// The Annotations property.
     annotations: Option<NodeId>,
+    /// Of an Annotations property: the variable, whose access rights apply too.
+    parent: Option<NodeId>,
 }
 
 impl HistoryNode {
@@ -237,6 +239,24 @@ impl HistoryManager {
             .get(id)
             .cloned()
             .ok_or(StatusCode::BAD_HISTORY_OPERATION_UNSUPPORTED)
+    }
+
+    /// The historised node, after the checks of
+    /// [`check_history_access`](AddressSpace::check_history_access) on the node and, for an
+    /// Annotations property, on its variable.
+    fn check(
+        &self,
+        space: &AddressSpace,
+        ctx: &AccessContext,
+        node: &NodeId,
+        update: Option<PermissionType>,
+    ) -> Result<Arc<HistoryNode>, StatusCode> {
+        space.check_history_access(node, ctx, update)?;
+        let h = self.node(node)?;
+        if let Some(parent) = &h.parent {
+            space.check_history_access(parent, ctx, update)?;
+        }
+        Ok(h)
     }
 
     /// `true` when the node was installed.
@@ -332,6 +352,7 @@ impl HistoryManager {
                     aggregate_options: options.aggregate_options,
                     aggregates: Vec::new(),
                     annotations: None,
+                    parent: Some(node.clone()),
                 }),
             );
             Some(id)
@@ -345,6 +366,7 @@ impl HistoryManager {
                 aggregate_options: options.aggregate_options,
                 aggregates: options.aggregates,
                 annotations,
+                parent: None,
             }),
         );
         space.set_access_levels(node, access, user)?;

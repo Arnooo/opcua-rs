@@ -48,6 +48,9 @@ impl MemoryBudget {
     /// least this much at a time, so a message holds at most one chunk more than it uses.
     pub const RESERVATION_CHUNK: usize = 64 * 1024;
 
+    /// The `what` of the [`EncodingError::LimitExceeded`] of an exhausted budget.
+    pub const LIMIT_NAME: &'static str = "global decoded memory";
+
     /// A budget of `limit` bytes, ready to be shared.
     pub fn new(limit: usize) -> Arc<Self> {
         Arc::new(Self {
@@ -87,7 +90,7 @@ impl MemoryBudget {
             let next = current.saturating_add(bytes);
             if next > self.limit {
                 return Err(EncodingError::LimitExceeded {
-                    what: "global decoded memory",
+                    what: Self::LIMIT_NAME,
                     length: next,
                     limit: self.limit,
                 });

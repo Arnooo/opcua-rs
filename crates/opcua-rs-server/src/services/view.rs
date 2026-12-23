@@ -152,7 +152,7 @@ pub(crate) fn browse_next(inner: &ServerInner, session: &Session, r: &BrowseNext
 /// TranslateBrowsePathsToNodeIds.
 pub(crate) fn translate(
     inner: &ServerInner,
-    _session: &Session,
+    session: &Session,
     r: &TranslateBrowsePathsToNodeIdsRequest,
 ) -> ServiceResponse {
     let h = &r.request_header;
@@ -164,8 +164,12 @@ pub(crate) fn translate(
         return fault(h, s);
     }
     let results = {
+        let ctx = session.access();
         let space = inner.address_space.read();
-        paths.iter().map(|p| space.translate_browse_path(p)).collect()
+        paths
+            .iter()
+            .map(|p| space.translate_browse_path_for(p, &ctx))
+            .collect()
     };
     TranslateBrowsePathsToNodeIdsResponse {
         response_header: ResponseHeader::new(h, StatusCode::GOOD),

@@ -84,6 +84,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "additional_header"
+path = "fuzz_targets/additional_header.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "text_parsing"
 path = "fuzz_targets/text_parsing.rs"
 test = false

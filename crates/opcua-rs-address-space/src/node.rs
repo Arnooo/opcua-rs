@@ -38,6 +38,23 @@ pub struct AccessContext {
     pub user_is_admin: bool,
     /// The user name of the session, if authenticated with a user name.
     pub user_name: Option<String>,
+    /// The roles of the session, resolved by the server at ActivateSession
+    /// ([`AddressSpace::roles_for_session`](crate::AddressSpace::roles_for_session)). `None`:
+    /// the roles are derived from the user name and the administrator flag.
+    pub roles: Option<Arc<[NodeId]>>,
+    /// Protection of the secure channel the request came through, checked against the
+    /// AccessRestrictions of the nodes. `None` for calls made by the server application
+    /// itself: AccessRestrictions are then not checked.
+    pub channel: Option<ChannelProtection>,
+}
+
+/// Protection of the messages of a secure channel (Part 3 §8.56 AccessRestrictionsType).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ChannelProtection {
+    /// Messages are signed (modes Sign and SignAndEncrypt).
+    pub signed: bool,
+    /// Messages are encrypted (mode SignAndEncrypt).
+    pub encrypted: bool,
 }
 
 impl AccessContext {
@@ -50,8 +67,20 @@ impl AccessContext {
     pub fn admin() -> Self {
         Self {
             user_is_admin: true,
-            user_name: None,
+            ..Self::default()
         }
+    }
+
+    /// This context with the session roles resolved by the server.
+    pub fn with_roles(mut self, roles: Vec<NodeId>) -> Self {
+        self.roles = Some(roles.into());
+        self
+    }
+
+    /// This context for requests received through a channel with this protection.
+    pub fn with_channel(mut self, channel: ChannelProtection) -> Self {
+        self.channel = Some(channel);
+        self
     }
 }
 
@@ -66,6 +95,10 @@ pub struct MethodContext {
     pub user_is_admin: bool,
     /// The user name of the session, if any.
     pub user_name: Option<String>,
+    /// The roles of the session (see [`AccessContext::roles`]).
+    pub roles: Option<Arc<[NodeId]>>,
+    /// Protection of the channel of the caller (see [`AccessContext::channel`]).
+    pub channel: Option<ChannelProtection>,
 }
 
 impl MethodContext {
@@ -76,6 +109,18 @@ impl MethodContext {
             method_id,
             user_is_admin: ctx.user_is_admin,
             user_name: ctx.user_name.clone(),
+            roles: ctx.roles.clone(),
+            channel: ctx.channel,
+        }
+    }
+
+    /// The access context of the caller, for permission checks made by a method handler.
+    pub fn access_context(&self) -> AccessContext {
+        AccessContext {
+            user_is_admin: self.user_is_admin,
+            user_name: self.user_name.clone(),
+            roles: self.roles.clone(),
+            channel: self.channel,
         }
     }
 }

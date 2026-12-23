@@ -245,6 +245,7 @@ fn decode_security(dec: &mut Decoder<'_>) -> Result<SecuritySection, EncodingErr
             NodeSecurity {
                 role_permissions,
                 access_restrictions,
+                explicit: false,
             },
         ));
     }

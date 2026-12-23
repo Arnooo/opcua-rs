@@ -10,12 +10,13 @@
 //! an [`AccessContext`] (anonymous ⇒ `Anonymous` criteria, user name ⇒ `AuthenticatedUser`
 //! and `UserName` criteria, administrator ⇒ also `SecurityAdmin` and `ConfigureAdmin`).
 
+use std::borrow::Cow;
 use std::sync::{Arc, Weak};
 
 use opcua_rs_types::{
     DataTypeId, DataValue, EndpointType, ExtensionObject, IdentityCriteriaType, IdentityMappingRuleType,
-    MethodId, NodeClass, NodeId, ObjectId, ObjectTypeId, QualifiedName, StatusCode, UaString, Variant,
-    VariantArray,
+    MessageSecurityMode, MethodId, NodeClass, NodeId, ObjectId, ObjectTypeId, QualifiedName, StatusCode,
+    UaString, Variant, VariantArray,
 };
 use parking_lot::RwLock;
 
@@ -204,10 +205,16 @@ pub struct RoleClaims {
     /// Identity claims (`Anonymous`, or `AuthenticatedUser` + `UserName` / `Thumbprint` /
     /// `X509Subject`..., plus `Application` / `TrustedApplication` for the client).
     pub identities: Vec<IdentityCriteria>,
-    /// The client application URI (checked against the `Applications` of the roles).
+    /// The **authenticated** client application URI (from the certificate of a secured
+    /// channel), checked against the `Applications` of the roles. Without it, a role with an
+    /// application list (allowed or excluded) is not granted.
     pub application_uri: Option<String>,
     /// The URL of the endpoint used by the session (checked against the `Endpoints`).
     pub endpoint_url: Option<String>,
+    /// The security mode of the endpoint used by the session.
+    pub security_mode: Option<MessageSecurityMode>,
+    /// The security policy URI of the endpoint used by the session.
+    pub security_policy_uri: Option<String>,
 }
 
 impl RoleClaims {
@@ -228,6 +235,21 @@ impl RoleClaims {
             ],
             ..Default::default()
         }
+    }
+}
+
+impl RoleClaims {
+    /// `true` if the session uses the endpoint `e`: the fields left empty in `e` (null URL or
+    /// policy, mode Invalid) match everything, as Part 18 §4.4.2 says.
+    fn uses_endpoint(&self, e: &EndpointType) -> bool {
+        let same = |wanted: &str, actual: Option<&str>| wanted.is_empty() || actual == Some(wanted);
+        same(e.endpoint_url.as_str(), self.endpoint_url.as_deref())
+            && same(
+                e.security_policy_uri.as_str(),
+                self.security_policy_uri.as_deref(),
+            )
+            && (e.security_mode == MessageSecurityMode::Invalid
+                || self.security_mode == Some(e.security_mode))
     }
 }
 
@@ -260,24 +282,25 @@ impl RoleInfo {
             return false;
         }
         if !self.applications.is_empty() {
-            let listed = claims
-                .application_uri
-                .as_deref()
-                .is_some_and(|a| self.applications.iter().any(|x| x == a));
-            if listed == self.applications_exclude {
+            // an unauthenticated application could claim any URI: not granted
+            let Some(uri) = claims.application_uri.as_deref() else {
+                return false;
+            };
+            if self.applications.iter().any(|x| x == uri) == self.applications_exclude {
                 return false;
             }
         }
-        if !self.endpoints.is_empty() {
-            let listed = claims
-                .endpoint_url
-                .as_deref()
-                .is_some_and(|u| self.endpoints.iter().any(|e| e.endpoint_url.as_str() == u));
-            if listed == self.endpoints_exclude {
-                return false;
-            }
+        self.endpoints.is_empty()
+            || self.endpoints.iter().any(|e| claims.uses_endpoint(e)) != self.endpoints_exclude
+    }
+}
+
+/// Administrators hold SecurityAdmin and ConfigureAdmin.
+fn add_admin_roles(roles: &mut Vec<NodeId>) {
+    for r in [WellKnownRole::SecurityAdmin, WellKnownRole::ConfigureAdmin] {
+        if !roles.contains(&r.node_id()) {
+            roles.push(r.node_id());
         }
-        true
     }
 }
 
@@ -428,7 +451,26 @@ impl AddressSpace {
     /// The roles of an [`AccessContext`]: anonymous contexts get the roles of the
     /// `Anonymous` claim, contexts with a user name those of `AuthenticatedUser` and
     /// `UserName(name)`; administrators also get `SecurityAdmin` and `ConfigureAdmin`.
+    ///
+    /// When the context carries the roles resolved by the server
+    /// ([`AccessContext::roles`]), these are returned.
     pub fn roles_for_context(&self, ctx: &AccessContext) -> Vec<NodeId> {
+        self.roles_of(ctx).into_owned()
+    }
+
+    pub(crate) fn roles_of<'a>(&self, ctx: &'a AccessContext) -> Cow<'a, [NodeId]> {
+        if let Some(roles) = &ctx.roles {
+            let complete = !ctx.user_is_admin
+                || [WellKnownRole::SecurityAdmin, WellKnownRole::ConfigureAdmin]
+                    .iter()
+                    .all(|r| roles.contains(&r.node_id()));
+            if complete {
+                return Cow::Borrowed(roles);
+            }
+            let mut roles = roles.to_vec();
+            add_admin_roles(&mut roles);
+            return Cow::Owned(roles);
+        }
         let claims = match &ctx.user_name {
             Some(name) => RoleClaims::user(name),
             None if ctx.user_is_admin => RoleClaims {
@@ -439,13 +481,33 @@ impl AddressSpace {
         };
         let mut roles = self.roles_for_session(&claims);
         if ctx.user_is_admin {
-            for r in [WellKnownRole::SecurityAdmin, WellKnownRole::ConfigureAdmin] {
-                if !roles.contains(&r.node_id()) {
-                    roles.push(r.node_id());
-                }
-            }
+            add_admin_roles(&mut roles);
         }
-        roles
+        Cow::Owned(roles)
+    }
+
+    /// Incremented each time the configuration of a role changes (identities, applications,
+    /// endpoints, roles added or removed): the server then resolves the roles of the open
+    /// sessions again.
+    pub fn role_revision(&self) -> u64 {
+        self.role_revision
+    }
+
+    pub(crate) fn note_role_deleted(&mut self, id: &NodeId) {
+        if self.is_role_configuration(id) {
+            self.role_revision = self.role_revision.wrapping_add(1);
+        }
+    }
+
+    /// The RoleSet, a role, or a direct component / property of a role.
+    pub(crate) fn is_role_configuration(&self, id: &NodeId) -> bool {
+        *id == ROLE_SET
+            || self.is_role(id)
+            || self.nodes.get(id).is_some_and(|n| {
+                n.references
+                    .iter()
+                    .any(|r| !r.is_forward && self.is_role(&r.target))
+            })
     }
 
     /// Default identity mappings of a standard address space: `Anonymous` ⇐ Anonymous
@@ -500,6 +562,7 @@ impl AddressSpace {
                 "cannot set {id}: {s}"
             )));
         }
+        self.role_revision = self.role_revision.wrapping_add(1);
         Ok(())
     }
 
@@ -837,11 +900,7 @@ fn handler(
     Arc::new(move |ctx: &MethodContext, args: Vec<Variant>| {
         let space = weak.upgrade().ok_or(StatusCode::BAD_SHUTDOWN)?;
         let mut guard = space.write();
-        let access = AccessContext {
-            user_is_admin: ctx.user_is_admin,
-            user_name: ctx.user_name.clone(),
-        };
-        if !guard.is_security_admin(&access) {
+        if !guard.is_security_admin(&ctx.access_context()) {
             return Err(StatusCode::BAD_USER_ACCESS_DENIED);
         }
         f(&mut guard, ctx, args)

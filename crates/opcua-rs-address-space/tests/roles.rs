@@ -17,6 +17,7 @@ fn user(name: &str) -> AccessContext {
     AccessContext {
         user_is_admin: false,
         user_name: Some(name.into()),
+        ..Default::default()
     }
 }
 
@@ -144,7 +145,13 @@ fn identity_mapping_rules() {
     assert!(s.roles_for_session(&with_app).contains(&operator));
     s.set_role_exclude_flags(&operator, true, false).unwrap();
     assert!(!s.roles_for_session(&with_app).contains(&operator));
-    assert!(s.roles_for_session(&claims).contains(&operator));
+    // an unauthenticated application may be the excluded one: not granted either
+    assert!(!s.roles_for_session(&claims).contains(&operator));
+    let other_app = RoleClaims {
+        application_uri: Some("urn:other-app".into()),
+        ..claims.clone()
+    };
+    assert!(s.roles_for_session(&other_app).contains(&operator));
     assert!(s.remove_role_application(&operator, "urn:good-app").unwrap());
     s.set_role_exclude_flags(&operator, false, false).unwrap();
     // endpoint restriction

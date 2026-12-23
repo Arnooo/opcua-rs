@@ -43,11 +43,14 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod access;
 mod auth;
 mod config;
+mod diagnostics;
 mod endpoints;
 mod error;
 pub mod history;
+mod identities;
 mod metrics;
 mod server;
 mod server_object;
@@ -63,5 +66,6 @@ pub use history::{HistoryManager, HistoryOptions};
 pub use metrics::ServerMetrics;
 pub use server::{Server, ServerBuilder, ServerHandle};
 
+pub use opcua_rs_address_space::{IdentityCriteria, WellKnownRole};
 pub use opcua_rs_crypto::{PkiOptions, hash_password};
 pub use opcua_rs_secure_channel::{MessageSecurityMode, SecurityPolicy};

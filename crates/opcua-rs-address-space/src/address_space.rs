@@ -50,6 +50,8 @@ pub struct AddressSpace {
     pub(crate) enforce_ns0_role_permissions: bool,
     /// Observers of every value change (history).
     pub(crate) observers: NodeMap<crate::history::ValueObserver>,
+    /// Incremented when the configuration of a role changes.
+    pub(crate) role_revision: u64,
 }
 
 impl fmt::Debug for AddressSpace {
@@ -81,6 +83,7 @@ impl AddressSpace {
             default_role_permissions: HashMap::new(),
             enforce_ns0_role_permissions: false,
             observers: NodeMap::default(),
+            role_revision: 0,
         }
     }
 
@@ -308,6 +311,7 @@ impl AddressSpace {
     /// (node-opcua `namespace.deleteNode` deletes the node itself; delete children first if
     /// needed, e.g. with [`delete_node_recursive`](Self::delete_node_recursive)).
     pub fn delete_node(&mut self, id: &NodeId) -> Result<(), AddressSpaceError> {
+        self.note_role_deleted(id);
         let node = self
             .nodes
             .remove(id)

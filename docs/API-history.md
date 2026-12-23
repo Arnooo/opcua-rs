@@ -67,7 +67,9 @@ server.history().install(
 HistoryRead needs the HistoryRead bit of the UserAccessLevel and the `ReadHistory`
 permission. HistoryUpdate needs the HistoryWrite bit and: Insert `InsertHistory`; Replace
 `ModifyHistory`; Update both; every deletion `DeleteHistory`. A variable without the access
-level bit answers `BadHistoryOperationUnsupported`, a refused user `BadUserAccessDenied`.
+level bit answers `BadHistoryOperationUnsupported`, a refused user `BadUserAccessDenied`, a channel
+not meeting the AccessRestrictions `BadSecurityModeInsufficient`. The roles are those of the session.
+The rights of a variable also apply to its `Annotations` property.
 `writable` opens the updates to every user able to open a session: restrict them with
 `set_role_permissions` or `set_access_levels`.
 
@@ -106,7 +108,8 @@ timestamp. TimestampsToReturn Source, Server and Both; index ranges on each valu
 | `max_concurrent_requests` | 4 | the others wait (fixed when the server is built) |
 
 A continuation point is a small cursor (never buffered values), used once, bound to its
-session, node and kind of read. The requests run on the blocking thread pool, without holding
+session, node, kind of read, and to the user, roles and channel protection that opened it: a change
+of any of them invalidates it. The requests run on the blocking thread pool, without holding
 the address space lock during storage accesses.
 
 ### Event history (integration point)

@@ -437,17 +437,16 @@ impl Request<'_> {
         };
         let resumed = !n.continuation_point.is_null() && !n.continuation_point.as_bytes().is_empty();
         let cursor = if resumed {
-            Some(self.points.take(&n.node_id, &n.continuation_point)?)
+            Some(self.points.take(&n.node_id, self.ctx, &n.continuation_point)?)
         } else {
             None
         };
         let page = if let Some(d) = details.inner_as::<ReadEventDetails>() {
             self.events(&n.node_id, d, cursor)?
         } else {
-            self.space
-                .read()
-                .check_history_access(&n.node_id, self.ctx, None)?;
-            let h = self.manager.node(&n.node_id)?;
+            let h = self
+                .manager
+                .check(&self.space.read(), self.ctx, &n.node_id, None)?;
             // the values set before this request must be visible
             h.recorder.flush();
             let range = range.as_ref();
@@ -467,7 +466,7 @@ impl Request<'_> {
         let continuation_point = match page.next {
             Some(c) => self
                 .points
-                .add(&n.node_id, c, self.limits.max_continuation_points)?,
+                .add(&n.node_id, self.ctx, c, self.limits.max_continuation_points)?,
             None => ByteString::null(),
         };
         Ok(HistoryReadResult {
@@ -600,6 +599,11 @@ impl Request<'_> {
                     .filter(|a| h.aggregates.contains(a))
                     .ok_or(StatusCode::BAD_AGGREGATE_NOT_SUPPORTED)?;
                 self.check_aggregate(node, aggregate)?;
+                if let Some(a) = &h.annotations
+                    && aggregate == AggregateType::AnnotationCount
+                {
+                    self.space.read().check_history_access(a, self.ctx, None)?;
+                }
                 if d.start_time.is_null() || d.end_time.is_null() {
                     return Err(StatusCode::BAD_INVALID_ARGUMENT);
                 }
@@ -797,6 +801,7 @@ impl Request<'_> {
             .annotations
             .as_ref()
             .ok_or(StatusCode::BAD_HISTORY_OPERATION_UNSUPPORTED)?;
+        self.space.read().check_history_access(id, self.ctx, None)?;
         let (times, mut next) = self.times(d.req_times.as_ref(), cursor)?;
         let mut values = Vec::new();
         let mut size = 0usize;
@@ -822,9 +827,11 @@ impl Request<'_> {
         d: &ReadEventDetails,
         cursor: Option<Cursor>,
     ) -> Result<Page, StatusCode> {
-        self.space
-            .read()
-            .check_permission(node, self.ctx, PermissionType::READ_HISTORY)?;
+        {
+            let space = self.space.read();
+            space.check_channel_access(node, self.ctx, false)?;
+            space.check_permission(node, self.ctx, PermissionType::READ_HISTORY)?;
+        }
         let source = self
             .manager
             .event_sources
