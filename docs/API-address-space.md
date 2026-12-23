@@ -142,6 +142,8 @@ with `AddressSpaceError::NodeIdExists` (`BadNodeIdExists`).
 | `read` | all attributes per node class; unsupported → `BadAttributeIdInvalid` (also RolePermissions, UserRolePermissions, AccessRestrictions when the node has none); role permissions (`BadUserAccessDenied`); Value: `BadNotReadable` / `BadUserAccessDenied`, index range (`BadIndexRangeInvalid` syntax, `BadIndexRangeNoData` outside / non-Value attribute), data encoding (`Default Binary` only, `BadDataEncodingInvalid` for non-structured values or non-Value attributes, `BadDataEncodingUnsupported` otherwise), timestamps filtered per `TimestampsToReturn` (server timestamp = now, source timestamp kept, now for getters without one), `Invalid` → `BadTimestampsToReturnInvalid`. `max_age` is ignored (values are always current). |
 | `write` | Value: `BadNotWritable` (AccessLevel), `BadUserAccessDenied`, `BadTypeMismatch` (DataType incl. subtypes, enumerations as Int32, structures checked through their encoding id, ValueRank, ArrayDimensions, null), `BadWriteNotSupported` for status / timestamps without StatusWrite / TimestampWrite, index range writes on arrays / strings / byte strings (exact size). Bound variables call the setter (`BadNotWritable` without one). Other attributes: WriteMask / UserWriteMask bits (`BadNotWritable` / `BadUserAccessDenied`). Watchers are notified on success. |
 | `browse` | targets without the Browse permission are hidden (starting node: `BadNodeIdUnknown`); direction, reference type + `include_subtypes`, node class mask, result mask, deterministic order; `BadNodeIdUnknown`, `BadBrowseDirectionInvalid`, `BadReferenceTypeIdInvalid`. All references are returned: the server cuts them per `requestedMaxReferencesPerNode` and manages continuation points. Check the request view first with `check_view` (null view ok, other → must be a View node, else `BadViewIdUnknown`; view filtering itself is not implemented). |
+| `translate_browse_path_for` | same with the permissions of the caller: nodes without the Browse permission do not exist (`BadNodeIdUnknown` / `BadNoMatch`). |
+| `check_value_readable` | whether the caller may read the Value now (monitored items fed by `watch_value`). |
 | `translate_browse_path` | reference type / inverse / include_subtypes per element, null reference type = any, target names compared with namespace; `BadNothingToDo`, `BadBrowseNameInvalid`, `BadNoMatch`, `BadNodeIdUnknown`; `remaining_path_index = u32::MAX`. |
 | `method_handler` | object exists (`BadNodeIdUnknown`), method is a `HasComponent` (or subtype) child of the object, its type definition or a supertype (`BadMethodInvalid`), Executable (`BadNotExecutable`), handler bound on the method or on the same-named method of the type (`BadNotImplemented`). `method_handler_for(.., &ctx)` also checks UserExecutable and the Call permission on the object and the method (`BadUserAccessDenied`). Returns the input / output `Argument`s for argument validation. |
 | `watch_value` | `tokio::sync::watch` receiver, created lazily per variable, initialised with the current value, updated by successful `write` and `set_value`. Values of bound variables that change on their own are not seen: sample them (`Node::is_bound`). |
@@ -225,6 +227,9 @@ let results: Vec<StatusCode> = space.delete_references(&items, &ctx);
 | `delete_nodes` | `BadNodeIdUnknown`, `BadUserAccessDenied` (no DeleteNode permission, namespace 0 nodes). Aggregated children without another parent are deleted too. `delete_target_references = true` removes every reference to the node; `false` removes only the references whose source is the node (the forward references of other nodes are left dangling, per spec). |
 | `delete_references` | `BadSourceNodeIdInvalid`, `BadReferenceTypeIdInvalid`, `BadTargetNodeIdInvalid` (remote), `BadUserAccessDenied` (no RemoveReference permission, both ends in namespace 0), `BadNotFound`. `delete_bidirectional` also removes the opposite direction stored on the target. |
 
+The RoleSet, the roles and their properties can only be changed by SecurityAdmin (AddNodes,
+AddReferences, DeleteNodes, DeleteReferences).
+
 Default policy: when no RolePermissions apply, AddNode / DeleteNode / AddReference /
 RemoveReference are granted to the ConfigureAdmin and SecurityAdmin roles only (and so to
 administrators): anonymous and plain authenticated users get `BadUserAccessDenied`.
@@ -247,12 +252,16 @@ Port of node-opcua `node-opcua-role-set-*`, `SessionContext.checkPermission` and
   claim and whose `Applications` / `Endpoints` (allow lists, or deny lists with
   `ApplicationsExclude` / `EndpointsExclude`) accept the client. `roles_for_identity(&c)`
   resolves one claim; `role_info(&role)` returns the configuration of a role.
-* **Roles of an `AccessContext`** (`roles_for_context`): anonymous ⇒ claims `[Anonymous]`;
+* **Roles of an `AccessContext`** (`roles_for_context`): `AccessContext::roles` when the server
+  set them (`with_roles`, 0.2), else derived from the user: anonymous ⇒ claims `[Anonymous]`;
   user name ⇒ `[AuthenticatedUser, UserName(name)]`; `user_is_admin` ⇒ also
-  `SecurityAdmin` and `ConfigureAdmin`. `AccessContext` itself is unchanged (no roles
-  field, to keep 0.1 struct literals compiling): identities other than the user name
-  (certificate thumbprint, application...) only count through `roles_for_session` +
-  `permissions_for_roles`.
+  `SecurityAdmin` and `ConfigureAdmin`. `AccessContext::channel` (`with_channel`) is the
+  protection of the secure channel; `None` = internal call, AccessRestrictions not checked.
+  `MethodContext` carries both (`access_context()`). `role_revision()` changes with the
+  configuration of the roles.
+* **Matching rules** (0.2): a role with an `Applications` list, allowed or excluded, is not granted
+  to an unauthenticated application (`application_uri: None`); `Endpoints` entries match URL,
+  security mode and policy, empty fields matching everything.
 * **RoleSet management** (server side, no permission check): `add_role(name,
   namespace_uri)` (a `RoleType` instance under the RoleSet; `InvalidArgument` when empty or
   duplicated), `remove_role` (not the well-known ones), `add_role_identity` /
@@ -297,7 +306,8 @@ Port of node-opcua `node-opcua-role-set-*`, `SessionContext.checkPermission` and
   DefaultRolePermissions) behave exactly as before for read / write / browse / call. The
   standard nodeset carries RolePermissions on ~1 400 security related nodes that would hide
   them from authenticated users: they are served by Read but **not enforced** unless
-  `space.set_enforce_standard_role_permissions(true)`.
+  `space.set_enforce_standard_role_permissions(true)`. RolePermissions and AccessRestrictions set
+  at run time on a namespace 0 node are always enforced.
 
 ## Dynamic structures
 
@@ -393,12 +403,7 @@ invalid values become warnings (`summary.warnings`) unless `strict_values` is se
 ## Known limitations
 
 * Views are not filtered (any existing View is accepted as the whole address space).
-* `AccessContext` carries no role list (a new field would break the 0.1 struct literals of
-  the server): the service checks derive the roles from the user name / admin flag; roles
-  granted through other claims (certificate thumbprint, application, endpoint) need
-  `roles_for_session` + `permissions_for_roles`. AccessRestrictions are stored and served
-  but checked by the server (`check_access_restrictions`), not by the services.
-* TranslateBrowsePaths does not check the Browse permission (no access context).
+* DefaultAccessRestrictions of a namespace are not supported (per node only).
 * `max_age` is ignored; no history.
 * XML values: `XmlElement` values keep their text only, `DiagnosticInfo` values are empty,
   `DataValue` values keep only their value.

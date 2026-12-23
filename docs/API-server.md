@@ -111,6 +111,88 @@ Values, methods and nodes use the address space API (`docs/API-address-space.md`
 | clear-text password refused | `BadIdentityTokenRejected` |
 | X.509 certificate not accepted | `BadIdentityTokenRejected` |
 
+## ECC endpoints
+
+`.security(SecurityPolicy::EccNistP256, ..)` / `EccNistP384` need nothing more with a PKI
+folder: one own certificate per key type is created on first start
+(`own/ecc-nistP256/...`), each endpoint and CreateSession present the certificate of their
+policy. An RSA certificate is not created when every endpoint is ECC. Without PKI-made
+certificates: `.certificate(..)` + `.additional_certificate(cert, key)`.
+
+Passwords of ECC user tokens are `EccEncryptedSecret`s for an ephemeral key given in the
+`ECDHKey` additional header of CreateSession / ActivateSession (when the client asks with
+`ECDHPolicyUri`, or when the endpoint offers user names). The key is signed with the server
+certificate, given only for the policy of the channel, and dropped by the next successful
+ActivateSession once a secret was read with it. `None` endpoints advertise the user name
+policy with an RSA policy only. `SignatureData.algorithm` is null for ECC and ignored on
+reception.
+
+## Secure channel timeouts and request memory
+
+* `.channel_timeouts(session_bind, idle)`: a channel without **activated** session is closed
+  after `session_bind_timeout` (default 30 s, restarted when its last session is closed or
+  moves away); `channel_idle_timeout` (default off) closes silent channels.
+* `ServerLimits::max_total_request_memory` (default 512 MiB, 0 = no limit): one memory budget
+  for the chunks being reassembled, the decoded requests waiting and those being processed,
+  over all the connections. Exhausted: `BadOutOfMemory` fault (or ERR
+  `BadTcpNotEnoughResources` while a message is still arriving). Queued Publish requests do not
+  hold memory of the budget (their content is consumed on reception; their number is bounded
+  by `max_pending_publish_per_session`). `handle.request_memory()` gives (used, limit).
+
+## Roles and permissions
+
+The roles of a session are resolved at ActivateSession (`AddressSpace::roles_for_session`) from:
+
+* the default mapping: anonymous → `Anonymous`, authenticated → `AuthenticatedUser`,
+  `UserIdentity::is_admin` → also `SecurityAdmin` and `ConfigureAdmin`;
+* `.role_mapping(WellKnownRole::Operator, IdentityCriteria::UserName("joe".into()))`
+  (repeatable; user name, certificate thumbprint or subject, application URI, ...);
+* the authenticator: `Authenticator::roles` / `X509Authenticator::roles` (default: none),
+  `UserStore::set_user_roles("joe", [WellKnownRole::Observer])`;
+* the RoleSet at run time: methods bound with `.role_management(true)` (SecurityAdmin only,
+  default off).
+
+Only authenticated facts are matched: the application URI comes from the certificate of a
+secured channel, never from the ClientDescription; the endpoint is the server's own (URL, mode
+and policy), never the URL sent by the client; `TrustedApplication` is not claimed with
+`auto_accept_unknown`. A change of the RoleSet applies to the open sessions (at once after a
+Call, else within 500 ms).
+
+Permissions (`set_role_permissions`) and AccessRestrictions (`set_access_restrictions`, checked
+against the channel: `BadSecurityModeInsufficient`) apply to Read, Write, Browse,
+TranslateBrowsePaths, Call, node management and monitored items. A monitored item on a value the
+user may not read is created and reports `BadUserAccessDenied`; each change is checked again, so
+a revoked role stops the values. When the user of a session changes, or its channel protects
+less, the queued values, the messages kept for Republish and the browse continuation points
+of the previous user are dropped. The security attributes of the standard nodeset are enforced on
+namespace 0 with `.enforce_standard_role_permissions(true)` only; those set at run time always.
+
+## Node management
+
+`.node_management(true)` enables AddNodes, AddReferences, DeleteNodes, DeleteReferences (else
+`BadServiceUnsupported`), at most `max_nodes_per_node_management` items (default 1000,
+published in the OperationLimits). They need ConfigureAdmin or SecurityAdmin (or explicit
+RolePermissions); namespace 0 nodes cannot be deleted; only SecurityAdmin may change the RoleSet,
+its roles and their properties. `handle.model_changes()` receives the
+`ModelChangeStructureDataType`s of each request that changed something: the hook for model change
+events.
+
+## Diagnostics
+
+`Server.ServerDiagnostics`: `ServerDiagnosticsSummary`, `SessionDiagnosticsArray`,
+`SessionSecurityDiagnosticsArray`, `SubscriptionDiagnosticsArray` and one
+`SessionDiagnosticsObjectType` object per activated session (NodeId = session id), removed when the
+session ends. `EnabledFlag` is writable by ConfigureAdmin / SecurityAdmin; when false the values are
+`BadNotReadable` and the session objects disappear.
+
+`.diagnostics(enabled, public)` (default `true, false`): session and subscription diagnostics are
+readable by ConfigureAdmin and SecurityAdmin only; `public = true` opens them to every session, as
+node-opcua and the standard nodeset do. The security diagnostics are for SecurityAdmin on a
+SignAndEncrypt channel, whatever the configuration.
+
+**Locks**: the getters of these values take the session and subscription locks under the address
+space lock. Server code must never take the address space lock while holding one of them.
+
 ## Limits (`ServerLimits`)
 
 | field | default | when exceeded |
@@ -128,6 +210,8 @@ Values, methods and nodes use the address space API (`docs/API-address-space.md`
 | `max_references_per_node` | 1000 | rest via continuation point |
 | `max_nodes_per_read` / `write` | 10 000 | `BadTooManyOperations` (empty → `BadNothingToDo`) |
 | `max_nodes_per_browse` / `method_call` / `translate_browse_paths` / `register_nodes` | 1000 | `BadTooManyOperations` |
+| `max_nodes_per_node_management` | 1000 | `BadTooManyOperations` |
+| `max_total_request_memory` | 512 MiB (server-wide) | `BadOutOfMemory` |
 | `max_request_size` | 16 MiB | transport `MaxMessageSize` |
 | session timeout | 10 s … 1 h (0 → 1 h) | revised |
 | publishing interval | 50 ms … 1 h | revised |
@@ -151,9 +235,10 @@ Plus the transport / decoding limits of the secure channel (`docs/API-secure-cha
 | TranslateBrowsePathsToNodeIds, RegisterNodes, UnregisterNodes | RegisterNodes returns the ids unchanged |
 | Call | see Methods; `Server.GetMonitoredItems` and `Server.ResendData` are bound |
 | CreateSubscription, ModifySubscription, SetPublishingMode, DeleteSubscriptions, Publish, Republish | see Subscriptions |
-| TransferSubscriptions | from another session of the **same identity** (else `BadUserAccessDenied`); the old session gets `StatusChangeNotification(GoodSubscriptionTransferred)`; `sendInitialValues` re-queues the last values |
+| TransferSubscriptions | from another session of the **same identity**, and for anonymous sessions of the same application (URI and certificate), else `BadUserAccessDenied`; the old session gets `StatusChangeNotification(GoodSubscriptionTransferred)`; `sendInitialValues` re-queues the last values |
 | Create/Modify/Delete MonitoredItems, SetMonitoringMode, SetTriggering | see Subscriptions |
-| everything else (AddNodes, History*, Query*, RegisterServer...) | `ServiceFault BadServiceUnsupported`, channel and session stay usable |
+| AddNodes, AddReferences, DeleteNodes, DeleteReferences | see Node management |
+| everything else (History*, Query*, RegisterServer...) | `ServiceFault BadServiceUnsupported`, channel and session stay usable |
 
 Diagnostics are not returned (`diagnosticInfos` null). Per-operation results carry the
 status codes of the address space.
@@ -229,6 +314,11 @@ the method and the user (`user_is_admin`, `user_name`).
 
 ## Interoperability
 
+`tests/interop/scenarios/model/run.mjs` (node-opcua 2.197.1, `examples/model_server`): ECC_nistP256
+Sign / SignAndEncrypt with anonymous, password and wrong password; roles, AddIdentity /
+RemoveIdentity on an open session, AccessRestrictions, node management, diagnostics, custom
+structures.
+
 Checked with node-opcua 2.197 `OPCUAClient` against `examples/simple_server` (script
 `tests/interop_node/client_check.mjs`): GetEndpoints; None and Basic256Sha256 /
 SignAndEncrypt; anonymous and `user1` (password encrypted, also on None); browse, read,
@@ -240,9 +330,11 @@ crawl from RootFolder (≈1 700 nodes, 11 000 references in both directions with
 
 ## Limitations (0.1)
 
-* No events / alarms & conditions, no history, no node management services, no RegisterServer /
-  discovery server, no diagnostics infos.
-* Roles are admin / non-admin (address space limitation); no RolePermissions.
+* No events / alarms & conditions, no history, no RegisterServer / discovery server, no
+  diagnostics infos in the responses.
+* Diagnostics: the array variables have no child node per element; counters that the server does
+  not keep (discarded messages, queue overflows, `ServerViewCount`) read 0.
+* ECC: NIST P-256 and P-384 with CBC only; no ECC user tokens over a `None` or RSA channel.
 * `Cancel` cancels nothing; `maxAge` is ignored (values are always current).
 * Change-driven monitored items report every change the subscription task observes (they
   do not throttle to the sampling interval); bursts faster than the task wake-up are

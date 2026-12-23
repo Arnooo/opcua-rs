@@ -49,6 +49,7 @@ session.close().await?;
 |---|---|
 | `OPCUAClient.create({ applicationName, securityMode, securityPolicy, connectionStrategy, ... })` | `Client::builder()...build()?` |
 | `client.getEndpoints()` | `client.get_endpoints(url)` |
+| `client.findServers()` | `client.find_servers(url, &[])` |
 | `client.connect(url)` + `client.createSession(userIdentity)` | `client.connect(url)` → `Session` (identity from the builder) |
 | `{ type: UserTokenType.UserName, userName, password }` | `IdentityToken::user_name(user, password)` (`Zeroizing<String>`) |
 | `{ type: UserTokenType.Certificate, certificateData, privateKey }` | `IdentityToken::X509 { cert, key }` |
@@ -59,6 +60,11 @@ session.close().await?;
 | `session.browse` without auto BrowseNext / `session.browseNext` | `session.browse_raw(&[..], max_refs_per_node)` / `session.browse_next(&[cp], release)` |
 | `makeBrowsePath("RootFolder", "/Objects/Server")` + `session.translateBrowsePath` | `session.translate_browse_path("/Objects/Server")`, `translate_browse_path_from(&start, path)`, `path::make_browse_path`, `translate_browse_paths(&[BrowsePath])` |
 | `session.call({ objectId, methodId, inputArguments })` | `session.call(&object, &method, inputs)` / `call_raw(&[CallMethodRequest])` |
+| `session.registerNodes([..])` / `unregisterNodes` | `session.register_nodes(&[..])` / `unregister_nodes` |
+| AddNodes, AddReferences, DeleteNodes, DeleteReferences requests | `session.add_nodes(&[..])`, `add_references`, `delete_nodes`, `delete_references` |
+| `subscription.modify(..)`, `setPublishingMode` | `sub.modify(options)`, `sub.set_publishing_mode(bool)` |
+| `monitoredItem.modify`, `setMonitoringMode` | `sub.modify_items(&handles, \|i\| i.queue_size = 10)`, `sub.set_monitoring_mode(&handles, mode)` |
+| `session.constructExtensionObject`, `extractNamespaceDataType` | `session.type_dictionary()`, `read_dynamic_value`, `write_structure` |
 | `session.readNamespaceArray()` | `session.read_namespace_array()` |
 | `session.read(Server_ServerStatus)` | `session.server_status()` → `ServerStatusDataType` |
 | pseudo-session / `session.performMessageTransaction` | `session.send_request(ServiceRequest)` (header filled, faults → errors) |
@@ -107,6 +113,31 @@ session.close().await?;
 A secure policy without `pki_dir` is a `Config` error at `build()`. The own certificate is
 created in `<pki_dir>/own` (RSA 2048, SAN URI = application URI, DNS = host name and
 `localhost`); an existing certificate with another application URI is refused.
+
+### ECC endpoints
+
+`.security(SecurityPolicy::EccNistP256, mode)` (or P-384) uses an ECC certificate of the PKI folder,
+created when first needed next to the RSA one. The client asks for the ephemeral key of the server
+(`ECDHPolicyUri`), checks its signature with the server certificate and encrypts the password for
+it (`EccEncryptedSecret`). Without a key the password is not sent (`ClientError::Config`). With
+`security_auto()` the `securityLevel` of the server decides; at equal level RSA is preferred.
+
+## Custom structures
+
+```rust
+use opcua_rs_client::dynamic::{DynamicStructure, DynamicValue};
+let DynamicValue::Structure(mut p) = session.read_dynamic_value(&node).await? else { return };
+if let Some(DynamicValue::Scalar(Variant::Double(x))) = p.get("X") { println!("{x}"); }
+p.set("X", DynamicValue::Scalar(Variant::Double(2.0)));
+session.write_structure(&node, &p).await?;
+```
+
+`session.type_dictionary()` browses the data types from BaseDataType and reads their
+`DataTypeDefinition` once per session (`refresh_type_dictionary()` after a model change); see
+"Dynamic structures" in `API-address-space.md`. `decode_extension_object` and `decode_variant` work
+on values received by subscriptions. Bounds: `MAX_DATA_TYPES` (20 000) types, 10 000 references
+per type, the decoding limits, and no endless continuation points. Servers without
+`DataTypeDefinition` (before OPC UA 1.04) are not supported.
 
 ## Requests and errors
 
@@ -176,10 +207,8 @@ subscription recreated). Checked with node-opcua 2.197.
 
 ## Limitations (0.1)
 
-* No event monitored items / filters (alarms & conditions), no history, no
-  ModifySubscription / SetPublishingMode / ModifyMonitoredItems / SetMonitoringMode helpers
-  (use `send_request`), no RegisterNodes.
-* No reverse connect, no discovery server registration, no FindServers helper.
+* No event monitored items / filters (alarms & conditions), no history.
+* No reverse connect, no discovery server registration.
 * Reference type names in relative paths resolve against namespace 0 only (others by NodeId,
   `<ns=2;i=4001>`).
 * Server certificate verification and PKI writes run on the async thread.
