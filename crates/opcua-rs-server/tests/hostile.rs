@@ -377,23 +377,42 @@ async fn enabling_an_item_during_a_change_of_user() {
 
 #[tokio::test]
 async fn triggering_links_are_bounded() {
-    let s = start().await;
+    let s = start_with(|b| {
+        b.allow_anonymous(true).limits(ServerLimits {
+            max_monitored_items_per_subscription: 3,
+            ..Default::default()
+        })
+    })
+    .await;
     let c = Client::anonymous(&s).await;
     let sub = c.create_subscription(1000.0, 1000, 10).await.subscription_id;
     let mut ids = Vec::new();
-    for i in 0..2 {
+    for i in 0..3 {
         let item = c.monitor(sub, &s.nodes.double, i, 1000.0, 1, ExtensionObject::null());
         ids.push(item.await.monitored_item_id);
     }
-    let r = SetTriggeringRequest {
-        request_header: c.header(),
-        subscription_id: sub,
-        triggering_item_id: ids[0],
-        links_to_add: Some(vec![ids[1]; 2_000]),
-        links_to_remove: None,
+    let link = |from: u32, to: Vec<u32>| {
+        c.send(SetTriggeringRequest {
+            request_header: c.header(),
+            subscription_id: sub,
+            triggering_item_id: from,
+            links_to_add: Some(to),
+            links_to_remove: None,
+        })
     };
+    let r = link(ids[0], vec![ids[1]; 2_000]).await;
+    assert_eq!(r.service_result(), StatusCode::BAD_TOO_MANY_OPERATIONS);
+    // and in the whole subscription
+    let mut results = Vec::new();
+    for (from, to) in [(0, [1, 2]), (1, [0, 2])] {
+        match link(ids[from], to.map(|i| ids[i]).to_vec()).await {
+            ServiceResponse::SetTriggering(r) => results.extend(r.add_results.unwrap()),
+            other => panic!("{}", other.service_result()),
+        }
+    }
+    let good = StatusCode::GOOD;
     assert_eq!(
-        c.send(r).await.service_result(),
-        StatusCode::BAD_TOO_MANY_OPERATIONS
+        results,
+        [good, good, good, StatusCode::BAD_TOO_MANY_MONITORED_ITEMS]
     );
 }

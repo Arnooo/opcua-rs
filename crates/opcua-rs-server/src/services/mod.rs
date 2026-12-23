@@ -151,7 +151,7 @@ async fn service_request(
         ServiceRequest::ModifyMonitoredItems(r) => subscription::modify_monitored_items(inner, session, &r),
         ServiceRequest::DeleteMonitoredItems(r) => subscription::delete_monitored_items(inner, session, &r),
         ServiceRequest::SetMonitoringMode(r) => subscription::set_monitoring_mode(inner, session, &r),
-        ServiceRequest::SetTriggering(r) => subscription::set_triggering(session, &r),
+        ServiceRequest::SetTriggering(r) => subscription::set_triggering(inner, session, &r),
         ServiceRequest::AddNodes(r) => node_management::add_nodes(inner, session, &r),
         ServiceRequest::AddReferences(r) => node_management::add_references(inner, session, &r),
         ServiceRequest::DeleteNodes(r) => node_management::delete_nodes(inner, session, &r),

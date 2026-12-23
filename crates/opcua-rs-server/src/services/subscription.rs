@@ -1,6 +1,6 @@
 //! Subscription and MonitoredItem service sets.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -944,8 +944,9 @@ pub(crate) fn delete_monitored_items(
                 None => StatusCode::BAD_MONITORED_ITEM_ID_INVALID,
             })
             .collect();
+        let deleted: HashSet<&u32> = ids.iter().collect();
         for item in st.items.values_mut() {
-            item.links.retain(|l| !ids.contains(l));
+            item.links.retain(|l| !deleted.contains(l));
         }
         st.release_events();
         results
@@ -1052,15 +1053,20 @@ pub(crate) fn set_monitoring_mode(
 }
 
 /// SetTriggering.
-pub(crate) fn set_triggering(session: &Session, r: &SetTriggeringRequest) -> ServiceResponse {
+pub(crate) fn set_triggering(
+    inner: &ServerInner,
+    session: &Session,
+    r: &SetTriggeringRequest,
+) -> ServiceResponse {
     let h = &r.request_header;
     let Some(sub) = session.subscriptions.get(r.subscription_id) else {
         return fault(h, StatusCode::BAD_SUBSCRIPTION_ID_INVALID);
     };
     let add = r.links_to_add.as_deref().unwrap_or(&[]);
     let remove = r.links_to_remove.as_deref().unwrap_or(&[]);
-    if add.is_empty() && remove.is_empty() {
-        return fault(h, StatusCode::BAD_NOTHING_TO_DO);
+    let l = &inner.config.limits;
+    if let Err(s) = check_count(add.len() + remove.len(), l.max_monitored_items_per_call) {
+        return fault(h, s);
     }
     let mut st = sub.state.lock();
     if !st.items.contains_key(&r.triggering_item_id) {
@@ -1079,6 +1085,8 @@ pub(crate) fn set_triggering(session: &Session, r: &SetTriggeringRequest) -> Ser
             }
         })
         .collect();
+    // links of the whole subscription
+    let mut links: usize = st.items.values().map(|i| i.links.len()).sum();
     let add_results: Vec<StatusCode> = add
         .iter()
         .map(|id| {
@@ -1088,6 +1096,10 @@ pub(crate) fn set_triggering(session: &Session, r: &SetTriggeringRequest) -> Ser
             if let Some(i) = st.items.get_mut(&r.triggering_item_id)
                 && !i.links.contains(id)
             {
+                if links >= l.max_monitored_items_per_subscription {
+                    return StatusCode::BAD_TOO_MANY_MONITORED_ITEMS;
+                }
+                links += 1;
                 i.links.push(*id);
             }
             StatusCode::GOOD
