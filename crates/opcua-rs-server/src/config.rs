@@ -93,6 +93,12 @@ pub struct ServerLimits {
     /// connections included (bytes; 0 = no limit). When it is exhausted, requests are answered
     /// `BadOutOfMemory` until others complete.
     pub max_total_request_memory: usize,
+    /// Raw values kept by a monitored item with an `AggregateFilter` for the interval in progress
+    /// (default 10 000). Beyond, values are dropped and the result of the interval is uncertain.
+    pub max_aggregate_values_per_item: usize,
+    /// Memory of the raw values of all the monitored items with an `AggregateFilter` (default
+    /// 64 MiB), with the same effect when it is exhausted.
+    pub max_aggregate_memory: usize,
     /// Largest request message accepted (bytes, also the transport MaxMessageSize).
     pub max_request_size: u32,
     /// Lower bound of the revised session timeout.
@@ -142,6 +148,8 @@ impl Default for ServerLimits {
             max_nodes_per_register_nodes: 1_000,
             max_nodes_per_node_management: 1_000,
             max_total_request_memory: 512 * 1024 * 1024,
+            max_aggregate_values_per_item: 10_000,
+            max_aggregate_memory: 64 * 1024 * 1024,
             max_request_size: 16 * 1024 * 1024,
             min_session_timeout: Duration::from_secs(10),
             max_session_timeout: Duration::from_secs(3600),

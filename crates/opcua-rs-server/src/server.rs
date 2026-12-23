@@ -449,6 +449,7 @@ impl Server {
             address_space: address_space.clone(),
             limits: config.limits.clone(),
             metrics: metrics.clone(),
+            aggregate_memory: MemoryBudget::new(config.limits.max_aggregate_memory),
         });
         let inner = Arc::new(ServerInner {
             address_space,

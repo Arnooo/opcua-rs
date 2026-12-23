@@ -13,6 +13,7 @@
 //! * Every queue is bounded: monitored item queues (`queueSize`), notifications per message,
 //!   the retransmission queue, publish requests.
 
+pub(crate) mod aggregate;
 pub(crate) mod events;
 pub(crate) mod item;
 
@@ -28,8 +29,8 @@ use opcua_rs_address_space::{AccessContext, AddressSpace, EventReceiver};
 use opcua_rs_secure_channel::ResponseSender;
 use opcua_rs_types::{
     AttributeId, DataChangeNotification, DataValue, DateTime, DiagnosticInfo, EventNotificationList,
-    ExtensionObject, MonitoringMode, NotificationMessage, PublishResponse, ReadValueId, ResponseHeader,
-    ServiceFault, ServiceResponse, StatusChangeNotification, StatusCode, TimestampsToReturn,
+    ExtensionObject, MemoryBudget, MonitoringMode, NotificationMessage, PublishResponse, ReadValueId,
+    ResponseHeader, ServiceFault, ServiceResponse, StatusChangeNotification, StatusCode, TimestampsToReturn,
 };
 use parking_lot::{Mutex, RwLock};
 use tokio::sync::{Notify, watch};
@@ -47,6 +48,8 @@ pub(crate) struct SubscriptionEnv {
     pub address_space: Arc<RwLock<AddressSpace>>,
     pub limits: ServerLimits,
     pub metrics: Arc<Metrics>,
+    /// Raw values of the items with an aggregate filter.
+    pub aggregate_memory: Arc<MemoryBudget>,
 }
 
 // ------------------------------------------------------------------ publish queue
@@ -375,6 +378,13 @@ impl SubState {
             .any(|i| i.mode == MonitoringMode::Reporting && i.has_queued())
     }
 
+    /// Queues the aggregates of the intervals that ended.
+    fn close_aggregate_intervals(&mut self, now: DateTime) {
+        for item in self.items.values_mut() {
+            item.close_intervals(now);
+        }
+    }
+
     /// Collects up to `max_notifications` notifications; `true` when more remain.
     fn collect(&mut self) -> (Notifications, bool) {
         let max = usize::try_from(self.params.max_notifications).unwrap_or(usize::MAX);
@@ -631,6 +641,7 @@ impl Subscription {
                 for item in st.items.values_mut() {
                     item.queue.clear();
                     item.last_value = None;
+                    item.forget_samples();
                 }
                 st.forget_events();
             }
@@ -947,6 +958,7 @@ async fn publish_tick(sub: &Arc<Subscription>, env: &SubscriptionEnv) -> bool {
     };
     let (outgoing, expired) = {
         let mut st = sub.state.lock();
+        st.close_aggregate_intervals(DateTime::now());
         if owner.queue.has_requests() {
             st.lifetime_counter = 0;
         } else {

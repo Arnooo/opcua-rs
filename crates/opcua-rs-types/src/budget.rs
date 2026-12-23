@@ -167,6 +167,15 @@ impl MemoryReservation {
         Ok(())
     }
 
+    /// Give back `bytes` (at most what is held) to the budget.
+    pub fn shrink(&mut self, bytes: usize) {
+        if let Some(b) = &self.budget {
+            let bytes = bytes.min(self.bytes);
+            b.release(bytes);
+            self.bytes -= bytes;
+        }
+    }
+
     /// Move the bytes of `other` into `self` (both must belong to the same budget, or
     /// `self` must be empty).
     pub fn merge(&mut self, mut other: MemoryReservation) {

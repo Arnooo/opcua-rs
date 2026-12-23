@@ -9,6 +9,7 @@ use opcua_rs_types::{
     StatusCode, TimestampsToReturn, UaString, UaStructure, Variant,
 };
 
+use super::aggregate::AggregateItem;
 use super::events::{EventItem, MAX_FIELDS_PER_MESSAGE};
 
 /// Info bits of a queued value that replaced a discarded one: InfoType = DataValue (0x400)
@@ -49,7 +50,8 @@ impl Default for ItemFilter {
 /// * `DataChangeFilter` on the Value attribute: Absolute deadband (≥ 0, numeric data types),
 ///   Percent deadband (0..=100, needs an `EURange`, else `BadMonitoredItemFilterUnsupported`);
 /// * `DataChangeFilter` on another attribute → `BadFilterNotAllowed`;
-/// * EventFilter, AggregateFilter, anything else → `BadMonitoredItemFilterUnsupported`.
+/// * `AggregateFilter`: see [`aggregate`](super::aggregate);
+/// * EventFilter, anything else → `BadMonitoredItemFilterUnsupported`.
 pub(crate) fn parse_filter(
     filter: &ExtensionObject,
     attribute: AttributeId,
@@ -210,6 +212,9 @@ pub(crate) struct MonitoredItem {
     pub links: Vec<u32>,
     /// Filter and queue of an event item.
     pub event: Option<Box<EventItem>>,
+    /// State of an item with an aggregate filter: the samples go there, `queue` and `last_value`
+    /// hold the results.
+    pub aggregate: Option<Box<AggregateItem>>,
 }
 
 /// Notifications of one message.
@@ -234,6 +239,10 @@ impl MonitoredItem {
         if self.mode == MonitoringMode::Disabled {
             return;
         }
+        if let Some(a) = &mut self.aggregate {
+            a.push(dv);
+            return;
+        }
         if let Some(last) = &self.last_value
             && !self.passes(last, &dv)
         {
@@ -242,6 +251,36 @@ impl MonitoredItem {
         self.last_value = Some(dv.clone());
         let ttr = self.timestamps;
         self.enqueue(filter_timestamps(dv, ttr));
+    }
+
+    /// Queues the aggregates of the intervals that ended before `now`.
+    pub fn close_intervals(&mut self, now: DateTime) {
+        let Some(a) = &mut self.aggregate else { return };
+        for dv in a.close(now, self.queue_size) {
+            self.last_value = Some(dv.clone());
+            let ttr = self.timestamps;
+            self.enqueue(filter_timestamps(dv, ttr));
+        }
+    }
+
+    /// Replaces the filter. The samples of an aggregate are kept when it is only reconfigured.
+    pub fn set_filter(&mut self, filter: ItemFilter, aggregate: Option<Box<AggregateItem>>) {
+        self.filter = filter;
+        if self.aggregate.is_some() != aggregate.is_some() {
+            // a sample is not comparable to a result
+            self.last_value = None;
+        }
+        let old = std::mem::replace(&mut self.aggregate, aggregate);
+        if let (Some(old), Some(new)) = (old, &mut self.aggregate) {
+            new.adopt(*old);
+        }
+    }
+
+    /// Drops the raw samples of an aggregate.
+    pub fn forget_samples(&mut self) {
+        if let Some(a) = &mut self.aggregate {
+            a.clear();
+        }
     }
 
     /// Queues the last value again (ResendData, initial value after re-enabling).
@@ -313,6 +352,7 @@ impl MonitoredItem {
     /// Drops the queued values and events (disabled item).
     pub fn clear_queue(&mut self) {
         self.queue.clear();
+        self.forget_samples();
         if let Some(e) = &mut self.event {
             e.clear();
         }
@@ -394,6 +434,7 @@ mod tests {
             generation: 0,
             links: Vec::new(),
             event: None,
+            aggregate: None,
         }
     }
 

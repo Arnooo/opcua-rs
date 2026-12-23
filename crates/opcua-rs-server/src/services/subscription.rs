@@ -26,6 +26,7 @@ use super::{check_count, fault};
 use crate::auth::SessionIdentity;
 use crate::server::{Connection, ServerInner};
 use crate::session::Session;
+use crate::subscription::aggregate::{AggregateContext, AggregateItem, is_aggregate_filter};
 use crate::subscription::events::{self, EventItem};
 use crate::subscription::item::{ItemFilter, ItemSource, MonitoredItem, parse_filter};
 use crate::subscription::{
@@ -445,7 +446,50 @@ struct NewItem {
     watch: Option<watch::Receiver<DataValue>>,
     sampling: f64,
     event: Option<Box<EventItem>>,
+    aggregate: Option<Box<AggregateItem>>,
     filter_result: ExtensionObject,
+}
+
+/// Filter of an item that does not report events: a data change filter, or the state of an
+/// aggregate and its AggregateFilterResult.
+type DataFilter = (ItemFilter, Option<Box<AggregateItem>>, ExtensionObject);
+
+fn data_filter(
+    inner: &ServerInner,
+    space: &AddressSpace,
+    (node, attribute, info): (&NodeId, AttributeId, &NodeInfo),
+    filter: &ExtensionObject,
+    (sampling, publishing): (f64, f64),
+) -> Result<DataFilter, StatusCode> {
+    if !is_aggregate_filter(filter) {
+        let f = parse_filter(
+            filter,
+            attribute,
+            info.is_numeric,
+            info.eu_range.clone(),
+            &inner.decoding,
+        )?;
+        return Ok((f, None, ExtensionObject::null()));
+    }
+    if attribute != AttributeId::Value || !info.is_variable {
+        return Err(StatusCode::BAD_FILTER_NOT_ALLOWED);
+    }
+    let ctx = AggregateContext {
+        space,
+        node,
+        defaults: inner.history.aggregate_options(node),
+        sampling,
+        publishing,
+        decoding: &inner.decoding,
+        max_samples: inner.config.limits.max_aggregate_values_per_item,
+        memory: &inner.env.aggregate_memory,
+    };
+    let (item, result) = AggregateItem::prepare(filter, &ctx, DateTime::now())?;
+    Ok((
+        ItemFilter::default(),
+        Some(item),
+        ExtensionObject::from_value(result),
+    ))
 }
 
 /// A refused create request, with the EventFilterResult if any.
@@ -483,6 +527,7 @@ fn prepare_item(
             // events are not sampled
             sampling: 0.0,
             event: Some(Box::new(EventItem::new(filter, space.last_event_sequence()))),
+            aggregate: None,
             filter_result,
         });
     }
@@ -508,12 +553,18 @@ fn prepare_item(
     ) {
         return Err(status.into());
     }
-    let filter = parse_filter(
+    let sampling = revise_sampling(
+        inner,
+        r.requested_parameters.sampling_interval,
+        publishing_ms,
+        info.min_sampling,
+    );
+    let (filter, aggregate, filter_result) = data_filter(
+        inner,
+        space,
+        (&rv.node_id, attribute, &info),
         &r.requested_parameters.filter,
-        attribute,
-        info.is_numeric,
-        info.eu_range,
-        &inner.decoding,
+        (sampling, publishing_ms),
     )?;
     let watchable = attribute == AttributeId::Value && info.is_variable && !info.bound;
     let (source, watch) = if watchable {
@@ -530,14 +581,10 @@ fn prepare_item(
         filter,
         source,
         watch,
-        sampling: revise_sampling(
-            inner,
-            r.requested_parameters.sampling_interval,
-            publishing_ms,
-            info.min_sampling,
-        ),
+        sampling,
         event: None,
-        filter_result: ExtensionObject::null(),
+        aggregate,
+        filter_result,
     })
 }
 
@@ -646,6 +693,7 @@ pub(crate) fn create_monitored_items(
                 generation,
                 links: Vec::new(),
                 event: new.event,
+                aggregate: new.aggregate,
             };
             if !is_event {
                 item.on_sample(new.initial);
@@ -757,7 +805,7 @@ pub(crate) fn modify_monitored_items(
         )
     };
     let mut event_filters: HashMap<usize, _> = HashMap::new();
-    let infos: Vec<Option<(AttributeId, NodeInfo)>> = {
+    let filters: Vec<Option<Result<(f64, DataFilter), StatusCode>>> = {
         let space = inner.address_space.read();
         for (i, (t, m)) in targets.iter().zip(items).enumerate() {
             if matches!(t, Some((_, AttributeId::EventNotifier))) {
@@ -767,21 +815,35 @@ pub(crate) fn modify_monitored_items(
         }
         targets
             .into_iter()
-            .map(|t| t.and_then(|(id, a)| node_info(&space, &id, inner).map(|i| (a, i))))
+            .zip(items)
+            .map(|(t, m)| {
+                let (id, attribute) = t?;
+                let info = node_info(&space, &id, inner)?;
+                let p = &m.requested_parameters;
+                if attribute == AttributeId::EventNotifier {
+                    return Some(Err(StatusCode::BAD_FILTER_NOT_ALLOWED)); // see `event_filters`
+                }
+                let sampling = revise_sampling(inner, p.sampling_interval, publishing_ms, info.min_sampling);
+                let node = (&id, attribute, &info);
+                Some(
+                    data_filter(inner, &space, node, &p.filter, (sampling, publishing_ms))
+                        .map(|f| (sampling, f)),
+                )
+            })
             .collect()
     };
     let results = {
         let mut st = sub.state.lock();
         items
             .iter()
-            .zip(infos)
+            .zip(filters)
             .enumerate()
-            .map(|(index, (m, info))| {
+            .map(|(index, (m, filter))| {
                 let bad = |status_code| MonitoredItemModifyResult {
                     status_code,
                     ..Default::default()
                 };
-                let Some((attribute, info)) = info else {
+                let Some(filter) = filter else {
                     return bad(StatusCode::BAD_MONITORED_ITEM_ID_INVALID);
                 };
                 let p = &m.requested_parameters;
@@ -789,23 +851,16 @@ pub(crate) fn modify_monitored_items(
                     let item = st.items.get_mut(&m.monitored_item_id);
                     return modify_event_item(inner, item, p, compiled);
                 }
-                let filter = match parse_filter(
-                    &p.filter,
-                    attribute,
-                    info.is_numeric,
-                    info.eu_range,
-                    &inner.decoding,
-                ) {
+                let (sampling, (filter, aggregate, filter_result)) = match filter {
                     Ok(f) => f,
                     Err(s) => return bad(s),
                 };
-                let sampling = revise_sampling(inner, p.sampling_interval, publishing_ms, info.min_sampling);
                 let queue_size = revise_queue_size(inner, p.queue_size);
                 let Some(item) = st.items.get_mut(&m.monitored_item_id) else {
                     return bad(StatusCode::BAD_MONITORED_ITEM_ID_INVALID);
                 };
                 item.client_handle = p.client_handle;
-                item.filter = filter;
+                item.set_filter(filter, aggregate);
                 item.timestamps = r.timestamps_to_return;
                 item.sampling_interval = sampling;
                 item.discard_oldest = p.discard_oldest;
@@ -818,7 +873,7 @@ pub(crate) fn modify_monitored_items(
                     status_code: StatusCode::GOOD,
                     revised_sampling_interval: sampling,
                     revised_queue_size: u32::try_from(queue_size).unwrap_or(u32::MAX),
-                    filter_result: ExtensionObject::null(),
+                    filter_result,
                 }
             })
             .collect()
