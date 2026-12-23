@@ -534,9 +534,18 @@ async fn shutdown_closes_channels() {
     let c = Client::anonymous(&server).await;
     let s = c.create_subscription(100.0, 1000, 100).await;
     assert!(s.subscription_id > 0);
-    server.handle.shutdown().await;
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert!(!c.channel.is_connected());
+    // shutdown() waits for the connection tasks, 5 s at most: reaching that limit means one hangs
+    tokio::time::timeout(Duration::from_secs(4), server.handle.shutdown())
+        .await
+        .expect("every connection task ends");
+    // the server has closed the socket; the client notices as soon as its reader task runs
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while c.channel.is_connected() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the client sees the channel close");
     let m = server.handle.metrics();
     assert_eq!(m.sessions, 0);
     assert_eq!(m.subscriptions, 0);
