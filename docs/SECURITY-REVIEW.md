@@ -135,7 +135,7 @@ permissions restrict it. Fuzz target `history_read`: 7 min, 1 834 779 executions
 ### Files and push certificate management (0.2)
 
 New attack surface: a client with a role can write files chosen by the application, and an administrator can
-change the trust anchors and the identity of the server. Both are off by default
+change the trust anchors and the identity of the server. Nothing is offered unless the application asks for it
 ([API-files](API-files.md)). Assets: files of the server, trust list, private key, availability (lockout).
 
 | id | severity | component | description | status |
@@ -160,6 +160,9 @@ per list, file size, chunk size, rejected list (512 KiB). `AddCertificate`, `Rem
 `ApplyChanges` re-evaluate the open channels and sessions; an unreadable trust list closes them (fail closed).
 Private keys: no method returns one, `Debug` hides them, errors name the reason only, buffers are zeroized.
 I/O errors, which contain paths, are logged and not sent.
+
+Fuzz target `trust_list` (upload, checks of the result, removals): 5 min, 2 046 595 executions, about 3 400
+edges / 8 200 features, no crash.
 
 Deployment: anyone holding SecurityAdmin controls the identity of the server and who may connect. Give the role to
 a dedicated identity, preferably with an X.509 token; do not combine with `auto_accept_unknown`.
