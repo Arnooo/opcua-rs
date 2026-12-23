@@ -16,6 +16,7 @@ the main build); `fuzz/target`, `fuzz/corpus` and `fuzz/artifacts` are git-ignor
 | `ecc_secret` | `decrypt_ecc_user_secret` (EccEncryptedSecret) with a fixed receiver ephemeral key and the fixed P-256 sender certificate | secret shorter than the input |
 | `text_parsing` | `NodeId` / `ExpandedNodeId` / `QualifiedName` / `Guid` `FromStr`, `NodeId::resolve`, `parse_relative_path` | `Display` output parses back to the same value |
 | `nodeset_xml` | `load_nodeset_xml_with_options` (bounded options) into the standard address space | |
+| `event_filter` | `EventFilter`: decoding, `CompiledEventFilter::compile` against the standard event types, evaluation of the where and select clauses on three events; default and tiny limits (first byte) | one status per clause / element, refused exactly when something is invalid, deterministic |
 | `server_requests` | a real `opcua-rs-server` on loopback (security None, anonymous session): any decoded request is sent through a real secure channel and dispatched | server-side panics abort the process (libFuzzer panic hook) |
 
 ## Running
