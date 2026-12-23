@@ -2,8 +2,8 @@
 
 use opcua_rs_secure_channel::{MessageSecurityMode, SecurityPolicy, security_mode_to_wire};
 use opcua_rs_types::{
-    ApplicationDescription, ApplicationType, ByteString, EndpointDescription, LocalizedText, UaString,
-    UserTokenPolicy, UserTokenType,
+    ApplicationDescription, ByteString, EndpointDescription, LocalizedText, UaString, UserTokenPolicy,
+    UserTokenType,
 };
 
 use crate::config::ServerConfig;
@@ -46,7 +46,7 @@ pub fn application_description(config: &ServerConfig, discovery_url: &str) -> Ap
         application_uri: config.application_uri.as_str().into(),
         product_uri: config.product_uri.as_str().into(),
         application_name: LocalizedText::new("en", &config.application_name),
-        application_type: ApplicationType::Server,
+        application_type: config.application_type,
         gateway_server_uri: UaString::null(),
         discovery_profile_uri: UaString::null(),
         discovery_urls: Some(vec![UaString::from(discovery_url)]),

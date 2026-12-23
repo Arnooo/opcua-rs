@@ -37,6 +37,8 @@ pub(crate) struct ClientInner {
     params: OwnCertificateParams,
     ecc: Mutex<Vec<OwnIdentity>>,
     next_handle: AtomicU32,
+    /// Application URI the server must have ([`Client::connect_with_discovery`]).
+    server_uri: Option<String>,
 }
 
 /// OPC UA client (node-opcua `OPCUAClient`). Cheap to clone; create sessions with
@@ -157,6 +159,7 @@ impl Client {
                 params,
                 ecc: Mutex::new(Vec::new()),
                 next_handle: AtomicU32::new(1),
+                server_uri: None,
             }),
         })
     }
@@ -215,6 +218,19 @@ impl Client {
 }
 
 impl ClientInner {
+    /// The same client, for the server `server_uri` only.
+    pub(crate) fn for_server(&self, server_uri: &str) -> Self {
+        Self {
+            config: self.config.clone(),
+            pki: self.pki.clone(),
+            own: self.own.clone(),
+            params: self.params.clone(),
+            ecc: Mutex::new(self.ecc.lock().clone()),
+            next_handle: AtomicU32::new(1),
+            server_uri: Some(server_uri.to_owned()),
+        }
+    }
+
     pub(crate) fn next_handle(&self) -> u32 {
         loop {
             let h = self.next_handle.fetch_add(1, Ordering::Relaxed);
@@ -342,7 +358,13 @@ impl ClientInner {
 
     /// Discovery + endpoint selection + certificate verification + OpenSecureChannel.
     pub(crate) async fn open_channel(&self, url: &str) -> ClientResult<ConnectedChannel> {
-        let endpoints = self.get_endpoints(url).await?;
+        let mut endpoints = self.get_endpoints(url).await?;
+        if let Some(uri) = &self.server_uri {
+            endpoints.retain(|e| e.server.application_uri.as_str() == uri);
+            if endpoints.is_empty() {
+                return Err(ClientError::Status(StatusCode::BAD_SERVER_URI_INVALID));
+            }
+        }
         let endpoint = select_endpoint(
             &endpoints,
             self.config.security,

@@ -580,9 +580,15 @@ impl AddressSpace {
     }
 
     fn set_event_notifier(&mut self, id: &NodeId) -> Result<(), AddressSpaceError> {
+        self.add_event_notifier_bits(id, SUBSCRIBE_TO_EVENTS)
+    }
+
+    /// Sets bits of the EventNotifier attribute of an object or a view, in addition to the
+    /// present ones: SubscribeToEvents (1), HistoryRead (4), HistoryWrite (8).
+    pub fn add_event_notifier_bits(&mut self, id: &NodeId, bits: u8) -> Result<(), AddressSpaceError> {
         match self.nodes.get_mut(id).map(|n| &mut n.kind) {
-            Some(NodeKind::Object(o)) => o.event_notifier |= SUBSCRIBE_TO_EVENTS,
-            Some(NodeKind::View(v)) => v.event_notifier |= SUBSCRIBE_TO_EVENTS,
+            Some(NodeKind::Object(o)) => o.event_notifier |= bits,
+            Some(NodeKind::View(v)) => v.event_notifier |= bits,
             Some(_) => return Err(AddressSpaceError::InvalidNodeClass(id.clone())),
             None => return Err(AddressSpaceError::NodeNotFound(id.clone())),
         }

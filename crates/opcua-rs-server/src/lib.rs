@@ -48,11 +48,13 @@ mod audit;
 mod auth;
 mod config;
 mod diagnostics;
+mod discovery;
 mod endpoints;
 mod error;
 pub mod history;
 mod identities;
 mod metrics;
+mod registration;
 mod server;
 mod server_object;
 mod services;
@@ -62,10 +64,12 @@ mod system_events;
 
 pub use auth::{Authenticator, SessionIdentity, UserIdentity, UserStore, X509Authenticator, X509UserStore};
 pub use config::{BuildInfo, ServerConfig, ServerLimits};
+pub use discovery::DiscoveryService;
 pub use endpoints::{ANONYMOUS_POLICY_ID, TRANSPORT_PROFILE_URI};
 pub use error::ServerError;
 pub use history::{HistoryManager, HistoryOptions};
 pub use metrics::ServerMetrics;
+pub use registration::{Registration, RegistrationStatus};
 pub use server::{Server, ServerBuilder, ServerHandle};
 
 pub use opcua_rs_address_space::{IdentityCriteria, WellKnownRole};

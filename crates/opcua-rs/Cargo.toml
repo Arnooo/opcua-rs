@@ -20,6 +20,8 @@ default = ["server", "client"]
 server = ["dep:opcua-rs-server", "dep:opcua-rs-address-space"]
 # The OPC UA client (`opcua_rs::client`).
 client = ["dep:opcua-rs-client"]
+# Local discovery server (`opcua_rs::discovery`).
+discovery = ["server", "dep:opcua-rs-discovery"]
 # SQLite storage of the server history (`opcua_rs::server::history::SqliteHistory`). Needs Rust 1.89.
 history-sqlite = ["server", "opcua-rs-server/history-sqlite"]
 
@@ -31,6 +33,7 @@ opcua-rs-secure-channel = { workspace = true }
 opcua-rs-address-space = { workspace = true, optional = true }
 opcua-rs-server = { workspace = true, optional = true }
 opcua-rs-client = { workspace = true, optional = true }
+opcua-rs-discovery = { workspace = true, optional = true }
 
 [dev-dependencies]
 futures = { workspace = true }
