@@ -12,6 +12,7 @@ use std::sync::atomic::Ordering;
 
 use opcua_rs_types::{RequestHeader, ServiceRequest, ServiceResponse, StatusCode};
 
+use crate::audit::Audit;
 use crate::server::{Connection, ServerInner};
 
 pub(crate) fn fault(header: &RequestHeader, status: StatusCode) -> ServiceResponse {
@@ -39,8 +40,12 @@ pub(crate) async fn handle(
 ) {
     inner.metrics.requests.fetch_add(1, Ordering::Relaxed);
     let name = request.type_name();
+    let audit = Audit::begin(&inner, &conn, &request);
     let response = dispatch(&inner, &conn, request_id, request).await;
     if let Some(response) = response {
+        if let Some(audit) = audit {
+            audit.finish(&inner, &response);
+        }
         let status = response.service_result();
         if status.is_bad() {
             inner.metrics.rejected_requests.fetch_add(1, Ordering::Relaxed);

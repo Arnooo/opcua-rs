@@ -13,6 +13,7 @@
 //! * Every queue is bounded: monitored item queues (`queueSize`), notifications per message,
 //!   the retransmission queue, publish requests.
 
+pub(crate) mod events;
 pub(crate) mod item;
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -23,10 +24,10 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::future::BoxFuture;
 use futures::stream::FuturesUnordered;
-use opcua_rs_address_space::{AccessContext, AddressSpace};
+use opcua_rs_address_space::{AccessContext, AddressSpace, EventReceiver};
 use opcua_rs_secure_channel::ResponseSender;
 use opcua_rs_types::{
-    DataChangeNotification, DataValue, DateTime, DiagnosticInfo, ExtensionObject, MonitoredItemNotification,
+    DataChangeNotification, DataValue, DateTime, DiagnosticInfo, EventNotificationList, ExtensionObject,
     MonitoringMode, NotificationMessage, PublishResponse, ResponseHeader, ServiceFault, ServiceResponse,
     StatusChangeNotification, StatusCode, TimestampsToReturn,
 };
@@ -37,7 +38,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::config::ServerLimits;
 use crate::metrics::Metrics;
-use item::{ItemSource, MonitoredItem};
+use item::{ItemSource, MonitoredItem, Notifications};
 
 /// Shared environment of the subscription tasks.
 #[derive(Debug)]
@@ -343,6 +344,9 @@ pub(crate) struct SubState {
     pub sampling_dirty: bool,
     pub access: AccessContext,
     pub max_retransmission: usize,
+    /// Events of the address space, when the subscription has event items.
+    pub events: Option<Arc<EventReceiver>>,
+    pub events_dropped: u64,
 }
 
 impl SubState {
@@ -359,23 +363,23 @@ impl SubState {
     fn has_notifications(&self) -> bool {
         self.items
             .values()
-            .any(|i| i.mode == MonitoringMode::Reporting && !i.queue.is_empty())
+            .any(|i| i.mode == MonitoringMode::Reporting && i.has_queued())
     }
 
     /// Collects up to `max_notifications` notifications; `true` when more remain.
-    fn collect(&mut self) -> (Vec<MonitoredItemNotification>, bool) {
+    fn collect(&mut self) -> (Notifications, bool) {
         let max = usize::try_from(self.params.max_notifications).unwrap_or(usize::MAX);
-        let mut out = Vec::new();
+        let mut out = Notifications::default();
         let mut triggered: Vec<u32> = Vec::new();
         let mut ids: Vec<u32> = self
             .items
             .iter()
-            .filter(|(_, i)| i.mode == MonitoringMode::Reporting && !i.queue.is_empty())
+            .filter(|(_, i)| i.mode == MonitoringMode::Reporting && i.has_queued())
             .map(|(id, _)| *id)
             .collect();
         ids.sort_unstable();
         for id in ids {
-            if out.len() >= max {
+            if out.is_full(max) {
                 break;
             }
             if let Some(item) = self.items.get_mut(&id)
@@ -385,7 +389,7 @@ impl SubState {
             }
         }
         for id in triggered {
-            if out.len() >= max {
+            if out.is_full(max) {
                 break;
             }
             if let Some(item) = self.items.get_mut(&id)
@@ -397,14 +401,23 @@ impl SubState {
         (out, self.has_notifications())
     }
 
-    fn data_message(&mut self, notifications: Vec<MonitoredItemNotification>) -> NotificationMessage {
+    fn data_message(&mut self, notifications: Notifications) -> NotificationMessage {
+        let mut data = Vec::new();
+        if !notifications.data.is_empty() {
+            data.push(ExtensionObject::from_value(DataChangeNotification {
+                monitored_items: Some(notifications.data),
+                diagnostic_infos: None,
+            }));
+        }
+        if !notifications.events.is_empty() {
+            data.push(ExtensionObject::from_value(EventNotificationList {
+                events: Some(notifications.events),
+            }));
+        }
         let message = NotificationMessage {
             sequence_number: self.next_seq(),
             publish_time: DateTime::now(),
-            notification_data: Some(vec![ExtensionObject::from_value(DataChangeNotification {
-                monitored_items: Some(notifications),
-                diagnostic_infos: None,
-            })]),
+            notification_data: Some(data),
         };
         self.retransmission.push_back(message.clone());
         while self.retransmission.len() > self.max_retransmission.max(1) {
@@ -545,6 +558,8 @@ impl Subscription {
                 sampling_dirty: false,
                 access,
                 max_retransmission: env.limits.max_retransmission_queue,
+                events: None,
+                events_dropped: 0,
             }),
             wake: Notify::new(),
             cancel: CancellationToken::new(),
@@ -586,6 +601,7 @@ impl Subscription {
             let n = st.items.len();
             st.items.clear();
             st.new_watchers.clear();
+            st.events = None;
             n
         };
         env.metrics.monitored_items_removed(items);
@@ -664,7 +680,7 @@ async fn run(sub: Arc<Subscription>, env: Arc<SubscriptionEnv>) {
             Some(_) => {}
             None => break,
         }
-        let late = {
+        let (late, events) = {
             let mut st = sub.state.lock();
             for w in st.new_watchers.drain(..) {
                 watchers.push(watch_future(w.item_id, w.generation, w.receiver));
@@ -677,7 +693,7 @@ async fn run(sub: Arc<Subscription>, env: Arc<SubscriptionEnv>) {
                 st.sampling_dirty = false;
                 groups = rebuild_groups(&st, &groups, min_sampling);
             }
-            st.late
+            (st.late, st.events.clone())
         };
         let next_sample = groups.values().map(|g| g.next).min();
         tokio::select! {
@@ -698,6 +714,7 @@ async fn run(sub: Arc<Subscription>, env: Arc<SubscriptionEnv>) {
             _ = sleep_until_opt(next_sample), if next_sample.is_some() => {
                 sample_due(&sub, &env, &mut groups);
             }
+            _ = events_ready(events.as_deref()), if events.is_some() => events::deliver(&sub, &env),
             Some((item_id, generation, rx, ok)) = watchers.next(), if !watchers.is_empty() => {
                 let keep = on_watch(&sub, item_id, generation, &rx) && ok;
                 if keep {
@@ -707,6 +724,13 @@ async fn run(sub: Arc<Subscription>, env: Arc<SubscriptionEnv>) {
         }
     }
     tracing::debug!(subscription_id = sub.id, "subscription task stopped");
+}
+
+async fn events_ready(events: Option<&EventReceiver>) {
+    match events {
+        Some(rx) => rx.ready().await,
+        None => futures::future::pending::<()>().await,
+    }
 }
 
 async fn sleep_until_opt(deadline: Option<Instant>) {

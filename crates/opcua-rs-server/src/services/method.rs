@@ -16,6 +16,7 @@ use opcua_rs_types::{
 use super::{check_count, fault};
 use crate::server::ServerInner;
 use crate::session::Session;
+use crate::subscription::events::condition_refresh;
 
 fn result(status_code: StatusCode) -> CallMethodResult {
     CallMethodResult {
@@ -122,7 +123,7 @@ pub(crate) async fn call(inner: &Arc<ServerInner>, session: &Session, r: CallReq
     let ctx = session.access();
     let mut results = Vec::with_capacity(methods.len());
     for m in methods {
-        if let Some(r) = server_method(session, &m) {
+        if let Some(r) = server_method(session, &m).or_else(|| condition_refresh(inner, session, &m)) {
             results.push(r);
             continue;
         }
