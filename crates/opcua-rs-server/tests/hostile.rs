@@ -416,3 +416,56 @@ async fn triggering_links_are_bounded() {
         [good, good, good, StatusCode::BAD_TOO_MANY_MONITORED_ITEMS]
     );
 }
+
+/// The audit events cannot be used to flood the auditors, nor to fill the memory.
+#[tokio::test]
+async fn audit_events_are_bounded() {
+    let s = start_with(|b| b.allow_anonymous(true).audit_events(true)).await;
+    let mut c = Client::connect(&s, SecurityPolicy::None, MessageSecurityMode::None).await;
+    let events = s.handle.address_space().read().subscribe_events(100_000);
+    // without session: no event for each operation
+    let call = |c: &Client, n: usize| CallRequest {
+        request_header: c.header(),
+        methods_to_call: Some(vec![CallMethodRequest::default(); n]),
+    };
+    let write = |c: &Client, n: usize, v: Variant| WriteRequest {
+        request_header: c.header(),
+        nodes_to_write: Some(vec![
+            WriteValue {
+                node_id: s.nodes.text.clone(),
+                attribute_id: 13,
+                index_range: UaString::null(),
+                value: DataValue::new(v),
+            };
+            n
+        ]),
+    };
+    c.send(call(&c, 3000)).await;
+    c.send(write(&c, 3000, "x".into())).await;
+    assert_eq!(events.drain(10_000).len(), 0);
+    // too many operations: refused as a whole
+    c.create_session().await;
+    c.activate_anonymous().await.unwrap();
+    events.drain(10_000);
+    c.send(call(&c, 3000)).await;
+    assert_eq!(events.drain(10_000).len(), 0);
+    // large values and identifiers
+    let mut w = write(&c, 1, "y".repeat(65_535).into());
+    w.request_header.audit_entry_id = "z".repeat(60_000).into();
+    assert!(c.send(w).await.service_result().is_good());
+    let mut create = CreateSessionRequest {
+        client_certificate: vec![0; 1_000_000].into(),
+        ..Default::default()
+    };
+    create.request_header.audit_entry_id = "z".repeat(60_000).into();
+    c.send(create).await;
+    let events = events.drain(10);
+    assert_eq!(events.len(), 2);
+    for e in events {
+        let opcua_rs_address_space::EventDelivery::Event(e) = e else {
+            panic!("not an event")
+        };
+        let size: usize = e.fields().map(|(_, v)| v.byte_len()).sum();
+        assert!(size < 50_000, "{size}");
+    }
+}
