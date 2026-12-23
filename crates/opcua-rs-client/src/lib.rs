@@ -9,6 +9,8 @@
 //! * [`Session`]: Read, Write, Browse (+ BrowseNext), TranslateBrowsePathsToNodeIds, Call,
 //!   raw requests, state events and automatic reconnection.
 //! * [`Subscription`]: monitored items delivering [`DataChange`]s through bounded streams.
+//! * [`crawler`], [`proxy`]: crawl of the address space, objects addressed by browse names; both
+//!   also run on a local address space ([`PseudoSession`]).
 //! * [`path`]: relative path parser (`/Objects/Server.ServerStatus.State`).
 //!
 //! ```no_run
@@ -52,6 +54,7 @@
 mod alarms;
 mod client;
 mod config;
+pub mod crawler;
 pub mod endpoint;
 mod error;
 pub mod events;
@@ -59,6 +62,8 @@ mod history;
 pub mod identity;
 mod management;
 pub mod path;
+pub mod proxy;
+pub mod pseudo_session;
 pub mod sequence;
 mod session;
 mod stream;
@@ -67,9 +72,12 @@ mod types;
 
 pub use client::Client;
 pub use config::{ClientBuilder, ClientConfig, IdentityToken, ReconnectPolicy, SecurityChoice};
+pub use crawler::{CrawlOptions, CrawlTree, CrawledNode, Crawler};
 pub use error::{ClientError, ClientResult};
 pub use events::{EventData, EventFilterBuilder, EventItems, EventNotification};
 pub use history::{HistoryRange, HistoryValues, ModifiedHistoryValue, ProcessedRead};
+pub use proxy::{MethodProxy, NodeProxy, VariableProxy};
+pub use pseudo_session::{LocalSession, PseudoSession};
 pub use session::{Session, SessionEvent};
 pub use stream::{DataChange, DataChangeStream, MonitoredItemHandle};
 pub use subscription::{
