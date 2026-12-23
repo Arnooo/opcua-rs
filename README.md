@@ -17,19 +17,19 @@ opcua-rs brings the architecture and concepts of node-opcua to Rust, aiming at:
 
 ## Status
 
-> **0.1.0 (unreleased).** Server and client are implemented and interoperate with
-> node-opcua in both directions (see [Interoperability](#interoperability)). APIs may still
-> change before 1.0; the project is not certified by the OPC Foundation.
+> **0.2.0.** Server and client cover most of node-opcua and interoperate with it in both
+> directions (see [Interoperability](#interoperability)). The project is young: APIs may still
+> change before 1.0, it has no known production deployment yet, and it is not certified by the
+> OPC Foundation.
 
-What works today: OPC UA binary encoding, OPC UA TCP, secure channels with four security
-policies, sessions with anonymous / user name / X.509 identities, the standard address space
-(namespace 0) plus your own namespaces, Read / Write / Browse / Call / Translate, subscriptions
-with data-change monitored items, a client with automatic reconnection and subscription
-transfer. See [CHANGELOG.md](CHANGELOG.md).
+Main features: secure channels with RSA and elliptic-curve policies; anonymous, user name and X.509
+identities; roles and permissions; subscriptions, events and alarms; historical access; companion
+specifications; file transfer and remote certificate management; discovery; a client with automatic
+reconnection; a command line tool. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Feature matrix
 
-✔ supported in 0.1 · *planned* not yet available
+✔ supported · *planned* not yet available · — not supported
 
 | Feature | node-opcua | opcua-rs server | opcua-rs client |
 |---|---|---|---|
@@ -49,15 +49,24 @@ transfer. See [CHANGELOG.md](CHANGELOG.md).
 | TransferSubscriptions | ✔ | ✔ | ✔ (automatic after session loss) |
 | Automatic reconnection (session reactivation / recreation) | ✔ | n/a | ✔ |
 | Standard nodeset (namespace 0), NodeSet2 XML loader | ✔ | ✔ | n/a |
-| Events, alarms & conditions | ✔ | *planned* | *planned* |
-| Historical access: raw, modified, at time, 37 aggregates, updates (memory, SQLite) | ✔ (9 aggregates, no update) | ✔ (0.2) | ✔ (0.2) |
+| Events, event filters, alarms & conditions (acknowledge, confirm, shelve, refresh) | ✔ | ✔ (no condition branches) | ✔ |
+| Historical access: raw, modified, at time, 37 aggregates, updates (memory, SQLite) | ✔ (9 aggregates, no update) | ✔ | ✔ |
+| Event history | — | ✔ (in memory) | ✔ |
+| AggregateFilter on monitored items | — (ignored in 2.197.1) | ✔ | ✔ |
 | Node management services (AddNodes, ...) | — (`BadServiceUnsupported` in 2.197.1) | ✔ (opt-in) | ✔ |
 | Roles, RolePermissions, AccessRestrictions | ✔ | ✔ | n/a |
 | Session, subscription and security diagnostics | ✔ | ✔ (administrators only by default) | n/a |
+| Object type instantiation, companion specifications (37 nodesets: DI, Machinery, Robotics, ...) | ✔ | ✔ | n/a |
 | Custom structures decoded from the server's type information | ✔ | n/a | ✔ |
-| Local discovery server, RegisterServer, reverse connect | ✔ | *planned* | *planned* |
-| Companion specifications (DI, ...), object type instantiation | ✔ | *planned* | n/a |
-| JSON encoding, PubSub | partial | *planned* | *planned* |
+| JSON encoding (compact, verbose, reversible, non-reversible) | ✔ | ✔ | ✔ |
+| File transfer (FileType) | ✔ | ✔ (no FileDirectoryType) | ✔ |
+| Push certificate management (trust list, signing requests, certificate update) | ✔ | ✔ (opt-in, application group) | ✔ |
+| Local discovery server, RegisterServer(2), FindServersOnNetwork, mDNS | ✔ | ✔ (mDNS opt-in) | ✔ |
+| Alias names (Part 17) | ✔ | ✔ (FindAlias) | ✔ |
+| Crawler, object proxies, pseudo session | ✔ | ✔ (local view) | ✔ |
+| Command line client, packet decoder | separate packages | n/a | ✔ [`opcua-rs`](docs/CLI.md) |
+| Reverse connect | ✔ | *planned* | *planned* |
+| PubSub, session-less service calls | separate / partial | — | — |
 
 The node-opcua → opcua-rs equivalences are in [docs/API-server.md](docs/API-server.md) and
 [docs/API-client.md](docs/API-client.md).
@@ -66,7 +75,8 @@ The node-opcua → opcua-rs equivalences are in [docs/API-server.md](docs/API-se
 
 ```toml
 [dependencies]
-opcua-rs = "0.1"     # features "server" and "client" (default)
+# not on crates.io yet
+opcua-rs = { git = "https://github.com/Arnooo/opcua-rs", tag = "v0.2.0" }   # features "server" and "client" (default)
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
 ```
 
@@ -210,6 +220,17 @@ Details: [docs/API-server.md](docs/API-server.md#configuration-and-security-defa
 [docs/API-client.md](docs/API-client.md#connection-and-security),
 [docs/API-crypto.md](docs/API-crypto.md), [SECURITY.md](SECURITY.md).
 
+## Command line
+
+```sh
+cargo install --git https://github.com/Arnooo/opcua-rs --tag v0.2.0 opcua-rs-cli
+opcua-rs browse opc.tcp://localhost:4840 /Objects
+opcua-rs subscribe opc.tcp://localhost:4840 "ns=2;s=Level" -n 10
+```
+
+Discovery, browsing, reading, writing, methods, events, history, certificates and a packet decoder:
+[docs/CLI.md](docs/CLI.md). `opcua-rs-lds` is a local discovery server: [docs/API-discovery.md](docs/API-discovery.md).
+
 ## Interoperability
 
 Tested in CI (job `interop`) against **node-opcua 2.197.1** (pinned in
@@ -220,6 +241,11 @@ directions:
 |---|---|
 | node-opcua `OPCUAClient` → opcua-rs `simple_server` | GetEndpoints; None and Basic256Sha256 / SignAndEncrypt × anonymous, `user1`; browse, read, write (incl. type mismatch / read-only), Call (incl. argument errors), ServerStatus, TranslateBrowsePath, subscriptions (changes, writes, sampled getters), keep-alives, wrong password, anonymous refused, recursive crawl of the whole address space |
 | opcua-rs client → node-opcua sample server | None, Basic256Sha256 and Aes256_Sha256_RsaPss / SignAndEncrypt × anonymous, user name, X.509; all services above, browse continuation points, publish request limit, untrusted certificate workflow, reconnection after a network cut, after session expiry (TransferSubscriptions) and after a server restart |
+
+Further scenarios ([tests/interop/scenarios](tests/interop/scenarios)), run in CI as well: elliptic-curve
+sessions, roles and node management; events and alarms; history and aggregates; discovery; client tools and
+command line; files and push certificate management. Where node-opcua does not implement a feature or
+deviates from the specification, the scenario says so.
 
 ## Running the tests
 
@@ -237,6 +263,7 @@ cargo test -p opcua-rs-client --test interop_node --no-run
 cd tests/interop
 npm ci
 npm test                    # both directions; or: npm run test:server / npm run test:client
+npm run test:scenarios      # needs the examples: see the build steps of .github/workflows/ci.yml
 ```
 
 `npm test` starts the servers on free ports with temporary PKIs, prints a summary table and
@@ -274,25 +301,25 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the mapping to node-opcua p
 |---|---|---|
 | [`opcua-rs`](crates/opcua-rs) | Facade: modules + `prelude`, features `server` / `client` | — |
 | [`opcua-rs-types`](crates/opcua-rs-types) | Data types and binary codec (generated from the OPC UA schemas) | [API-types](docs/API-types.md) |
-| [`opcua-rs-codegen`](crates/opcua-rs-codegen) | Code generator for `opcua-rs-types` | — |
+| [`opcua-rs-codegen`](crates/opcua-rs-codegen) | Code generator for `opcua-rs-types` and for the types of any nodeset | [API-nodesets](docs/API-nodesets.md) |
 | [`opcua-rs-crypto`](crates/opcua-rs-crypto) | Security policies, certificates, PKI | [API-crypto](docs/API-crypto.md) |
 | [`opcua-rs-transport`](crates/opcua-rs-transport) | OPC UA TCP transport | — |
 | [`opcua-rs-secure-channel`](crates/opcua-rs-secure-channel) | Secure channel | [API-secure-channel](docs/API-secure-channel.md) |
 | [`opcua-rs-address-space`](crates/opcua-rs-address-space) | Address space and standard nodeset | [API-address-space](docs/API-address-space.md) |
+| [`opcua-rs-nodesets`](crates/opcua-rs-nodesets) | Companion specifications, one feature each | [API-nodesets](docs/API-nodesets.md) |
 | [`opcua-rs-history`](crates/opcua-rs-history) | Historical access: storages, aggregates | [API-history](docs/API-history.md) |
 | [`opcua-rs-server`](crates/opcua-rs-server) | Server | [API-server](docs/API-server.md) |
-| [`opcua-rs-client`](crates/opcua-rs-client) | Client | [API-client](docs/API-client.md) |
+| [`opcua-rs-client`](crates/opcua-rs-client) | Client | [API-client](docs/API-client.md), [API-files](docs/API-files.md) |
+| [`opcua-rs-discovery`](crates/opcua-rs-discovery) | Local discovery server (`opcua-rs-lds`), mDNS | [API-discovery](docs/API-discovery.md) |
+| [`opcua-rs-cli`](crates/opcua-rs-cli) | Command line client (`opcua-rs`) | [CLI](docs/CLI.md) |
 
-Minimum supported Rust version: 1.88.
+Minimum supported Rust version: 1.88 (1.89 for the optional SQLite history).
 
 ## Roadmap
 
-- **0.1** — binary encoding, secure channel (None, Basic256Sha256, Aes128_Sha256_RsaOaep,
-  Aes256_Sha256_RsaPss), sessions, Read / Write / Browse / TranslateBrowsePaths / Call /
-  Subscriptions, client library, interoperability tests against node-opcua.
-- **0.2** — historical access and aggregates ([API-history](docs/API-history.md)).
-- **Later** — alarms & conditions, discovery server, companion nodesets,
-  JSON encoding, PubSub.
+- **Next** — reverse connect, condition branches and the remaining alarm options (delays, latching,
+  suppression groups), FileDirectoryType, persistent event history, publication on crates.io.
+- **Not planned** — PubSub, Brainpool and Curve25519 policies.
 
 ## Contributing
 

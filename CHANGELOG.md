@@ -4,10 +4,34 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/) (0.x: minor versions may break the API).
 
-## [Unreleased] — 0.2
+## [0.2.0] — 2026-12-23
+
+First published release. It covers most of node-opcua: see the feature matrix of the
+[README](README.md#feature-matrix).
 
 ### Added
 
+- **Events, conditions and alarms**: `raise_event`, event types and notifiers, EventFilter with where
+  clauses, limit / deviation / rate-of-change / off-normal / discrete alarms, dialogs, acknowledge, confirm,
+  shelve, ConditionRefresh; opt-in audit events (`audit_events`); `EventFilterBuilder`,
+  `Subscription::monitor_events` and condition helpers in the client.
+- **Information model**: instantiation of object and variable types, modelling rules, node management, roles and
+  permissions, dynamic structures; new crate `opcua-rs-nodesets` with 37 companion specifications; Rust types
+  generated from any nodeset (`opcua-rs-codegen nodeset`).
+- **Files and certificates** ([docs/API-files.md](docs/API-files.md)): FileType objects
+  (`opcua_rs_server::files`) and `ClientFile`; push certificate management
+  (`push_certificate_management`, off by default) and `PushCertificateManagement` in the client;
+  `CertificateManager` trust list replacement and signing requests.
+- **Discovery** ([docs/API-discovery.md](docs/API-discovery.md)): new crate `opcua-rs-discovery` and program
+  `opcua-rs-lds`, `ServerBuilder::register_with`, `find_servers_on_network`, `connect_with_discovery`, mDNS
+  behind the feature `mdns`.
+- **Client tools**: crawler, object proxies, `PseudoSession` (client session or local address space), alias names
+  (Part 17), AggregateFilter on monitored items; new crate `opcua-rs-cli`, command `opcua-rs`
+  ([docs/CLI.md](docs/CLI.md)), including a packet decoder.
+- **JSON encoding** (`opcua_rs_types::json`): compact, verbose, reversible and non-reversible, for every type.
+- **Elliptic-curve policies** in `opcua-rs-crypto` and `opcua-rs-secure-channel`; idle channel timeouts;
+  `MemoryBudget` shared by all the decoders of a server; limit on the depth of encoded values.
+- In-memory event history (`HistoryManager::install_events`, `Session::history_read_events`).
 - **Historical access** ([docs/API-history.md](docs/API-history.md)): new crate
   `opcua-rs-history` (storage trait, bounded memory back end, SQLite back end behind the
   feature `sqlite`, the 37 aggregates of OPC 10000-13); HistoryRead (raw, modified, at time,
@@ -34,8 +58,18 @@ All notable changes to this project are documented in this file. The format foll
 - Breaking for struct literals and patterns without `..`: `AccessContext`, `MethodContext`,
   `RoleClaims`, `IncomingRequest`, `identity::TokenContext`, `ServerLimits`, `ServerConfig`.
   `Subscription::options()` returns a value instead of a reference.
+- `HistoryRead`, `HistoryUpdate` and event monitored items are implemented: they no longer answer
+  `BadServiceUnsupported` / `BadMonitoredItemFilterUnsupported`.
+- Also breaking for struct literals without `..`: `DecodingOptions`, `ServerChannelConfig`,
+  `MonitoredItemRequest`, `MonitoredItem`, `SubscriptionStats`; `SecurityPolicy` has new variants.
+- Minimum supported Rust version: 1.88.
 
-## [0.1.0] — unreleased
+### Known limitations
+
+- No condition branches: only the latest state of an alarm can be acknowledged.
+- `ServerHandle::certificate()` returns the certificate of the start, `current_certificate()` the one in use.
+
+## 0.1.0 — not published
 
 First release: an OPC UA server and client in safe, async Rust, ported from node-opcua.
 
@@ -68,4 +102,4 @@ First release: an OPC UA server and client in safe, async Rust, ported from node
 - Interoperability suite `tests/interop` against node-opcua 2.197.1, both directions, run
   in CI; rustdoc job with `-D warnings`.
 
-[0.1.0]: https://github.com/Arnooo/opcua-rs/commits/main
+[0.2.0]: https://github.com/Arnooo/opcua-rs/releases/tag/v0.2.0

@@ -533,7 +533,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-address-space"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "foldhash",
  "opcua-rs-types",
@@ -546,7 +546,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "futures",
@@ -562,7 +562,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "futures",
  "opcua-rs-address-space",
@@ -580,7 +580,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-crypto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "aws-lc-rs",
@@ -596,7 +596,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-discovery"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "opcua-rs-crypto",
  "opcua-rs-secure-channel",
@@ -633,7 +633,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-history"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "opcua-rs-types",
  "parking_lot",
@@ -642,7 +642,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-secure-channel"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "futures",
@@ -658,7 +658,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "futures",
  "opcua-rs-address-space",
@@ -676,7 +676,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-transport"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "futures",
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-types"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "thiserror",

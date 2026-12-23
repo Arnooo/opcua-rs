@@ -894,7 +894,7 @@ checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 
 [[package]]
 name = "opcua-rs"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "futures",
  "opcua-rs-address-space",
@@ -914,7 +914,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-address-space"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "foldhash 0.1.5",
@@ -929,7 +929,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-bench"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "futures",
  "opcua-rs-address-space",
@@ -942,7 +942,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "futures",
@@ -961,7 +961,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "futures",
  "opcua-rs-address-space",
@@ -980,7 +980,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-codegen"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "opcua-rs-address-space",
@@ -991,7 +991,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-crypto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "aws-lc-rs",
@@ -1008,7 +1008,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-discovery"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "opcua-rs-client",
  "opcua-rs-crypto",
@@ -1029,7 +1029,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-history"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "opcua-rs-types",
@@ -1042,7 +1042,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-nodesets"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "miniz_oxide",
  "opcua-rs-address-space",
@@ -1052,7 +1052,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-secure-channel"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "criterion",
@@ -1070,7 +1070,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "futures",
  "opcua-rs-address-space",
@@ -1090,7 +1090,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-transport"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "futures",
@@ -1103,7 +1103,7 @@ dependencies = [
 
 [[package]]
 name = "opcua-rs-types"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "criterion",

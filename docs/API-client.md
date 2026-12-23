@@ -347,7 +347,7 @@ publish request limit, untrusted certificate, network cut through a TCP proxy (s
 reactivated), session expiry (subscription transferred) and server restart (session and
 subscription recreated). Checked with node-opcua 2.197.
 
-## Limitations (0.1)
+## Limitations (0.2)
 
 * No reverse connect.
 * Reference type names in relative paths resolve against namespace 0 only (others by NodeId,

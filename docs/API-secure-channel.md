@@ -318,7 +318,7 @@ ECC_nistP256 Sign and SignAndEncrypt, including renewals (4 s tokens on the node
 has no node-opcua counterpart: it is covered by self-interop tests (`tests/ecc.rs`) and the HKDF
 known answers of node-opcua-crypto (`computeEccDerivedKeys` with SHA-384).
 
-## Limitations (0.1)
+## Limitations (0.2)
 
 * OpenSecureChannel messages must fit in one chunk (always the case for certificates below
   ~6 KiB with 8 KiB buffers).

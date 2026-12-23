@@ -270,7 +270,7 @@ material or decrypted data.
 - The CSPRNG is aws-lc `RAND_bytes`; `random_bytes` aborts the process if it ever fails
   (`try_random_bytes` returns an error instead).
 
-## Limitations (0.1)
+## Limitations (0.2)
 
 - ECC: NIST P-256 / P-384 only (no Brainpool, Curve25519/448, no AES-GCM / ChaCha20-Poly1305
   variants). RSA-PSS *certificate* signatures are not accepted for chain validation (PSS message

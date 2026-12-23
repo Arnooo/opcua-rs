@@ -419,7 +419,7 @@ written and sampled values), keep-alives, wrong password, anonymous refused, and
 crawl from RootFolder (≈1 700 nodes, 11 000 references in both directions with BrowseNext,
 45 000 attributes read).
 
-## Limitations (0.1)
+## Limitations (0.2)
 
 * Audit events cover sessions, writes and method calls only (not node management). No RegisterServer / discovery
   server, no diagnostics infos in the responses.
