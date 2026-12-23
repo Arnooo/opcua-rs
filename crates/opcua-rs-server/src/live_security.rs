@@ -156,15 +156,17 @@ impl ServerInner {
             (close, ended)
         });
         let Ok((close, ended)) = judged.await else { return };
-        for session in ended {
-            if self.sessions.remove(&session.auth_token).is_some() {
+        let ended = ended.iter().filter(|session| {
+            let removed = self.sessions.remove(&session.auth_token).is_some();
+            if removed {
                 self.metrics.sessions.fetch_sub(1, Ordering::Relaxed);
                 self.metrics.session_aborts.fetch_add(1, Ordering::Relaxed);
                 tracing::info!(session = %session.session_id, "session closed: client no longer trusted");
-                self.session_closed(&session, StatusCode::BAD_SESSION_CLOSED)
-                    .await;
             }
-        }
+            removed
+        });
+        let ended = ended.map(|session| self.session_closed(session, StatusCode::BAD_SESSION_CLOSED));
+        futures::future::join_all(ended).await;
         tracing::info!(
             channels = close.len(),
             "channels closed after a change of certificates"

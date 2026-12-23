@@ -54,6 +54,9 @@ pub(crate) struct SubscriptionEnv {
 
 // ------------------------------------------------------------------ publish queue
 
+/// Time given to a client that does not read to take the ServiceFault of a Publish request.
+const FAIL_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// A queued Publish request.
 #[derive(Debug)]
 pub(crate) struct PendingPublish {
@@ -66,12 +69,13 @@ pub(crate) struct PendingPublish {
 }
 
 impl PendingPublish {
-    /// Answers the request with a ServiceFault.
+    /// Answers the request with a ServiceFault. Gives up after [`FAIL_TIMEOUT`]: the callers may
+    /// work for the other sessions too.
     pub async fn fail(self, status: StatusCode) {
         let fault = ServiceResponse::ServiceFault(Box::new(ServiceFault {
             response_header: ResponseHeader::for_handle(self.request_handle, status),
         }));
-        let _ = self.sender.send(self.request_id, fault).await;
+        let _ = tokio::time::timeout(FAIL_TIMEOUT, self.sender.send(self.request_id, fault)).await;
     }
 
     /// Answers the request with a notification message.
@@ -236,9 +240,7 @@ impl SessionSubscriptions {
         for s in subs {
             s.stop(env);
         }
-        for p in self.queue.drain() {
-            p.fail(status).await;
-        }
+        futures::future::join_all(self.queue.drain().into_iter().map(|p| p.fail(status))).await;
     }
 
     /// Sends a ready message (expired subscription) if a request is waiting.

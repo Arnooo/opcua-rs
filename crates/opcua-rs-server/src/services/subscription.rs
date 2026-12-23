@@ -259,7 +259,9 @@ pub(crate) async fn transfer_subscriptions(
                         )]),
                     },
                 );
-                source.subscriptions.flush_ready().await;
+                // the client of the other session may not read its channel
+                let subscriptions = source.subscriptions.clone();
+                tokio::spawn(async move { subscriptions.flush_ready().await });
             }
             sub
         };

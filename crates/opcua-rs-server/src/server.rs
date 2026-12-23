@@ -116,7 +116,6 @@ impl ServerInner {
 
     /// End of a session already removed from the session table.
     pub async fn session_closed(&self, session: &Session, status: StatusCode) {
-        session.subscriptions.close(&self.env, status).await;
         session.continuation_points.lock().clear();
         session.history.clear();
         let (channel_id, scope) = {
@@ -128,6 +127,8 @@ impl ServerInner {
         scope.end();
         crate::diagnostics::remove_session(self, session);
         self.update_channel_binding(channel_id);
+        // last: waits for the client
+        session.subscriptions.close(&self.env, status).await;
     }
 }
 
@@ -689,14 +690,18 @@ impl ServerHandle {
         inner.shutdown.cancel();
         let _ = acceptor.await;
         housekeeping.abort();
-        for session in inner.sessions.drain() {
-            inner.metrics.sessions.fetch_sub(1, Ordering::Relaxed);
-            inner.session_closed(&session, StatusCode::BAD_SHUTDOWN).await;
-        }
+        let sessions = inner.sessions.drain();
+        inner
+            .metrics
+            .sessions
+            .fetch_sub(sessions.len(), Ordering::Relaxed);
+        let closing = sessions
+            .iter()
+            .map(|session| inner.session_closed(session, StatusCode::BAD_SHUTDOWN));
+        futures::future::join_all(closing).await;
         let channels: Vec<ResponseSender> = inner.channels.lock().drain().map(|(_, s)| s).collect();
-        for c in channels {
-            c.close(StatusCode::BAD_SHUTDOWN).await;
-        }
+        let closing = channels.iter().map(|c| c.close(StatusCode::BAD_SHUTDOWN));
+        futures::future::join_all(closing).await;
         let history = inner.history.clone();
         let _ = tokio::task::spawn_blocking(move || history.flush()).await;
         tracker.close();
@@ -862,16 +867,20 @@ async fn housekeeping(inner: Arc<ServerInner>) {
             inner.metrics.sessions.fetch_sub(1, Ordering::Relaxed);
             inner.metrics.session_timeouts.fetch_add(1, Ordering::Relaxed);
             inner.metrics.session_aborts.fetch_add(1, Ordering::Relaxed);
-            inner
-                .session_closed(&session, StatusCode::BAD_SESSION_CLOSED)
-                .await;
+            // not here: a client that does not read would delay the other sessions
+            let inner = inner.clone();
+            tokio::spawn(async move {
+                inner
+                    .session_closed(&session, StatusCode::BAD_SESSION_CLOSED)
+                    .await;
+            });
         }
         access::refresh_roles(&inner);
         crate::diagnostics::sync_enabled(&inner);
         let now = tokio::time::Instant::now();
         for session in inner.sessions.all() {
             for p in session.subscriptions.queue.expire(now) {
-                p.fail(StatusCode::BAD_TIMEOUT).await;
+                tokio::spawn(p.fail(StatusCode::BAD_TIMEOUT));
             }
         }
     }

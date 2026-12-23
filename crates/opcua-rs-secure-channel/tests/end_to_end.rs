@@ -739,8 +739,11 @@ async fn a_client_that_does_not_read_is_closed() {
         tokio::spawn(async move { sender.send(1, response).await });
     }
     tokio::time::sleep(Duration::from_millis(500)).await;
-    tokio::time::timeout(Duration::from_secs(8), sender.close(StatusCode::BAD_SECURITY_CHECKS_FAILED))
-        .await
-        .expect("close() waits for the client");
+    tokio::time::timeout(
+        Duration::from_secs(8),
+        sender.close(StatusCode::BAD_SECURITY_CHECKS_FAILED),
+    )
+    .await
+    .expect("close() waits for the client");
     assert!(sender.is_closed());
 }
