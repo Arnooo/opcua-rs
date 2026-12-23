@@ -425,6 +425,13 @@ impl HistoryManager {
         Ok(())
     }
 
+    /// Forgets the nodes that do not exist any more, after clients deleted nodes: a new node with
+    /// the same NodeId must not give access to the history. The stored values are kept.
+    pub(crate) fn forget_deleted(&self, space: &AddressSpace) {
+        self.nodes.write().retain(|id, _| space.contains(id));
+        self.event_sources.write().retain(|id, _| space.contains(id));
+    }
+
     /// Registers the event history of a notifier (object or view) and enables
     /// `AccessHistoryEventsCapability`. The caller sets the
     /// [`EVENT_NOTIFIER_HISTORY_READ`] bit of its EventNotifier.

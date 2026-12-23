@@ -61,6 +61,11 @@ fn run<I, R>(
     for batch in items.chunks(LOCK_BATCH) {
         let mut space = inner.address_space.write();
         results.extend(batch.iter().map(|i| op(&mut space, i, &mut changes)));
+        let deleted = verb(ModelChangeStructureVerbMask::NodeDeleted);
+        if changes.last().is_some_and(|c| c.verb == deleted) {
+            // before anybody can add a node with the same NodeId
+            inner.history.forget_deleted(&space);
+        }
     }
     if !changes.is_empty() {
         // no receiver is not an error
