@@ -54,6 +54,14 @@ fn security_rejected(
     fault(header, status)
 }
 
+/// The algorithm of a SignatureData, null for the ECC policies.
+fn signature_algorithm(policy: SecurityPolicy) -> UaString {
+    match policy.signature_data_algorithm() {
+        "" => UaString::null(),
+        uri => uri.into(),
+    }
+}
+
 /// CreateSession.
 pub(crate) fn create_session(
     inner: &ServerInner,
@@ -101,7 +109,7 @@ pub(crate) fn create_session(
         data.extend_from_slice(r.client_nonce.as_bytes());
         match policy.asymmetric_sign(&own.key, &data) {
             Ok(sig) => SignatureData {
-                algorithm: policy.asymmetric_signature_algorithm_uri().into(),
+                algorithm: signature_algorithm(policy),
                 signature: ByteString::from(sig),
             },
             Err(_) => return security_rejected(inner, h, StatusCode::BAD_SECURITY_CHECKS_FAILED),
@@ -461,7 +469,7 @@ async fn identify(
             .identities
             .for_channel(info.policy)
             .ok_or(StatusCode::BAD_IDENTITY_TOKEN_INVALID)?;
-        if user_token_signature.algorithm.as_str() != sec.asymmetric_signature_algorithm_uri() {
+        if !sec.accepts_signature_algorithm(user_token_signature.algorithm.as_str()) {
             return Err(StatusCode::BAD_USER_SIGNATURE_INVALID);
         }
         let mut data = own.certificate.as_der().to_vec();
@@ -539,7 +547,7 @@ pub(crate) async fn activate_session(
         let sig = &r.client_signature;
         let mut data = own.certificate.as_der().to_vec();
         data.extend_from_slice(&nonce);
-        if sig.algorithm.as_str() != info.policy.asymmetric_signature_algorithm_uri()
+        if !info.policy.accepts_signature_algorithm(sig.algorithm.as_str())
             || info
                 .policy
                 .asymmetric_verify(client_cert, &data, sig.signature.as_bytes())

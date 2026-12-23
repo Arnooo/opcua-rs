@@ -290,12 +290,8 @@ impl RoleInfo {
                 return false;
             }
         }
-        if !self.endpoints.is_empty() {
-            if self.endpoints.iter().any(|e| claims.uses_endpoint(e)) == self.endpoints_exclude {
-                return false;
-            }
-        }
-        true
+        self.endpoints.is_empty()
+            || self.endpoints.iter().any(|e| claims.uses_endpoint(e)) != self.endpoints_exclude
     }
 }
 

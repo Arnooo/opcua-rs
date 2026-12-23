@@ -22,6 +22,14 @@ fn signed_data(certificate: &[u8], nonce: &[u8]) -> Vec<u8> {
     data
 }
 
+/// The algorithm of a SignatureData, null for the ECC policies.
+fn signature_algorithm(policy: SecurityPolicy) -> UaString {
+    match policy.signature_data_algorithm() {
+        "" => UaString::null(),
+        uri => uri.into(),
+    }
+}
+
 /// Client signature of ActivateSession: `sign(serverCertificate || serverNonce)` with the
 /// client key. Empty for policy `None`.
 pub fn client_signature(
@@ -36,7 +44,7 @@ pub fn client_signature(
     let key = key.ok_or_else(|| ClientError::Config("a client private key is required".into()))?;
     let signature = policy.asymmetric_sign(key, &signed_data(server_certificate, server_nonce))?;
     Ok(SignatureData {
-        algorithm: policy.asymmetric_signature_algorithm_uri().into(),
+        algorithm: signature_algorithm(policy),
         signature: ByteString::from(signature),
     })
 }
@@ -53,7 +61,7 @@ pub fn verify_server_signature(
     if policy.is_none() {
         return Ok(());
     }
-    if signature.algorithm.as_str() != policy.asymmetric_signature_algorithm_uri() {
+    if !policy.accepts_signature_algorithm(signature.algorithm.as_str()) {
         return Err(ClientError::Status(StatusCode::BAD_SECURITY_CHECKS_FAILED));
     }
     policy
@@ -184,7 +192,7 @@ pub fn build_identity_token(
                     certificate_data: ByteString::from(cert.to_der()),
                 }),
                 SignatureData {
-                    algorithm: policy.asymmetric_signature_algorithm_uri().into(),
+                    algorithm: signature_algorithm(policy),
                     signature: ByteString::from(signature),
                 },
             ))
