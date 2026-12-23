@@ -1,7 +1,7 @@
 //! The [`AddressSpace`] container: node storage, references, namespaces, type hierarchy and
 //! value change notification (port of node-opcua `AddressSpace` / `NamespaceImpl`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use opcua_rs_types::{DataValue, DateTime, NodeClass, NodeId, StatusCode, Variant};
@@ -334,6 +334,12 @@ impl AddressSpace {
                 });
             }
         }
+        self.forget_node(id);
+        Ok(())
+    }
+
+    /// Drops everything attached to the NodeId of a deleted node: another node may get it.
+    pub(crate) fn forget_node(&mut self, id: &NodeId) {
         self.supertypes.remove(id);
         self.supertypes.retain(|_, parent| parent != id);
         self.watchers.get_mut().remove(id);
@@ -342,25 +348,22 @@ impl AddressSpace {
         self.events.structure_changed();
         self.observers.remove(id);
         self.user_values.remove(id);
-        Ok(())
     }
 
-    /// Delete a node and, recursively, its aggregated children (`HasComponent`,
-    /// `HasProperty` and other `Aggregates` subtypes) that have no other parent.
-    pub fn delete_node_recursive(&mut self, id: &NodeId) -> Result<(), AddressSpaceError> {
-        let mut stack = vec![id.clone()];
+    /// The node and, recursively, its aggregated children (`HasComponent`, `HasProperty` and
+    /// other `Aggregates` subtypes) that have no other parent, parents first.
+    pub(crate) fn deleted_with(&self, id: &NodeId) -> Vec<NodeId> {
+        let mut stack = vec![id];
+        let mut seen: HashSet<&NodeId> = HashSet::from([id]);
         let mut order = Vec::new();
         while let Some(cur) = stack.pop() {
-            let Some(node) = self.nodes.get(&cur) else {
+            let Some(node) = self.nodes.get(cur) else {
                 continue;
             };
-            if order.len() > self.nodes.len() {
-                break;
-            }
             for r in &node.references {
                 if r.is_forward
                     && self.is_subtype_of(&r.reference_type, &ids::AGGREGATES)
-                    && !order.contains(&r.target)
+                    && !seen.contains(&r.target)
                 {
                     let parents = self.nodes.get(&r.target).map_or(0, |t| {
                         t.references
@@ -372,19 +375,23 @@ impl AddressSpace {
                             .count()
                     });
                     if parents <= 1 {
-                        stack.push(r.target.clone());
+                        seen.insert(&r.target);
+                        stack.push(&r.target);
                     }
                 }
             }
-            order.push(cur);
+            order.push(cur.clone());
         }
-        for n in order.iter().rev() {
+        order
+    }
+
+    /// Delete a node and, recursively, its aggregated children (`HasComponent`,
+    /// `HasProperty` and other `Aggregates` subtypes) that have no other parent.
+    pub fn delete_node_recursive(&mut self, id: &NodeId) -> Result<(), AddressSpaceError> {
+        for n in self.deleted_with(id).iter().rev().filter(|n| *n != id) {
             let _ = self.delete_node(n);
         }
-        if self.nodes.contains_key(id) {
-            self.delete_node(id)?;
-        }
-        Ok(())
+        self.delete_node(id)
     }
 
     // ----------------------------------------------------------------- types
