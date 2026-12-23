@@ -4,7 +4,7 @@
 //! Part of [opcua-rs](https://github.com/Arnooo/opcua-rs), a Rust port of node-opcua.
 //!
 //! All cryptographic primitives come from [aws-lc-rs](https://docs.rs/aws-lc-rs) (constant-time
-//! RSA, AES, HMAC, SHA, CSPRNG). Certificates are parsed with `x509-parser` and generated with
+//! RSA, ECDSA / ECDH on NIST P-256 and P-384, AES, HMAC, HKDF, SHA, CSPRNG). Certificates are parsed with `x509-parser` and generated with
 //! `rcgen` (aws-lc-rs backend).
 //!
 //! ```
@@ -29,6 +29,8 @@
 #![warn(missing_docs)]
 
 mod certificate;
+mod ecc;
+mod ecc_secret;
 mod encoding;
 mod error;
 mod keys;
@@ -39,12 +41,17 @@ mod random;
 mod user_token;
 
 pub use certificate::{Certificate, ExtendedKeyUsage, KeyUsage, MAX_CERTIFICATE_SIZE};
+pub use ecc::{EccCurve, EphemeralKey, KeyType};
+pub use ecc_secret::{
+    ECC_ENCRYPTED_SECRET_TYPE_ID, EccSecretOptions, decrypt_ecc_user_secret, encrypt_ecc_user_secret,
+    encrypt_ecc_user_secret_with, sign_ephemeral_key, verify_ephemeral_key,
+};
 pub use error::CryptoError;
 pub use keys::PrivateKey;
 pub use password::{hash_password, verify_password};
 pub use pki::{
     CertificateManager, CertificateUsage, OwnCertificateParams, PkiOptions, VerifyContext,
-    create_self_signed_certificate,
+    create_self_signed_certificate, create_self_signed_certificate_for,
 };
 pub use policy::{MessageSecurityMode, RsaPadding, SecurityPolicy, SymmetricKeys, p_sha256};
 pub use random::{random_bytes, random_nonce, try_random_bytes};

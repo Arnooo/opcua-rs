@@ -13,13 +13,19 @@
 //! (OpenSecureChannel) holds the policy URI, the sender certificate and the thumbprint of the
 //! receiver certificate. Padding: one `PaddingSize` byte followed by `PaddingSize` bytes of
 //! value `PaddingSize`, plus an `ExtraPaddingSize` byte (high byte of the padding size) when
-//! the encryption key is larger than 2048 bits. OpenSecureChannel messages are signed *and*
-//! encrypted for both `Sign` and `SignAndEncrypt`.
+//! the encryption key is larger than 2048 bits. With the RSA policies, OpenSecureChannel
+//! messages are signed *and* encrypted for both `Sign` and `SignAndEncrypt`; with the ECC
+//! policies (OPC 10000-6 §6.8) they are only signed (ECDSA, no padding) whatever the mode:
+//!
+//! ```text
+//! | message header (12) | asymmetric security header | sequence header (8) | body | ECDSA signature |
+//! ```
 //!
 //! These functions are used by the channel tasks and exposed for tests, fuzzing and
 //! benchmarks.
 
 use bytes::{BufMut, Bytes, BytesMut};
+use opcua_rs_crypto::zeroize::{Zeroize, Zeroizing};
 use opcua_rs_crypto::{Certificate, MessageSecurityMode, PrivateKey, SecurityPolicy, SymmetricKeys};
 use opcua_rs_transport::{ChunkType, MessageHeader, MessageType, SECURE_MESSAGE_HEADER_SIZE};
 use opcua_rs_types::{Decoder, DecodingOptions, StatusCode};
@@ -178,6 +184,17 @@ pub fn seal_symmetric(
         policy.symmetric_encrypt(keys, data)?;
     }
     Ok(())
+}
+
+/// A verified asymmetric chunk whose body (which holds the nonces) is zeroized on drop.
+#[derive(Debug)]
+pub struct OpenedSecretChunk {
+    /// Sequence number (to be checked by the caller).
+    pub sequence_number: u32,
+    /// Request id.
+    pub request_id: u32,
+    /// The body (decrypted, padding and signature removed), zeroized on drop.
+    pub body: Zeroizing<Vec<u8>>,
 }
 
 /// A verified chunk.
@@ -385,7 +402,8 @@ pub struct AsymmetricSizes {
 
 impl AsymmetricSizes {
     /// Sizes for `policy` with a sender key of `sender_key_bits` and a receiver key of
-    /// `receiver_key_bits`.
+    /// `receiver_key_bits`. For the ECC policies only `signature` is set (the chunk is not
+    /// encrypted).
     pub fn new(policy: SecurityPolicy, sender_key_bits: usize, receiver_key_bits: usize) -> Self {
         let cipher_block = policy.asymmetric_cipher_block_size(receiver_key_bits);
         Self {
@@ -424,9 +442,10 @@ impl AsymmetricSizes {
 
 /// Builds a complete single-chunk OpenSecureChannel message (`OPN`, chunk type `F`).
 ///
-/// For a policy other than None the chunk is signed with `sender_key` and encrypted with
-/// the public key of `receiver_certificate`. The result must not exceed `max_chunk_size`
-/// (`BadEncodingLimitsExceeded`).
+/// For an RSA policy the chunk is signed with `sender_key` and encrypted with the public key
+/// of `receiver_certificate`; for an ECC policy it is only signed (ECDSA). The result must not
+/// exceed `max_chunk_size` (`BadEncodingLimitsExceeded`). The plain text copies made while
+/// encrypting are zeroized.
 pub fn seal_asymmetric(
     p: &AsymmetricSeal<'_>,
     body: &[u8],
@@ -479,6 +498,21 @@ pub fn seal_asymmetric(
         return Err(internal("own certificate required for a secure channel"));
     }
     let sizes = AsymmetricSizes::new(p.policy, key.key_bits(), receiver.key_bits());
+    if !p.policy.has_asymmetric_encryption() {
+        // ECC: signed only, no padding
+        let total = header_len + SEQUENCE_HEADER_SIZE + body.len() + sizes.signature;
+        if total > max_chunk_size {
+            return Err(too_large());
+        }
+        let mut buf = BytesMut::with_capacity(total);
+        write_headers(&mut buf, total)?;
+        let signature = p.policy.asymmetric_sign(key, &buf)?;
+        if signature.len() != sizes.signature {
+            return Err(internal("unexpected signature size"));
+        }
+        buf.extend_from_slice(&signature);
+        return Ok(buf);
+    }
     if sizes.plain_block == 0 || sizes.signature == 0 {
         return Err(security_error("RSA key too small"));
     }
@@ -499,12 +533,18 @@ pub fn seal_asymmetric(
     }
     let signature = p.policy.asymmetric_sign(key, &buf)?;
     if signature.len() != sizes.signature {
+        buf.zeroize();
         return Err(internal("unexpected signature size"));
     }
     buf.extend_from_slice(&signature);
     let encrypted = p
         .policy
-        .asymmetric_encrypt(receiver, buf.get(header_len..).unwrap_or_default())?;
+        .asymmetric_encrypt(receiver, buf.get(header_len..).unwrap_or_default());
+    // the plain text (nonce) must not stay in the spare capacity of the buffer
+    if let Some(plain) = buf.get_mut(header_len..) {
+        plain.zeroize();
+    }
+    let encrypted = encrypted?;
     if encrypted.len() != cipher_len {
         return Err(internal("unexpected cipher text size"));
     }
@@ -518,7 +558,8 @@ pub fn seal_asymmetric(
 ///
 /// For a policy other than None, `receiver_key` is the own private key and
 /// `sender_certificate` the peer certificate announced in the security header. Failures
-/// give `BadSecurityChecksFailed`.
+/// give `BadSecurityChecksFailed`. The returned body is a copy that is not zeroized: the
+/// channels use [`open_asymmetric_zeroizing`].
 pub fn open_asymmetric(
     data: BytesMut,
     header_len: usize,
@@ -526,18 +567,63 @@ pub fn open_asymmetric(
     receiver_key: Option<&PrivateKey>,
     sender_certificate: Option<&Certificate>,
 ) -> ChannelResult<OpenedChunk> {
+    let opened = open_asymmetric_zeroizing(data, header_len, policy, receiver_key, sender_certificate)?;
+    Ok(OpenedChunk {
+        sequence_number: opened.sequence_number,
+        request_id: opened.request_id,
+        body: Bytes::copy_from_slice(&opened.body),
+    })
+}
+
+/// Same as [`open_asymmetric`], the body (and every decrypted copy) is zeroized on drop.
+///
+/// RSA policies: decrypt with `receiver_key`, verify the signature of `sender_certificate`,
+/// check the padding. ECC policies: the chunk is not encrypted, only the ECDSA signature is
+/// verified (`receiver_key` is not used).
+pub fn open_asymmetric_zeroizing(
+    data: BytesMut,
+    header_len: usize,
+    policy: SecurityPolicy,
+    receiver_key: Option<&PrivateKey>,
+    sender_certificate: Option<&Certificate>,
+) -> ChannelResult<OpenedSecretChunk> {
     if policy.is_none() {
         let sequence_number = read_u32_at(&data, header_len).ok_or_else(|| malformed("sequence header"))?;
         let request_id = read_u32_at(&data, header_len + 4).ok_or_else(|| malformed("sequence header"))?;
-        let body = data.freeze().slice(header_len + SEQUENCE_HEADER_SIZE..);
-        return Ok(OpenedChunk {
+        let body = data
+            .get(header_len + SEQUENCE_HEADER_SIZE..)
+            .ok_or_else(|| malformed("sequence header"))?;
+        return Ok(OpenedSecretChunk {
             sequence_number,
             request_id,
-            body,
+            body: Zeroizing::new(body.to_vec()),
+        });
+    }
+    let cert = sender_certificate.ok_or_else(|| security_error("no sender certificate"))?;
+    if !policy.has_asymmetric_encryption() {
+        // ECC: signed only
+        let sig_len = policy.asymmetric_signature_size(cert.key_bits());
+        let end = data
+            .len()
+            .checked_sub(sig_len)
+            .filter(|&e| sig_len > 0 && e >= header_len + SEQUENCE_HEADER_SIZE)
+            .ok_or_else(|| security_error("chunk too short for its signature"))?;
+        let (signed, signature) = data.split_at(end);
+        policy
+            .asymmetric_verify(cert, signed, signature)
+            .map_err(|_| security_error("invalid asymmetric signature"))?;
+        let sequence_number = read_u32_at(signed, header_len).ok_or_else(|| malformed("sequence header"))?;
+        let request_id = read_u32_at(signed, header_len + 4).ok_or_else(|| malformed("sequence header"))?;
+        let body = signed
+            .get(header_len + SEQUENCE_HEADER_SIZE..)
+            .ok_or_else(|| malformed("sequence header"))?;
+        return Ok(OpenedSecretChunk {
+            sequence_number,
+            request_id,
+            body: Zeroizing::new(body.to_vec()),
         });
     }
     let key = receiver_key.ok_or_else(|| security_error("no private key"))?;
-    let cert = sender_certificate.ok_or_else(|| security_error("no sender certificate"))?;
     let sizes = AsymmetricSizes::new(policy, cert.key_bits(), key.key_bits());
     let cipher = data
         .get(header_len..)
@@ -545,13 +631,15 @@ pub fn open_asymmetric(
     if cipher.is_empty() || sizes.cipher_block == 0 || !cipher.len().is_multiple_of(sizes.cipher_block) {
         return Err(security_error("invalid asymmetric cipher text length"));
     }
-    let mut plain = policy
-        .asymmetric_decrypt(key, cipher)
-        .map_err(|_| security_error("asymmetric decryption failed"))?;
-    let mut signed = BytesMut::with_capacity(header_len + plain.len());
+    let plain = Zeroizing::new(
+        policy
+            .asymmetric_decrypt(key, cipher)
+            .map_err(|_| security_error("asymmetric decryption failed"))?,
+    );
+    let mut signed = Zeroizing::new(Vec::with_capacity(header_len + plain.len()));
     signed.extend_from_slice(data.get(..header_len).unwrap_or_default());
     signed.extend_from_slice(&plain);
-    opcua_rs_crypto::zeroize::Zeroize::zeroize(&mut plain);
+    drop(plain);
     let end = signed
         .len()
         .checked_sub(sizes.signature)
@@ -590,11 +678,13 @@ pub fn open_asymmetric(
     }
     let sequence_number = read_u32_at(&signed, header_len).ok_or_else(|| malformed("sequence header"))?;
     let request_id = read_u32_at(&signed, header_len + 4).ok_or_else(|| malformed("sequence header"))?;
-    let body = signed.freeze().slice(header_len + SEQUENCE_HEADER_SIZE..body_end);
-    Ok(OpenedChunk {
+    let body = signed
+        .get(header_len + SEQUENCE_HEADER_SIZE..body_end)
+        .ok_or_else(|| security_error("invalid padding"))?;
+    Ok(OpenedSecretChunk {
         sequence_number,
         request_id,
-        body,
+        body: Zeroizing::new(body.to_vec()),
     })
 }
 

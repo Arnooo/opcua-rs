@@ -5,6 +5,7 @@
 //! ```text
 //! cargo run -p opcua-rs-secure-channel --example interop_client -- <url> <policy> <mode>
 //! # e.g. opc.tcp://localhost:26543 Basic256Sha256 SignAndEncrypt
+//! #      opc.tcp://localhost:26543 ECC_nistP256 Sign
 //! # with a 4th argument N: token lifetime of 4 s, GetEndpoints every 200 ms for N seconds
 //! ```
 
@@ -12,7 +13,7 @@ use std::error::Error;
 use std::sync::Arc;
 use std::time::Duration;
 
-use opcua_rs_crypto::{Certificate, OwnCertificateParams, create_self_signed_certificate};
+use opcua_rs_crypto::{Certificate, KeyType, OwnCertificateParams, create_self_signed_certificate_for};
 use opcua_rs_secure_channel::*;
 use opcua_rs_secure_channel::{MessageSecurityMode, SecurityPolicy};
 use opcua_rs_types::{FindServersRequest, GetEndpointsRequest, NodeId, RequestHeader};
@@ -81,7 +82,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     } else {
         let mut p = OwnCertificateParams::new("urn:opcua-rs:interop-client", "opcua-rs interop client");
         p.dns_names = vec!["localhost".into()];
-        let (cert, key) = create_self_signed_certificate(&p)?;
+        // an RSA certificate for the RSA policies, one on the policy curve for ECC
+        let (cert, key) = create_self_signed_certificate_for(&p, policy.key_type().unwrap_or(KeyType::Rsa))?;
         ChannelSecurity::new(policy, mode, Arc::new(cert), Arc::new(key))
     };
     let mut config = ClientChannelConfig::new(url.clone(), security);

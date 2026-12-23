@@ -6,9 +6,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use bytes::{Bytes, BytesMut};
 use futures::StreamExt;
+use opcua_rs_crypto::zeroize::Zeroizing;
 use opcua_rs_crypto::{
-    Certificate, CertificateUsage, MessageSecurityMode, SecurityPolicy, SymmetricKeys, VerifyContext,
-    random_nonce,
+    Certificate, CertificateUsage, MessageSecurityMode, PrivateKey, SecurityPolicy, SymmetricKeys,
+    VerifyContext,
 };
 use opcua_rs_transport::{
     Chunk, ChunkAssembler, ChunkType, MessageType, PROTOCOL_VERSION, SECURE_MESSAGE_HEADER_SIZE, TcpCodec,
@@ -20,7 +21,7 @@ use opcua_rs_types::{
     ServiceRequest, ServiceResponse, StatusCode, decode_from_slice,
 };
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufWriter, ReadHalf};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
 use tokio_util::codec::FramedRead;
 use tokio_util::sync::CancellationToken;
@@ -28,9 +29,11 @@ use tokio_util::sync::CancellationToken;
 use crate::channel::{
     AsymmetricContext, COMMAND_QUEUE, RecvToken, SendLimits, WRITE_BUFFER, Writer, WriterCommand,
     assembler_limits, cancel_later, encode_response, encode_response_plain, protocol_error, reportable,
+    server_keys, take_nonce,
 };
 use crate::chunk::{
-    AsymmetricSecurityHeader, open_asymmetric, open_symmetric, symmetric_max_body_size, symmetric_token_id,
+    AsymmetricSecurityHeader, open_asymmetric_zeroizing, open_symmetric, symmetric_max_body_size,
+    symmetric_token_id,
 };
 use crate::config::{ChannelInfo, ServerChannelConfig};
 use crate::sequence::{SequenceNumberGenerator, SequenceValidator};
@@ -122,6 +125,9 @@ struct ServerShared {
     cmd_tx: mpsc::Sender<WriterCommand>,
     limits: SendLimits,
     cancel: CancellationToken,
+    /// `true` while a session is bound to the channel (A-01 idle-channel timeout).
+    bound_tx: watch::Sender<bool>,
+    local_certificate: Option<Arc<Certificate>>,
 }
 
 /// Sending half of a server channel. Cheap to clone; responses may be sent concurrently and
@@ -170,6 +176,36 @@ impl ResponseSender {
     /// Description of the channel.
     pub fn info(&self) -> &ChannelInfo {
         &self.shared.info
+    }
+
+    /// The own certificate this channel was opened with (chosen per policy, see
+    /// [`ServerChannelConfig::identity_for`]); `None` for policy None. CreateSession must
+    /// return this certificate and sign with its key.
+    pub fn local_certificate(&self) -> Option<&Arc<Certificate>> {
+        self.shared.local_certificate.as_ref()
+    }
+
+    /// Tells the channel that a session is now bound to it (after a successful
+    /// ActivateSession): the [`session_bind_timeout`](ServerChannelConfig::session_bind_timeout)
+    /// no longer applies.
+    pub fn mark_session_bound(&self) {
+        self.set_session_bound(true);
+    }
+
+    /// Binds (`true`) or unbinds (`false`, e.g. the last session of the channel was closed or
+    /// moved to another channel) a session. Unbinding restarts the
+    /// [`session_bind_timeout`](ServerChannelConfig::session_bind_timeout).
+    pub fn set_session_bound(&self, bound: bool) {
+        self.shared.bound_tx.send_if_modified(|b| {
+            let changed = *b != bound;
+            *b = bound;
+            changed
+        });
+    }
+
+    /// `true` while a session is bound (see [`mark_session_bound`](Self::mark_session_bound)).
+    pub fn is_session_bound(&self) -> bool {
+        *self.shared.bound_tx.borrow()
     }
 
     /// `true` once the channel is closed.
@@ -246,36 +282,47 @@ where
         policy,
         mode,
         remote_certificate,
+        own,
         request_id,
         request,
+        client_nonce,
         seq: recv_seq,
     } = first;
 
     let channel_id = next_channel_id();
     let token_id = 1;
     let revised_lifetime = config.revise_lifetime(request.requested_lifetime);
-    let server_nonce = random_nonce(policy);
-    let client_nonce = request.client_nonce.as_bytes();
-    let recv_keys = policy.derive_keys(&server_nonce, client_nonce);
-    let send_keys = policy.derive_keys(client_nonce, &server_nonce);
+    let keys = server_keys(policy, mode, &client_nonce);
+    let (server_nonce, recv_keys, send_keys) = match keys {
+        Ok(k) => k,
+        Err(e) => {
+            if let Some((code, reason)) = reportable(&e) {
+                send_error_and_close(&mut out, code, &reason).await;
+            }
+            return Err(e);
+        }
+    };
     let response = open_response(
         &request.request_header,
         channel_id,
         token_id,
         revised_lifetime,
-        server_nonce,
+        &server_nonce,
     );
+    drop(server_nonce);
 
+    let (own_certificate, own_key) = own.unzip();
     let asym = Arc::new(AsymmetricContext {
         policy,
-        own_certificate: config.certificate.clone(),
-        own_key: config.private_key.clone(),
+        own_certificate: own_certificate.clone(),
+        own_key,
         remote_certificate: remote_certificate.clone(),
     });
-    let mut send_seq = SequenceNumberGenerator::new();
+    let mut send_seq = SequenceNumberGenerator::for_policy(policy);
     let chunk_size = negotiated.send_buffer_size as usize;
     let write = async {
         let body = encode_response_plain(&response)?;
+        scrub_open_response(response);
         let chunk = asym.seal(channel_id, send_seq.next(), request_id, &body, chunk_size)?;
         out.write_all(&chunk).await?;
         out.flush().await?;
@@ -305,6 +352,8 @@ where
     let cancel = CancellationToken::new();
     let (cmd_tx, cmd_rx) = mpsc::channel(COMMAND_QUEUE);
     let (req_tx, req_rx) = mpsc::channel(config.max_pending_requests.max(1));
+    let (bound_tx, bound_rx) = watch::channel(false);
+    let now = Instant::now();
     let writer = Writer {
         out,
         channel_id,
@@ -334,6 +383,10 @@ where
         req_tx,
         cmd_tx: cmd_tx.clone(),
         cancel: cancel.clone(),
+        bound_rx,
+        bound_watch_open: true,
+        unbound_since: now,
+        last_activity: now,
     };
     tokio::spawn(reader.run());
     Ok(ServerChannel {
@@ -344,6 +397,8 @@ where
                 info,
                 cmd_tx,
                 cancel,
+                bound_tx,
+                local_certificate: own_certificate,
             }),
         },
     })
@@ -354,7 +409,7 @@ fn open_response(
     channel_id: u32,
     token_id: u32,
     revised_lifetime: u32,
-    server_nonce: Vec<u8>,
+    server_nonce: &[u8],
 ) -> ServiceResponse {
     ServiceResponse::OpenSecureChannel(Box::new(OpenSecureChannelResponse {
         response_header: ResponseHeader::new(request_header, StatusCode::GOOD),
@@ -365,22 +420,42 @@ fn open_response(
             created_at: DateTime::now(),
             revised_lifetime,
         },
-        server_nonce: ByteString::from(server_nonce),
+        server_nonce: ByteString::from(server_nonce.to_vec()),
     }))
 }
+
+/// Zeroizes the server nonce of an encoded OpenSecureChannel response.
+fn scrub_open_response(response: ServiceResponse) {
+    if let ServiceResponse::OpenSecureChannel(mut r) = response {
+        drop(take_nonce(std::mem::take(&mut r.server_nonce)));
+    }
+}
+
+/// Own identity of a channel.
+type Identity = (Arc<Certificate>, Arc<PrivateKey>);
 
 struct FirstOpen {
     policy: SecurityPolicy,
     mode: MessageSecurityMode,
     remote_certificate: Option<Certificate>,
+    own: Option<Identity>,
     request_id: u32,
     request: OpenSecureChannelRequest,
+    /// The client nonce, taken out of `request`.
+    client_nonce: Zeroizing<Vec<u8>>,
     seq: SequenceValidator,
 }
 
-fn decode_open_request(body: &[u8], decoding: &DecodingOptions) -> ChannelResult<OpenSecureChannelRequest> {
+/// Decodes an OpenSecureChannel request and takes its client nonce into a zeroizing buffer.
+fn decode_open_request(
+    body: &[u8],
+    decoding: &DecodingOptions,
+) -> ChannelResult<(OpenSecureChannelRequest, Zeroizing<Vec<u8>>)> {
     match decode_from_slice::<ServiceRequest>(body, decoding)? {
-        ServiceRequest::OpenSecureChannel(r) => Ok(*r),
+        ServiceRequest::OpenSecureChannel(mut r) => {
+            let nonce = take_nonce(std::mem::take(&mut r.client_nonce));
+            Ok((*r, nonce))
+        }
         other => Err(protocol_error(format!(
             "{} in an OpenSecureChannel message",
             other.type_name()
@@ -388,8 +463,8 @@ fn decode_open_request(body: &[u8], decoding: &DecodingOptions) -> ChannelResult
     }
 }
 
-fn check_nonce(policy: SecurityPolicy, nonce: &ByteString) -> ChannelResult<()> {
-    if !policy.is_none() && nonce.as_bytes().len() != policy.nonce_length() {
+fn check_nonce(policy: SecurityPolicy, nonce: &[u8]) -> ChannelResult<()> {
+    if !policy.is_none() && nonce.len() != policy.nonce_length() {
         return Err(status(
             StatusCode::BAD_NONCE_INVALID,
             "invalid client nonce length",
@@ -423,19 +498,15 @@ async fn open_first<R: AsyncRead + Unpin>(
         ));
     }
     let mut remote_certificate = None;
+    let mut identity: Option<Identity> = None;
     if !policy.is_none() {
-        let own = config.certificate.as_ref().ok_or_else(|| {
+        let (own, own_key) = config.identity_for(policy).ok_or_else(|| {
             status(
                 StatusCode::BAD_SECURITY_POLICY_REJECTED,
-                "server has no certificate",
+                format!("server has no certificate and private key for {policy}"),
             )
         })?;
-        if config.private_key.is_none() {
-            return Err(status(
-                StatusCode::BAD_SECURITY_POLICY_REJECTED,
-                "server has no private key",
-            ));
-        }
+        identity = Some((own.clone(), own_key.clone()));
         if header.receiver_certificate_thumbprint.as_deref() != Some(&own.thumbprint()[..]) {
             return Err(status(
                 StatusCode::BAD_SECURITY_CHECKS_FAILED,
@@ -467,16 +538,16 @@ async fn open_first<R: AsyncRead + Unpin>(
         pki.verify(&leaf, &ctx)?;
         remote_certificate = Some(leaf);
     }
-    let opened = open_asymmetric(
+    let opened = open_asymmetric_zeroizing(
         chunk.data,
         SECURE_MESSAGE_HEADER_SIZE + header_len,
         policy,
-        config.private_key.as_deref(),
+        identity.as_ref().map(|(_, k)| &**k),
         remote_certificate.as_ref(),
     )?;
-    let mut seq = SequenceValidator::new();
+    let mut seq = SequenceValidator::for_policy(policy);
     seq.check(opened.sequence_number)?;
-    let request = decode_open_request(&opened.body, &config.decoding)?;
+    let (request, client_nonce) = decode_open_request(&opened.body, &config.decoding)?;
     if request.request_type != SecurityTokenRequestType::Issue {
         return Err(status(
             StatusCode::BAD_REQUEST_TYPE_INVALID,
@@ -491,13 +562,15 @@ async fn open_first<R: AsyncRead + Unpin>(
             format!("security mode {mode:?} not allowed with {policy}"),
         ));
     }
-    check_nonce(policy, &request.client_nonce)?;
+    check_nonce(policy, &client_nonce)?;
     Ok(FirstOpen {
         policy,
         mode,
         remote_certificate,
+        own: identity,
         request_id: opened.request_id,
         request,
+        client_nonce,
         seq,
     })
 }
@@ -530,6 +603,14 @@ struct ServerReader<S> {
     req_tx: mpsc::Sender<ChannelResult<IncomingRequest>>,
     cmd_tx: mpsc::Sender<WriterCommand>,
     cancel: CancellationToken,
+    /// Session bound flag set through the `ResponseSender`.
+    bound_rx: watch::Receiver<bool>,
+    /// `false` once every `ResponseSender` is gone (the flag cannot change anymore).
+    bound_watch_open: bool,
+    /// Start of the current period without a bound session.
+    unbound_since: Instant,
+    /// Reception of the last chunk.
+    last_activity: Instant,
 }
 
 impl<S: AsyncRead + Send + 'static> ServerReader<S> {
@@ -556,6 +637,11 @@ impl<S: AsyncRead + Send + 'static> ServerReader<S> {
         loop {
             let token_end = self.current.expires();
             let previous_end = self.previous.as_ref().map(RecvToken::expires);
+            let bind_end = match self.config.session_bind_timeout {
+                Some(t) if !*self.bound_rx.borrow() => Some(self.unbound_since + t),
+                _ => None,
+            };
+            let idle_end = self.config.idle_timeout.map(|t| self.last_activity + t);
             let next = tokio::select! {
                 biased;
                 _ = self.cancel.cancelled() => return Ok(()),
@@ -568,12 +654,29 @@ impl<S: AsyncRead + Send + 'static> ServerReader<S> {
                     self.activate_new_token().await?;
                     continue;
                 }
+                _ = tokio::time::sleep_until(bind_end.unwrap_or(token_end)), if bind_end.is_some() => {
+                    tracing::debug!(channel_id = self.channel_id, "no session bound in time: closing the channel");
+                    return Err(status(StatusCode::BAD_TIMEOUT, "no session activated on the secure channel in time"));
+                }
+                _ = tokio::time::sleep_until(idle_end.unwrap_or(token_end)), if idle_end.is_some() => {
+                    tracing::debug!(channel_id = self.channel_id, "idle channel: closing");
+                    return Err(status(StatusCode::BAD_TIMEOUT, "secure channel idle"));
+                }
+                changed = self.bound_rx.changed(), if self.bound_watch_open => {
+                    if changed.is_err() {
+                        self.bound_watch_open = false;
+                    } else if !*self.bound_rx.borrow_and_update() {
+                        self.unbound_since = Instant::now();
+                    }
+                    continue;
+                }
                 c = self.framed.next() => c,
             };
             let chunk = match next {
                 None => return Ok(()),
                 Some(c) => c?,
             };
+            self.last_activity = Instant::now();
             let keep_going = match chunk.header.message_type {
                 MessageType::Message | MessageType::CloseSecureChannel => self.on_symmetric(chunk).await?,
                 MessageType::OpenSecureChannel => {
@@ -656,7 +759,19 @@ impl<S: AsyncRead + Send + 'static> ServerReader<S> {
     }
 
     async fn dispatch(&mut self, request_id: u32, body: Bytes) -> ChannelResult<bool> {
-        match decode_from_slice::<ServiceRequest>(&body, &self.config.decoding) {
+        let decoded = decode_from_slice::<ServiceRequest>(&body, &self.config.decoding);
+        let fault_header = match &decoded {
+            Err(_) => decode_request_header(&body, &self.config.decoding),
+            Ok(_) => None,
+        };
+        if self.mode == MessageSecurityMode::SignAndEncrypt {
+            // the decrypted request may hold secrets (passwords of user tokens): wipe it once
+            // decoded (single-chunk messages decrypted in place, or reassembled ones)
+            if let Ok(mut plain) = body.try_into_mut() {
+                opcua_rs_crypto::zeroize::Zeroize::zeroize(&mut plain[..]);
+            }
+        }
+        match decoded {
             Ok(ServiceRequest::OpenSecureChannel(_) | ServiceRequest::CloseSecureChannel(_)) => {
                 Err(protocol_error("secure channel service in a MSG message"))
             }
@@ -669,7 +784,7 @@ impl<S: AsyncRead + Send + 'static> ServerReader<S> {
             }
             Err(e) => {
                 let code = e.status_code();
-                let Some(header) = decode_request_header(&body, &self.config.decoding) else {
+                let Some(header) = fault_header else {
                     return Err(e.into());
                 };
                 tracing::debug!(channel_id = self.channel_id, %code, "request rejected with a ServiceFault");
@@ -720,7 +835,7 @@ impl<S: AsyncRead + Send + 'static> ServerReader<S> {
                 ));
             }
         }
-        let opened = open_asymmetric(
+        let opened = open_asymmetric_zeroizing(
             chunk.data,
             SECURE_MESSAGE_HEADER_SIZE + header_len,
             self.policy,
@@ -728,7 +843,7 @@ impl<S: AsyncRead + Send + 'static> ServerReader<S> {
             self.asym.remote_certificate.as_ref(),
         )?;
         self.seq.check(opened.sequence_number)?;
-        let request = decode_open_request(&opened.body, &self.config.decoding)?;
+        let (request, client_nonce) = decode_open_request(&opened.body, &self.config.decoding)?;
         if request.request_type != SecurityTokenRequestType::Renew {
             return Err(status(
                 StatusCode::BAD_REQUEST_TYPE_INVALID,
@@ -741,16 +856,13 @@ impl<S: AsyncRead + Send + 'static> ServerReader<S> {
                 "security mode changed on renewal",
             ));
         }
-        check_nonce(self.policy, &request.client_nonce)?;
+        check_nonce(self.policy, &client_nonce)?;
         let token_id = match self.current.id.wrapping_add(1) {
             0 => 1,
             id => id,
         };
         let revised = self.config.revise_lifetime(request.requested_lifetime);
-        let server_nonce = random_nonce(self.policy);
-        let client_nonce = request.client_nonce.as_bytes();
-        let recv_keys = self.policy.derive_keys(&server_nonce, client_nonce);
-        let send_keys = self.policy.derive_keys(client_nonce, &server_nonce);
+        let (server_nonce, recv_keys, send_keys) = server_keys(self.policy, self.mode, &client_nonce)?;
         let old = std::mem::replace(&mut self.current, RecvToken::new(token_id, recv_keys, revised));
         self.previous = Some(old);
         self.pending_send = Some((token_id, send_keys));
@@ -765,9 +877,11 @@ impl<S: AsyncRead + Send + 'static> ServerReader<S> {
             self.channel_id,
             token_id,
             revised,
-            server_nonce,
+            &server_nonce,
         );
+        drop(server_nonce);
         let body = encode_response_plain(&response)?;
+        scrub_open_response(response);
         self.cmd_tx
             .send(WriterCommand::Open {
                 request_id: opened.request_id,

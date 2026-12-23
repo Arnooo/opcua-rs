@@ -3,8 +3,10 @@
 //! Folder layout (same as node-opcua):
 //!
 //! ```text
-//! <root>/own/certs/certificate.der     own application instance certificate
+//! <root>/own/certs/certificate.der     own application instance certificate (RSA)
 //! <root>/own/private/private_key.pem   own private key (folder 0700, file 0600)
+//! <root>/own/ecc-nistP256/certs/certificate.der    own ECC certificates, one per curve
+//! <root>/own/ecc-nistP256/private/private_key.pem  (same folder names as node-opcua-pki)
 //! <root>/trusted/certs                 trusted certificates (self-signed or CAs)
 //! <root>/trusted/crl                   CRLs of trusted CAs
 //! <root>/issuers/certs                 CA certificates used to build chains (not trusted)
@@ -27,8 +29,8 @@ use rcgen::{
 use x509_parser::prelude::FromDer;
 use x509_parser::revocation_list::CertificateRevocationList;
 
-use crate::certificate::{MAX_CERTIFICATE_SIZE, signature_algorithm_for_oid};
-use crate::{Certificate, CryptoError, PrivateKey, SecurityPolicy, random_bytes};
+use crate::certificate::{MAX_CERTIFICATE_SIZE, check_signature_algorithm, signature_algorithm_for};
+use crate::{Certificate, CryptoError, EccCurve, KeyType, PrivateKey, SecurityPolicy, random_bytes};
 
 /// Maximum size of a CRL file loaded from the PKI (4 MiB).
 const MAX_CRL_SIZE: usize = 4 * 1024 * 1024;
@@ -77,7 +79,8 @@ pub struct OwnCertificateParams {
     pub dns_names: Vec<String>,
     /// IP addresses (SAN).
     pub ip_addresses: Vec<IpAddr>,
-    /// RSA key size: 2048 (default), 3072 or 4096.
+    /// RSA key size: 2048 (default), 3072 or 4096 (ignored for ECC certificates, whose size is
+    /// the curve's).
     pub key_bits: usize,
     /// Validity in days (default 365).
     pub validity_days: u32,
@@ -157,7 +160,7 @@ impl Crl {
     }
 
     fn is_signed_by(&self, issuer: &Certificate) -> bool {
-        signature_algorithm_for_oid(&self.signature_algorithm).is_ok_and(|alg| {
+        signature_algorithm_for(&self.signature_algorithm, issuer).is_ok_and(|alg| {
             UnparsedPublicKey::new(alg, issuer.public_key_der())
                 .verify(&self.tbs, &self.signature)
                 .is_ok()
@@ -381,6 +384,25 @@ impl CertificateManager {
         self.root.join("own").join("private").join(OWN_KEY_FILE)
     }
 
+    fn own_folder(&self, key_type: KeyType) -> PathBuf {
+        match key_type {
+            KeyType::Rsa => self.root.join("own"),
+            KeyType::Ecc(curve) => self.root.join("own").join(format!("ecc-{}", curve.name())),
+        }
+    }
+
+    /// Path of the own certificate of a key type: [`own_certificate_path`](Self::own_certificate_path)
+    /// for RSA, `own/ecc-nistP256/certs/certificate.der` (or `ecc-nistP384`) for ECC.
+    pub fn own_certificate_path_for(&self, key_type: KeyType) -> PathBuf {
+        self.own_folder(key_type).join("certs").join(OWN_CERT_FILE)
+    }
+
+    /// Path of the own private key of a key type: `own/private/private_key.pem` for RSA,
+    /// `own/ecc-nistP256/private/private_key.pem` (or `ecc-nistP384`) for ECC.
+    pub fn own_private_key_path_for(&self, key_type: KeyType) -> PathBuf {
+        self.own_folder(key_type).join("private").join(OWN_KEY_FILE)
+    }
+
     /// Re-reads the trusted, issuers and CRL folders.
     pub fn reload(&self) -> Result<(), CryptoError> {
         let trusted = load_certificates(&self.trusted_certs_dir())?;
@@ -403,8 +425,28 @@ impl CertificateManager {
         &self,
         params: &OwnCertificateParams,
     ) -> Result<(Certificate, PrivateKey), CryptoError> {
-        let cert_path = self.own_certificate_path();
-        let key_path = self.own_private_key_path();
+        self.ensure_own_certificate_for(params, KeyType::Rsa)
+    }
+
+    /// Same as [`ensure_own_certificate`](Self::ensure_own_certificate) for a key type: the
+    /// PKI holds one own certificate per key type (RSA, ECC P-256, ECC P-384), in the folders
+    /// given by [`own_certificate_path_for`](Self::own_certificate_path_for). A created ECC
+    /// certificate is signed with ECDSA-SHA256 (P-256) or ECDSA-SHA384 (P-384) and has the
+    /// keyUsage digitalSignature, nonRepudiation, keyAgreement, keyCertSign.
+    ///
+    /// A loaded certificate whose key is not of `key_type` is refused.
+    pub fn ensure_own_certificate_for(
+        &self,
+        params: &OwnCertificateParams,
+        key_type: KeyType,
+    ) -> Result<(Certificate, PrivateKey), CryptoError> {
+        let cert_path = self.own_certificate_path_for(key_type);
+        let key_path = self.own_private_key_path_for(key_type);
+        if let KeyType::Ecc(_) = key_type {
+            let folder = self.own_folder(key_type);
+            create_dir(&folder.join("certs"), false)?;
+            create_dir(&folder.join("private"), true)?;
+        }
         match (cert_path.exists(), key_path.exists()) {
             (true, true) => {
                 let cert_data = read_bounded(&cert_path, MAX_CERTIFICATE_SIZE * 4)?;
@@ -416,6 +458,11 @@ impl CertificateManager {
                 if !key.matches_certificate(&cert) {
                     return Err(CryptoError::InvalidKey(
                         "own private key does not match own certificate",
+                    ));
+                }
+                if cert.key_type() != Some(key_type) {
+                    return Err(CryptoError::InvalidKey(
+                        "own certificate is not of the requested key type",
                     ));
                 }
                 if cert.application_uri() != Some(params.application_uri.as_str()) {
@@ -430,7 +477,7 @@ impl CertificateManager {
                 Ok((cert, key))
             }
             (false, false) => {
-                let (cert, key) = create_self_signed_certificate(params)?;
+                let (cert, key) = create_self_signed_certificate_for(params, key_type)?;
                 write_file(&key_path, key.to_pem().as_bytes(), true)?;
                 write_file(&cert_path, cert.as_der(), false)?;
                 Ok((cert, key))
@@ -439,6 +486,27 @@ impl CertificateManager {
                 "own certificate or private key is missing (refusing to overwrite the other)",
             )),
         }
+    }
+
+    /// Loads or creates one own certificate for each key type needed by `policies` (RSA for
+    /// the RSA policies, one per curve for the ECC policies; nothing for `None`), in the order
+    /// of their first appearance. Pick the one of a policy with
+    /// [`SecurityPolicy::check_certificate`] / [`Certificate::key_type`].
+    pub fn ensure_own_certificates(
+        &self,
+        params: &OwnCertificateParams,
+        policies: &[SecurityPolicy],
+    ) -> Result<Vec<(Certificate, PrivateKey)>, CryptoError> {
+        let mut types: Vec<KeyType> = Vec::new();
+        for kt in policies.iter().filter_map(SecurityPolicy::key_type) {
+            if !types.contains(&kt) {
+                types.push(kt);
+            }
+        }
+        types
+            .into_iter()
+            .map(|kt| self.ensure_own_certificate_for(params, kt))
+            .collect()
     }
 
     /// True when the certificate is in the trust list.
@@ -502,8 +570,14 @@ impl CertificateManager {
         cert: &Certificate,
         ctx: &VerifyContext,
     ) -> Result<Vec<Certificate>, CryptoError> {
-        signature_algorithm_for_oid(cert.signature_algorithm_oid())?;
-        if let Some(policy) = ctx.security_policy.filter(|p| !p.is_none()) {
+        check_signature_algorithm(cert.signature_algorithm_oid())?;
+        if let Some(curve) = ctx.security_policy.and_then(|p| p.ecc_curve()) {
+            if cert.ecc_curve() != Some(curve) {
+                return Err(CryptoError::CertificatePolicyCheckFailed(
+                    "certificate key is not on the curve of the security policy",
+                ));
+            }
+        } else if let Some(policy) = ctx.security_policy.filter(|p| !p.is_none()) {
             if !cert.is_rsa() {
                 return Err(CryptoError::CertificatePolicyCheckFailed(
                     "certificate key is not RSA",
@@ -550,7 +624,7 @@ impl CertificateManager {
                     if chain.iter().any(|c| c.thumbprint() == issuer.thumbprint()) {
                         return Err(CryptoError::CertificateChainIncomplete);
                     }
-                    signature_algorithm_for_oid(issuer.signature_algorithm_oid())?;
+                    check_signature_algorithm(issuer.signature_algorithm_oid())?;
                     chain.push(issuer);
                 }
                 None if name_matched => {
@@ -708,7 +782,9 @@ fn check_usage(chain: &[Certificate], ctx: &VerifyContext) -> Result<(), CryptoE
         if !ku.digital_signature {
             return Err(CryptoError::CertificateUseNotAllowed("digitalSignature missing"));
         }
-        if ctx.security_policy.is_some_and(|p| !p.is_none()) && !(ku.key_encipherment || ku.data_encipherment)
+        // ECC keys do not encipher (their channels use ECDH): only RSA policies need it
+        if ctx.security_policy.is_some_and(|p| p.has_asymmetric_encryption())
+            && !(ku.key_encipherment || ku.data_encipherment)
         {
             return Err(CryptoError::CertificateUseNotAllowed(
                 "keyEncipherment / dataEncipherment missing",
@@ -747,7 +823,18 @@ fn rcgen_err(e: rcgen::Error) -> CryptoError {
 pub fn create_self_signed_certificate(
     params: &OwnCertificateParams,
 ) -> Result<(Certificate, PrivateKey), CryptoError> {
-    if !matches!(params.key_bits, 2048 | 3072 | 4096) {
+    create_self_signed_certificate_for(params, KeyType::Rsa)
+}
+
+/// Creates a self-signed application instance certificate and its private key of the given
+/// type: RSA (`params.key_bits`, SHA-256) or ECDSA on a curve (ECDSA-SHA256 for P-256,
+/// ECDSA-SHA384 for P-384; keyUsage digitalSignature, nonRepudiation, keyAgreement,
+/// keyCertSign as node-opcua does).
+pub fn create_self_signed_certificate_for(
+    params: &OwnCertificateParams,
+    key_type: KeyType,
+) -> Result<(Certificate, PrivateKey), CryptoError> {
+    if key_type == KeyType::Rsa && !matches!(params.key_bits, 2048 | 3072 | 4096) {
         return Err(CryptoError::InvalidArgument(
             "key size must be 2048, 3072 or 4096",
         ));
@@ -758,11 +845,15 @@ pub fn create_self_signed_certificate(
     if params.application_uri.is_empty() {
         return Err(CryptoError::InvalidArgument("application URI is empty"));
     }
-    let key = PrivateKey::generate(params.key_bits)?;
+    let key = PrivateKey::generate_for(key_type, params.key_bits)?;
     let pkcs8 = key.to_pkcs8_der();
     let der = rustls_pki_types::PrivatePkcs8KeyDer::from(pkcs8.as_slice());
-    let key_pair =
-        rcgen::KeyPair::from_pkcs8_der_and_sign_algo(&der, &rcgen::PKCS_RSA_SHA256).map_err(rcgen_err)?;
+    let sign_algo = match key_type {
+        KeyType::Rsa => &rcgen::PKCS_RSA_SHA256,
+        KeyType::Ecc(EccCurve::NistP256) => &rcgen::PKCS_ECDSA_P256_SHA256,
+        KeyType::Ecc(EccCurve::NistP384) => &rcgen::PKCS_ECDSA_P384_SHA384,
+    };
+    let key_pair = rcgen::KeyPair::from_pkcs8_der_and_sign_algo(&der, sign_algo).map_err(rcgen_err)?;
 
     let mut cp = CertificateParams::default();
     let mut dn = DistinguishedName::new();
@@ -794,13 +885,21 @@ pub fn create_self_signed_certificate(
     }
     cp.serial_number = Some(SerialNumber::from_slice(&serial));
     cp.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
-    cp.key_usages = vec![
-        KeyUsagePurpose::DigitalSignature,
-        KeyUsagePurpose::ContentCommitment,
-        KeyUsagePurpose::KeyEncipherment,
-        KeyUsagePurpose::DataEncipherment,
-        KeyUsagePurpose::KeyCertSign,
-    ];
+    cp.key_usages = match key_type {
+        KeyType::Rsa => vec![
+            KeyUsagePurpose::DigitalSignature,
+            KeyUsagePurpose::ContentCommitment,
+            KeyUsagePurpose::KeyEncipherment,
+            KeyUsagePurpose::DataEncipherment,
+            KeyUsagePurpose::KeyCertSign,
+        ],
+        KeyType::Ecc(_) => vec![
+            KeyUsagePurpose::DigitalSignature,
+            KeyUsagePurpose::ContentCommitment,
+            KeyUsagePurpose::KeyAgreement,
+            KeyUsagePurpose::KeyCertSign,
+        ],
+    };
     cp.extended_key_usages = vec![
         ExtendedKeyUsagePurpose::ServerAuth,
         ExtendedKeyUsagePurpose::ClientAuth,

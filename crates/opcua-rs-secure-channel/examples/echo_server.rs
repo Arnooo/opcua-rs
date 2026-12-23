@@ -6,12 +6,15 @@
 //! ```
 //!
 //! `--accept-any` trusts every client certificate (development / interoperability tests
-//! only). Security policies: None, and the three RSA policies in Sign and SignAndEncrypt.
+//! only). Security policies: None, the three RSA policies and ECC_nistP256 / ECC_nistP384 in
+//! Sign and SignAndEncrypt. The PKI holds one own certificate per key type (RSA in
+//! `own/certs`, ECC in `own/ecc-nistP256` and `own/ecc-nistP384`); each endpoint announces
+//! the certificate of its policy.
 
 use std::error::Error;
 use std::sync::Arc;
 
-use opcua_rs_crypto::{Certificate, CertificateManager, OwnCertificateParams, PkiOptions};
+use opcua_rs_crypto::{CertificateManager, OwnCertificateParams, PkiOptions};
 use opcua_rs_secure_channel::*;
 use opcua_rs_secure_channel::{MessageSecurityMode, SecurityPolicy};
 use opcua_rs_types::{
@@ -28,6 +31,8 @@ fn allowed() -> Vec<(SecurityPolicy, MessageSecurityMode)> {
         SecurityPolicy::Basic256Sha256,
         SecurityPolicy::Aes128Sha256RsaOaep,
         SecurityPolicy::Aes256Sha256RsaPss,
+        SecurityPolicy::EccNistP256,
+        SecurityPolicy::EccNistP384,
     ] {
         v.push((p, MessageSecurityMode::Sign));
         v.push((p, MessageSecurityMode::SignAndEncrypt));
@@ -46,13 +51,16 @@ fn application(url: &str) -> ApplicationDescription {
     }
 }
 
-fn endpoints(url: &str, cert: &Certificate) -> Vec<EndpointDescription> {
+fn endpoints(url: &str, config: &ServerChannelConfig) -> Vec<EndpointDescription> {
     allowed()
         .into_iter()
         .map(|(policy, mode)| EndpointDescription {
             endpoint_url: url.into(),
             server: application(url),
-            server_certificate: ByteString::from(cert.to_der()),
+            server_certificate: config
+                .identity_for(policy)
+                .or(config.identity_for(SecurityPolicy::Basic256Sha256))
+                .map_or_else(ByteString::null, |(c, _)| ByteString::from(c.to_der())),
             security_mode: security_mode_to_wire(mode),
             security_policy_uri: policy.uri().into(),
             user_identity_tokens: Some(vec![UserTokenPolicy {
@@ -70,12 +78,12 @@ fn endpoints(url: &str, cert: &Certificate) -> Vec<EndpointDescription> {
         .collect()
 }
 
-fn respond(request: &ServiceRequest, url: &str, cert: &Certificate) -> ServiceResponse {
+fn respond(request: &ServiceRequest, url: &str, config: &ServerChannelConfig) -> ServiceResponse {
     let header = request.request_header();
     match request {
         ServiceRequest::GetEndpoints(_) => GetEndpointsResponse {
             response_header: ResponseHeader::new(header, StatusCode::GOOD),
-            endpoints: Some(endpoints(url, cert)),
+            endpoints: Some(endpoints(url, config)),
         }
         .into(),
         ServiceRequest::FindServers(_) => FindServersResponse {
@@ -119,24 +127,31 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut params = OwnCertificateParams::new(APPLICATION_URI, "opcua-rs echo server");
     params.dns_names = vec!["localhost".into()];
     params.ip_addresses = vec!["127.0.0.1".parse()?];
-    let (cert, key) = pki.ensure_own_certificate(&params)?;
-    let cert = Arc::new(cert);
+    let policies: Vec<SecurityPolicy> = allowed().into_iter().map(|(p, _)| p).collect();
+    let mut identities = pki
+        .ensure_own_certificates(&params, &policies)?
+        .into_iter()
+        .map(|(c, k)| (Arc::new(c), Arc::new(k)));
+    let (cert, key) = identities.next().ok_or("no own certificate")?;
     let url = format!("opc.tcp://localhost:{port}");
 
     let config = Arc::new(ServerChannelConfig {
-        certificate: Some(cert.clone()),
-        private_key: Some(Arc::new(key)),
+        certificate: Some(cert),
+        private_key: Some(key),
+        additional_certificates: identities.collect(),
         certificate_manager: Some(pki),
         allowed: allowed(),
+        // no sessions here: channels must not be closed for lack of a bound session
+        session_bind_timeout: None,
         ..Default::default()
     });
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
     println!("listening on {url}");
     loop {
         let (stream, peer) = listener.accept().await?;
-        let (config, cert, url) = (config.clone(), cert.clone(), url.clone());
+        let (config, url) = (config.clone(), url.clone());
         tokio::spawn(async move {
-            let channel = match accept(stream, config).await {
+            let channel = match accept(stream, config.clone()).await {
                 Ok(c) => c,
                 Err(e) => {
                     println!("{peer}: rejected: {e}");
@@ -153,7 +168,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 match item {
                     Ok(req) => {
                         println!("{peer}: {}", req.request.type_name());
-                        let response = respond(&req.request, &url, &cert);
+                        let response = respond(&req.request, &url, &config);
                         if responses.send(req.request_id, response).await.is_err() {
                             break;
                         }

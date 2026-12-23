@@ -12,6 +12,8 @@ the main build); `fuzz/target`, `fuzz/corpus` and `fuzz/artifacts` are git-ignor
 | `symmetric_open` | `chunk::open_symmetric` (MSG / CLO) for every policy and mode with fixed keys: decryption, HMAC, padding; then request decoding | body inside the chunk |
 | `asymmetric_open` | OPN: `AsymmetricSecurityHeader`, sender certificate chain parsing, `open_asymmetric` with the fixed 2048-bit server key (RSA-OAEP, signature, padding) | |
 | `json_decode` | OPC UA JSON (Part 6 §5.4): bounded JSON reader, `Variant` / `DataValue` / `ExtensionObject` / `ReadRequest` decoders; default and tiny limits (first byte) | our Compact / Verbose / Reversible output decodes, and one JSON cycle is a fixed point |
+| `ecc_open` | ECC OPN (ECC_nistP256 / P384): header, EC sender certificate, ECDSA verification of the signed-only chunk (`open_asymmetric_zeroizing`), then the request body and the ECDH of its client nonce with a fixed server ephemeral key + HKDF keys | body inside the chunk; a valid shared secret always derives keys of the policy lengths |
+| `ecc_secret` | `decrypt_ecc_user_secret` (EccEncryptedSecret) with a fixed receiver ephemeral key and the fixed P-256 sender certificate | secret shorter than the input |
 | `text_parsing` | `NodeId` / `ExpandedNodeId` / `QualifiedName` / `Guid` `FromStr`, `NodeId::resolve`, `parse_relative_path` | `Display` output parses back to the same value |
 | `nodeset_xml` | `load_nodeset_xml_with_options` (bounded options) into the standard address space | |
 | `server_requests` | a real `opcua-rs-server` on loopback (security None, anonymous session): any decoded request is sent through a real secure channel and dispatched | server-side panics abort the process (libFuzzer panic hook) |
@@ -27,8 +29,10 @@ cargo +nightly fuzz run service_messages -- -max_total_time=300 -rss_limit_mb=20
 
 `gen_seeds` writes `fuzz/corpus/<target>/` from the node-opcua recorded packets of the
 integration tests, every service message of the standard dictionary, sample values,
-chunks sealed with the fixed keys of the channel targets, OPN requests sealed for the fixed
-server certificate (node-opcua test fixture) and the NodeSet2 test fixture.
+chunks sealed with the fixed keys of the channel targets (ECC policies included), OPN requests
+sealed for the fixed server certificate (node-opcua test fixture), ECC OPN requests signed with
+the fixed P-256 identity (`crates/opcua-rs-crypto/tests/fixtures/ecc`) and a generated P-384 one,
+EccEncryptedSecrets for the fixed receiver key, and the NodeSet2 test fixture.
 
 A crash is written to `fuzz/artifacts/<target>/`; reproduce it with
 `cargo +nightly fuzz run <target> fuzz/artifacts/<target>/<file>`, then add a regression test

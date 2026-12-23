@@ -13,8 +13,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use bytes::{BufMut, BytesMut};
-use opcua_rs_crypto::{OwnCertificateParams, SecurityPolicy, create_self_signed_certificate};
-use opcua_rs_fuzz::{COMBINATIONS, server_identity, symmetric_keys};
+use opcua_rs_crypto::{
+    EccCurve, EccSecretOptions, EphemeralKey, KeyType, OwnCertificateParams, SecurityPolicy,
+    create_self_signed_certificate, create_self_signed_certificate_for, encrypt_ecc_user_secret_with,
+};
+use opcua_rs_fuzz::{COMBINATIONS, ecc_identity, ecc_server_ephemeral, server_identity, symmetric_keys};
 use opcua_rs_secure_channel::chunk::{
     AsymmetricSeal, AsymmetricSecurityHeader, ChunkInfo, SYMMETRIC_HEADROOM, seal_asymmetric, seal_symmetric,
 };
@@ -468,6 +471,72 @@ fn main() {
         }
     }
     println!("asymmetric_open: {} seeds", c.count);
+
+    // (e') ECC OpenSecureChannel requests (signed only), nonces = ephemeral public keys
+    let mut c = Corpus::new(&fuzz, "ecc_open");
+    let (ecc_cert, ecc_key) = ecc_identity();
+    let p384 = create_self_signed_certificate_for(&params, KeyType::Ecc(EccCurve::NistP384)).expect("P-384 certificate");
+    for (policy, curve, cert, key) in [
+        (SecurityPolicy::EccNistP256, EccCurve::NistP256, ecc_cert, ecc_key),
+        (SecurityPolicy::EccNistP384, EccCurve::NistP384, &p384.0, &p384.1),
+    ] {
+        for (mode, nonce) in [
+            (
+                opcua_rs_types::MessageSecurityMode::Sign,
+                EphemeralKey::generate(curve).expect("key").public_key().to_vec(),
+            ),
+            (
+                opcua_rs_types::MessageSecurityMode::SignAndEncrypt,
+                EphemeralKey::generate(curve).expect("key").public_key().to_vec(),
+            ),
+            (opcua_rs_types::MessageSecurityMode::Sign, vec![0x11; curve.public_key_size()]),
+        ] {
+            let open: ServiceRequest = OpenSecureChannelRequest {
+                request_type: SecurityTokenRequestType::Issue,
+                security_mode: mode,
+                client_nonce: ByteString::from(nonce),
+                requested_lifetime: 60_000,
+                ..Default::default()
+            }
+            .into();
+            let seal = AsymmetricSeal {
+                channel_id: 0,
+                sequence_number: 0,
+                request_id: 1,
+                policy,
+                sender_certificate: Some(cert),
+                sender_key: Some(key),
+                receiver_certificate: Some(cert),
+            };
+            if let Ok(chunk) = seal_asymmetric(&seal, &enc(&open), 65_536) {
+                c.add(&chunk);
+            }
+        }
+    }
+    println!("ecc_open: {} seeds", c.count);
+
+    // (e'') EccEncryptedSecret for the fixed receiver key, signed by the fixed identity
+    let mut c = Corpus::new(&fuzz, "ecc_secret");
+    let receiver = ecc_server_ephemeral(EccCurve::NistP256);
+    for secret in [&b""[..], b"password", &[0x41; 100][..]] {
+        for chain in [None, Some(ecc_cert.as_der())] {
+            let blob = encrypt_ecc_user_secret_with(
+                SecurityPolicy::EccNistP256,
+                ecc_key,
+                chain,
+                receiver.public_key(),
+                secret,
+                &[0x5c; 32],
+                &EccSecretOptions {
+                    sender_key: None,
+                    signing_time: Some(0),
+                },
+            )
+            .expect("EccEncryptedSecret");
+            c.add(&blob);
+        }
+    }
+    println!("ecc_secret: {} seeds", c.count);
 
     // (f) text
     let mut c = Corpus::new(&fuzz, "text_parsing");
