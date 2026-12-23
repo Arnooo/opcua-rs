@@ -169,6 +169,10 @@ pub use opcua_rs_server as server;
 #[cfg(feature = "client")]
 pub use opcua_rs_client as client;
 
+/// Local discovery server (`opcua-rs-discovery`, feature `discovery`).
+#[cfg(feature = "discovery")]
+pub use opcua_rs_discovery as discovery;
+
 /// The items most programs need: `use opcua_rs::prelude::*;`.
 ///
 /// `MessageSecurityMode` is the configuration enum of [`crate::crypto`], not the wire

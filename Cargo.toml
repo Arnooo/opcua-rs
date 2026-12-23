@@ -36,6 +36,7 @@ opcua-rs-address-space = { path = "crates/opcua-rs-address-space", version = "0.
 opcua-rs-history = { path = "crates/opcua-rs-history", version = "0.1.0" }
 opcua-rs-server = { path = "crates/opcua-rs-server", version = "0.1.0" }
 opcua-rs-client = { path = "crates/opcua-rs-client", version = "0.1.0" }
+opcua-rs-discovery = { path = "crates/opcua-rs-discovery", version = "0.1.0" }
 opcua-rs-nodesets = { path = "crates/opcua-rs-nodesets", version = "0.1.0" }
 
 bytes = "1.7"
@@ -57,6 +58,9 @@ parking_lot = "0.12"
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 foldhash = { version = "0.1", default-features = false, features = ["std"] }
 proptest = "1"
+# mDNS of opcua-rs-discovery (feature `mdns`): DNS messages, multicast socket options
+simple-dns = "0.13"
+socket2 = { version = "0.6", features = ["all"] }
 # history back end of opcua-rs-history (feature `sqlite`), SQLite compiled in. At least 0.41 (SQLite
 # 3.54, RUSTSEC-2026-0459), which needs Rust 1.89: the feature is off by default, the rest of the
 # workspace keeps the 1.88 MSRV.

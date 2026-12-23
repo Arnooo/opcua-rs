@@ -52,10 +52,12 @@
 mod alarms;
 mod client;
 mod config;
+mod discovery;
 pub mod endpoint;
 mod error;
 pub mod events;
 mod history;
+mod history_events;
 pub mod identity;
 mod management;
 pub mod path;
@@ -67,6 +69,7 @@ mod types;
 
 pub use client::Client;
 pub use config::{ClientBuilder, ClientConfig, IdentityToken, ReconnectPolicy, SecurityChoice};
+pub use discovery::ServersOnNetwork;
 pub use error::{ClientError, ClientResult};
 pub use events::{EventData, EventFilterBuilder, EventItems, EventNotification};
 pub use history::{HistoryRange, HistoryValues, ModifiedHistoryValue, ProcessedRead};

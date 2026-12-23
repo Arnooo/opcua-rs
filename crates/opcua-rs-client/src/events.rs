@@ -369,6 +369,13 @@ pub struct EventData {
 }
 
 impl EventData {
+    /// The selected fields `values` of an event, for the select clauses `names`.
+    pub(crate) fn new(names: Arc<[String]>, mut values: Vec<Variant>) -> Self {
+        // a server must return one value per select clause
+        values.resize(names.len(), Variant::Empty);
+        Self { names, values }
+    }
+
     /// The value of a selected field, by browse path (`"Message"`, `"ActiveState.Id"`,
     /// `"ConditionId"`). `None` when it was not selected; [`Variant::Empty`] when the event
     /// does not have it.
@@ -513,9 +520,7 @@ impl EventQueue {
     }
 
     /// Pushes an event, dropping the oldest when full. Never blocks.
-    pub(crate) fn push(&self, item: MonitoredItemHandle, names: &Arc<[String]>, mut values: Vec<Variant>) {
-        // a server must return one value per select clause
-        values.resize(names.len(), Variant::Empty);
+    pub(crate) fn push(&self, item: MonitoredItemHandle, names: &Arc<[String]>, values: Vec<Variant>) {
         {
             let mut inner = self.inner.lock();
             if inner.closed {
@@ -532,10 +537,7 @@ impl EventQueue {
             }
             inner.items.push_back(EventNotification {
                 item,
-                event: EventData {
-                    names: names.clone(),
-                    values,
-                },
+                event: EventData::new(names.clone(), values),
                 overflow,
             });
         }

@@ -7,9 +7,11 @@ use std::time::Duration;
 use opcua_rs_address_space::IdentityCriteria;
 use opcua_rs_crypto::{Certificate, PkiOptions, PrivateKey};
 use opcua_rs_secure_channel::{MessageSecurityMode, SecurityPolicy};
-use opcua_rs_types::{DateTime, NodeId};
+use opcua_rs_types::{ApplicationType, DateTime, NodeId};
 
 use crate::auth::{Authenticator, X509Authenticator};
+use crate::discovery::DiscoveryService;
+use crate::registration::Registration;
 
 /// Build information published in `Server.ServerStatus.BuildInfo`.
 #[derive(Debug, Clone)]
@@ -234,6 +236,12 @@ pub struct ServerConfig {
     pub locale_ids: Vec<String>,
     /// Raise audit events for sessions, writes and method calls (default `false`).
     pub audit_events: bool,
+    /// ApplicationType of the application description (default `Server`).
+    pub application_type: ApplicationType,
+    /// Answers the discovery services in place of the server (discovery servers).
+    pub discovery_service: Option<Arc<dyn DiscoveryService>>,
+    /// Registration with a discovery server (default: none).
+    pub registration: Option<Registration>,
 }
 
 impl std::fmt::Debug for ServerConfig {
@@ -286,6 +294,9 @@ impl Default for ServerConfig {
             shutdown_delay: Duration::ZERO,
             locale_ids: vec!["en".into()],
             audit_events: false,
+            application_type: ApplicationType::Server,
+            discovery_service: None,
+            registration: None,
         }
     }
 }

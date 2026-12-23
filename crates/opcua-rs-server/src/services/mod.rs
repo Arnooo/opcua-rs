@@ -71,7 +71,17 @@ async fn dispatch(
 ) -> Option<ServiceResponse> {
     match request {
         ServiceRequest::GetEndpoints(r) => return Some(discovery::get_endpoints(inner, &r)),
-        ServiceRequest::FindServers(r) => return Some(discovery::find_servers(inner, &r)),
+        ServiceRequest::FindServers(r) => return Some(discovery::find_servers(inner, conn, &r)),
+        ServiceRequest::FindServersOnNetwork(r) => {
+            return Some(discovery::find_servers_on_network(inner, conn, &r));
+        }
+        ServiceRequest::RegisterServer(r) => return Some(discovery::register_server(inner, conn, *r).await),
+        ServiceRequest::RegisterServer2(r) => {
+            return Some(discovery::register_server2(inner, conn, *r).await);
+        }
+        ServiceRequest::CreateSession(r) if !discovery::accepts_sessions(inner) => {
+            return Some(fault(&r.request_header, StatusCode::BAD_SERVICE_UNSUPPORTED));
+        }
         ServiceRequest::CreateSession(r) => return Some(session::create_session(inner, conn, *r)),
         ServiceRequest::ActivateSession(r) => return Some(session::activate_session(inner, conn, *r).await),
         ServiceRequest::CloseSession(r) => return Some(session::close_session(inner, conn, &r).await),

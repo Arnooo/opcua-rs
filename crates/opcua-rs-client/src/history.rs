@@ -129,7 +129,7 @@ pub struct ModifiedHistoryValue {
 
 /// A read in progress: releases its continuation point when it is dropped before the end.
 #[derive(Debug)]
-struct Reader {
+pub(crate) struct Reader {
     session: Session,
     details: ExtensionObject,
     timestamps: TimestampsToReturn,
@@ -139,7 +139,12 @@ struct Reader {
 }
 
 impl Reader {
-    fn new(session: &Session, node: &NodeId, details: ExtensionObject, range: &HistoryRange) -> Self {
+    pub(crate) fn new(
+        session: &Session,
+        node: &NodeId,
+        details: ExtensionObject,
+        range: &HistoryRange,
+    ) -> Self {
         Self {
             session: session.clone(),
             details,
@@ -209,7 +214,7 @@ impl Reader {
     }
 
     /// Collects at most `limit` items.
-    async fn collect<T>(
+    pub(crate) async fn collect<T>(
         mut self,
         limit: usize,
         extract: impl Fn(ExtensionObject) -> ClientResult<Vec<T>>,
@@ -254,7 +259,7 @@ impl Drop for Reader {
     }
 }
 
-fn content<T: UaStructure>(data: ExtensionObject) -> ClientResult<Option<T>> {
+pub(crate) fn content<T: UaStructure>(data: ExtensionObject) -> ClientResult<Option<T>> {
     if data.is_null() {
         return Ok(None);
     }
@@ -442,7 +447,10 @@ impl Session {
     }
 
     /// One update; a bad status of the operation is an error.
-    async fn history_update_one(&self, details: ExtensionObject) -> ClientResult<HistoryUpdateResult> {
+    pub(crate) async fn history_update_one(
+        &self,
+        details: ExtensionObject,
+    ) -> ClientResult<HistoryUpdateResult> {
         let r = self
             .history_update(vec![details])
             .await?
@@ -529,7 +537,7 @@ impl Session {
     }
 }
 
-fn expect_len<T>(v: Vec<T>, n: usize) -> ClientResult<Vec<T>> {
+pub(crate) fn expect_len<T>(v: Vec<T>, n: usize) -> ClientResult<Vec<T>> {
     if v.len() == n {
         Ok(v)
     } else {

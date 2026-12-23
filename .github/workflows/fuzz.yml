@@ -40,6 +40,7 @@ jobs:
           - ecc_open
           - ecc_secret
           - additional_header
+          - mdns_packets
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@nightly

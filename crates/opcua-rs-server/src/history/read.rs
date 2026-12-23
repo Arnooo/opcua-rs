@@ -865,6 +865,9 @@ impl Request<'_> {
                 filter: &d.filter,
                 limit: self.limits.max_return_events.max(1).min(wanted),
                 continuation: position.as_deref(),
+                max_bytes: self.budget.bytes,
+                space: self.space,
+                access: self.ctx,
             },
         )?;
         page.continuation = page.continuation.filter(|c| {

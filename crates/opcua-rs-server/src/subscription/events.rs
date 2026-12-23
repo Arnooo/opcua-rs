@@ -34,7 +34,7 @@ const DEFAULT_EVENT_QUEUE: u32 = 1000;
 pub(crate) const MAX_FIELDS_PER_MESSAGE: usize = 100_000;
 
 /// Bounds of the client filters.
-fn filter_limits() -> EventFilterLimits {
+pub(crate) fn filter_limits() -> EventFilterLimits {
     EventFilterLimits {
         // evaluated on the runtime threads, for each event and item
         max_evaluation_cost: 50_000,
@@ -174,7 +174,7 @@ impl EventItem {
 /// `true` when the user may receive this event: `ReceiveEvents` permission and
 /// AccessRestrictions of the source, the event type and the condition. Audit events reveal user
 /// names and written values: SecurityAdmin over an encrypted channel only.
-fn may_receive(space: &AddressSpace, ctx: &AccessContext, event: &Event) -> bool {
+pub(crate) fn may_receive(space: &AddressSpace, ctx: &AccessContext, event: &Event) -> bool {
     if event.bypasses_where_clause() {
         return true;
     }

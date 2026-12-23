@@ -17,6 +17,7 @@
 //! `docs/API-history.md`.
 
 mod continuation;
+mod event_store;
 mod events;
 mod read;
 mod recorder;
@@ -36,6 +37,7 @@ use opcua_rs_types::{
 use parking_lot::RwLock;
 
 pub use continuation::HistoryContinuationPoints;
+pub use event_store::{MemoryEventHistory, MemoryEventHistoryOptions};
 pub use events::{
     EVENT_NOTIFIER_HISTORY_READ, EVENT_NOTIFIER_HISTORY_WRITE, HistoryEventPage, HistoryEventQuery,
     HistoryEventSource,
@@ -496,6 +498,7 @@ impl HistoryManager {
         let l = self.limits();
         let data = !self.nodes.read().is_empty();
         let events = !self.event_sources.read().is_empty();
+        let delete_events = self.event_sources.read().values().any(|s| s.can_delete());
         let u = |n: usize| Variant::UInt32(u32::try_from(n).unwrap_or(u32::MAX));
         let b = Variant::Boolean;
         let entries = [
@@ -521,7 +524,10 @@ impl HistoryManager {
             (V::HistoryServerCapabilities_InsertEventCapability, b(false)),
             (V::HistoryServerCapabilities_ReplaceEventCapability, b(false)),
             (V::HistoryServerCapabilities_UpdateEventCapability, b(false)),
-            (V::HistoryServerCapabilities_DeleteEventCapability, b(false)),
+            (
+                V::HistoryServerCapabilities_DeleteEventCapability,
+                b(delete_events),
+            ),
             (V::HistoryServerCapabilities_ServerTimestampSupported, b(true)),
             (
                 V::Server_ServerCapabilities_MaxHistoryContinuationPoints,

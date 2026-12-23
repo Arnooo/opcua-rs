@@ -20,7 +20,7 @@ use opcua_rs_types::{
 };
 use parking_lot::{Mutex, RwLock};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast, watch};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -33,6 +33,7 @@ use crate::endpoints;
 use crate::error::ServerError;
 use crate::identities::OwnIdentities;
 use crate::metrics::{Metrics, ServerMetrics};
+use crate::registration::{self, RegistrationStatus};
 use crate::server_object::{self, StatusShared};
 use crate::services;
 use crate::session::{Session, SessionManager};
@@ -69,6 +70,8 @@ pub(crate) struct ServerInner {
     pub role_revision: AtomicU64,
     /// Changes of the address space made by the NodeManagement services.
     pub model_changes: broadcast::Sender<Arc<Vec<ModelChangeStructureDataType>>>,
+    /// State of the registration with a discovery server.
+    pub registration: watch::Sender<RegistrationStatus>,
     /// `host:port` part of the advertised URL and the resource path.
     pub advertised_host: String,
     pub resource_path: String,
@@ -130,7 +133,7 @@ impl ServerInner {
 /// Builder of a [`Server`] (node-opcua `new OPCUAServer({ ... })`).
 #[derive(Debug, Default)]
 pub struct ServerBuilder {
-    config: ServerConfig,
+    pub(crate) config: ServerConfig,
 }
 
 impl ServerBuilder {
@@ -407,6 +410,9 @@ impl Server {
                 )));
             }
         }
+        if let Some(r) = &config.registration {
+            r.validate(&config)?;
+        }
         let (bind_host, port, path) = split_url(&config.endpoint_url)?;
         let advertised = match &config.advertised_host {
             Some(h) => h.clone(),
@@ -474,6 +480,7 @@ impl Server {
             memory,
             role_revision: AtomicU64::new(0),
             model_changes: broadcast::channel(MODEL_CHANGE_QUEUE).0,
+            registration: watch::channel(RegistrationStatus::default()).0,
             advertised_host: format!("{advertised}:{port}"),
             resource_path: path,
             config,
@@ -565,6 +572,7 @@ impl Server {
         ));
         let housekeeping = tokio::spawn(housekeeping(inner.clone()));
         tracker.spawn(system_events::alarm_timer(inner.clone()));
+        tracker.spawn(registration::run(inner.clone()));
         tracker.spawn(system_events::model_change_events(
             inner.clone(),
             inner.model_changes.subscribe(),
@@ -592,7 +600,7 @@ type Tasks = (JoinHandle<()>, JoinHandle<()>, TaskTracker);
 /// A running server.
 #[derive(Debug)]
 pub struct ServerHandle {
-    inner: Arc<ServerInner>,
+    pub(crate) inner: Arc<ServerInner>,
     local_addr: SocketAddr,
     tasks: Mutex<Option<Tasks>>,
 }
