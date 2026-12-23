@@ -480,3 +480,37 @@ fn batch_sizes() {
     assert_eq!(OperationLimits::batch(10, 100), 10);
     assert_eq!(OperationLimits::batch(1000, 100), 100);
 }
+
+#[tokio::test]
+async fn alias_names() {
+    use opcua_rs_client::alias::{escape_pattern, find_alias, resolve_alias};
+    let (s, boiler) = local();
+    let space = s.address_space().clone();
+    AddressSpace::bind_alias_methods(&space).unwrap();
+    let area = {
+        let mut space = space.write();
+        let tags = ObjectId::TagVariables.into();
+        space
+            .add_alias(&tags, QualifiedName::new(1, "B_1"), std::slice::from_ref(&boiler))
+            .unwrap();
+        let area = space
+            .add_alias_category(&tags, QualifiedName::new(1, "Area"))
+            .unwrap();
+        space
+            .add_alias(&area, QualifiedName::new(1, "BX1"), &[ObjectId::Server.into()])
+            .unwrap();
+        area
+    };
+    assert_eq!(escape_pattern("a_[b]%"), "a\\_\\[b\\]\\%");
+    let null = NodeId::NULL;
+    let all = find_alias(&s, &ObjectId::Aliases.into(), "B_1", &null)
+        .await
+        .unwrap();
+    assert_eq!(all.len(), 2);
+    // the category made at run time answers through the method of its type
+    assert_eq!(find_alias(&s, &area, "%", &null).await.unwrap().len(), 1);
+    let nodes = resolve_alias(&s, "B_1").await.unwrap();
+    assert_eq!(nodes, [ExpandedNodeId::new(boiler)]);
+    let e = resolve_alias(&s, "B%").await.unwrap_err();
+    assert_eq!(e.status_code(), StatusCode::BAD_NO_MATCH);
+}

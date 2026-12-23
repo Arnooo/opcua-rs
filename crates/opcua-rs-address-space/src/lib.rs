@@ -49,6 +49,7 @@
 
 mod address_space;
 mod alarms;
+mod aliases;
 mod builder;
 pub mod dynamic;
 mod error;

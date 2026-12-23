@@ -52,6 +52,7 @@
 #![warn(missing_docs)]
 
 mod alarms;
+pub mod alias;
 mod client;
 mod config;
 pub mod crawler;

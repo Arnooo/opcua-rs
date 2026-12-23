@@ -434,6 +434,7 @@ impl Server {
         history.publish_capabilities(&mut space);
         let address_space = Arc::new(RwLock::new(space));
         AddressSpace::bind_condition_methods(&address_space)?;
+        AddressSpace::bind_alias_methods(&address_space)?;
         let url = format!("opc.tcp://{advertised}:{port}{path}");
         let endpoints = endpoints::endpoint_descriptions(&config, &url, &identities);
         let application = endpoints::application_description(&config, &url);
