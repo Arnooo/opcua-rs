@@ -707,3 +707,40 @@ async fn dropping_the_server_channel_closes_the_connection() {
     );
     assert!(!channel.is_connected());
 }
+
+/// A client that stops reading fills the queue of the writer: closing its channel must not wait
+/// for it (certificates removed from the trust list, server shutdown).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_client_that_does_not_read_is_closed() {
+    let (client_end, client_pump) = tokio::io::duplex(64 * 1024);
+    let (server_end, server_pump) = tokio::io::duplex(64 * 1024);
+    let (stop_tx, mut stop_rx) = tokio::sync::oneshot::channel::<()>();
+    let (mut from_client, mut to_client) = tokio::io::split(client_pump);
+    let (mut from_server, mut to_server) = tokio::io::split(server_pump);
+    tokio::spawn(async move { tokio::io::copy(&mut from_client, &mut to_server).await });
+    tokio::spawn(async move {
+        tokio::select! {
+            _ = tokio::io::copy(&mut from_server, &mut to_client) => {}
+            _ = &mut stop_rx => {}
+        }
+        // both halves stay open, nothing is read any more
+        futures::future::pending::<()>().await;
+    });
+    let server = tokio::spawn(accept_stream(server_end, None, Arc::new(server_config(None))));
+    let mut cc = ClientChannelConfig::new("opc.tcp://localhost:4840/test", ChannelSecurity::none());
+    cc.request_timeout = Duration::from_secs(60);
+    let _client = ClientChannel::connect_stream(client_end, None, cc).await.unwrap();
+    let (_rx, sender) = server.await.unwrap().unwrap().split();
+    stop_tx.send(()).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let request = read_request(1, 2000);
+    for _ in 0..400 {
+        let (sender, response) = (sender.clone(), respond(&request));
+        tokio::spawn(async move { sender.send(1, response).await });
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    tokio::time::timeout(Duration::from_secs(8), sender.close(StatusCode::BAD_SECURITY_CHECKS_FAILED))
+        .await
+        .expect("close() waits for the client");
+    assert!(sender.is_closed());
+}

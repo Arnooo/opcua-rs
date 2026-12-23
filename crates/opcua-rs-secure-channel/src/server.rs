@@ -232,9 +232,14 @@ impl ResponseSender {
                 reason: "closed by the server".into(),
             }
         };
-        if self.shared.cmd_tx.send(cmd).await.is_ok() {
-            let _ = tokio::time::timeout(crate::channel::CLOSE_GRACE, done_rx).await;
-        }
+        // a peer that does not read keeps the queue of the writer full: the time to queue the
+        // command counts too
+        let _ = tokio::time::timeout(crate::channel::CLOSE_GRACE, async {
+            if self.shared.cmd_tx.send(cmd).await.is_ok() {
+                let _ = done_rx.await;
+            }
+        })
+        .await;
         self.shared.cancel.cancel();
     }
 }
