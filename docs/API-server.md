@@ -213,6 +213,8 @@ space lock. Server code must never take the address space lock while holding one
 | `max_nodes_per_browse` / `method_call` / `translate_browse_paths` / `register_nodes` | 1000 | `BadTooManyOperations` |
 | `max_nodes_per_node_management` | 1000 | `BadTooManyOperations` |
 | `max_total_request_memory` | 512 MiB (server-wide) | `BadOutOfMemory` |
+| `max_aggregate_values_per_item` | 10 000 | samples dropped, result uncertain and partial |
+| `max_aggregate_memory` | 64 MiB (server-wide) | same |
 | `max_request_size` | 16 MiB | transport `MaxMessageSize` |
 | session timeout | 10 s … 1 h (0 → 1 h) | revised |
 | publishing interval | 50 ms … 1 h | revised |
@@ -278,6 +280,7 @@ the method and the user (`user_is_admin`, `user_name`).
 * Filters: `DataChangeFilter` trigger Status / StatusValue / StatusValueTimestamp,
   deadband Absolute (numeric types, ≥ 0) or Percent (needs an `EURange` property, else
   `BadMonitoredItemFilterUnsupported`); deadbands apply per element to arrays.
+  `AggregateFilter`: see [Aggregate filters](#aggregate-filters).
   An `EventFilter` on a Value → `BadMonitoredItemFilterUnsupported`; a data change filter on another
   attribute → `BadFilterNotAllowed`. EventNotifier: see [Events](#events-alarms-and-audit).
 * Queues: `queueSize` (≥ 1, ≤ `max_queue_size`), `discardOldest`, overflow bit
@@ -295,6 +298,47 @@ the method and the user (`user_is_admin`, `user_name`).
   queued requests expire with `BadTimeout` after their `timeoutHint`.
 * Session close / timeout / shutdown answer the queued Publish requests with
   `BadSessionClosed` / `BadShutdown`.
+
+## Aggregate filters
+
+A monitored item with an `AggregateFilter` reports one value per processing interval, computed by the
+engine of [API-history](API-history.md) (every aggregate except AnnotationCount) from the samples
+of the item; the variable needs no history.
+
+* **Revision**: the processing interval is at least twice the revised sampling interval and at most
+  one year (0 or invalid: the publishing interval). A start time in the past moves to the interval in
+  progress, on the same boundaries: the server does not compute past intervals, even when the variable
+  is historised (use HistoryRead). Null: now. The configuration is the one of the filter or, with
+  `UseServerCapabilitiesDefaults`, the one given to `HistoryManager::install`, else the standard
+  defaults. The revised values are in the `AggregateFilterResult`.
+* **Values**: samples are placed at their source timestamp and the last value holds until the next
+  one, so a variable that does not change gives good time averages; aggregates of the raw values
+  (Average, Count...) give `BadNoData` for an interval without any change. Samples older than the
+  last one are ignored. The results come at the first publishing cycle after the end of the interval;
+  when the subscription was late, the latest `queueSize` intervals only.
+* **Errors**: `BadFilterNotAllowed` (not the Value of a variable), `BadAggregateNotSupported` (unknown
+  function, or data type without meaning for it), `BadNotSupported` (array with a numeric aggregate),
+  `BadAggregateInvalidInputs` (percentages).
+* **State**: samples of the interval in progress plus at most three older ones, within
+  `max_aggregate_values_per_item` and `max_aggregate_memory`. They are forgotten when the user of the
+  session changes or the item is disabled.
+
+## Alias names
+
+Part 17: aliases are declared in the categories of `Objects/Aliases` and searched with `FindAlias`,
+which the server implements for the standard categories and those added:
+
+```rust
+let mut space = server.address_space().write();
+let line = space.add_alias_category(&ObjectId::TagVariables.into(), QualifiedName::new(1, "Line1"))?;
+let alias = space.add_alias(&line, QualifiedName::new(1, "TT-101"), &[temperature])?;
+space.remove_alias(&alias)?;
+```
+
+`FindAlias` searches the sub-categories, hides what the caller may not browse, and answers
+`BadInvalidArgument` (malformed pattern or reference type) or `BadResponseTooLarge` (more than 10 000
+aliases). `Aliases.LastChange` follows the changes. Not implemented: `FindAliasVerbose`,
+`AddAliasesToCategory`, `DeleteAliasesFromCategory`, aliases of nodes of other servers.
 
 ## Events, alarms and audit
 

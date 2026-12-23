@@ -132,6 +132,14 @@ parameters. An operator accepting HistoryUpdate (`writable`) opens it to every u
 permissions restrict it. Fuzz target `history_read`: 7 min, 1 834 779 executions, 9 396 edges /
 25 287 features, then 3 min and 1 292 070 executions with the session access context, no crash.
 
+Client tools (0.2): a crawl of a hostile server is bounded in nodes, references, depth and memory, and
+every page must bring a reference (`opcua-rs-client/tests/pseudo_session.rs`). The samples of the
+aggregate filters are bounded per item and for the whole server, and forgotten when the user
+changes. FindAlias works within a budget and filters its result by the Browse permission. The command
+line refuses unknown certificates and unprotected endpoints by default, takes no secret as an argument,
+and removes the control, bidirectional and invisible characters of everything it prints. Fuzz target
+`decode`: @@FUZZ@@.
+
 Other points checked: ephemeral keys are given for the policy of the channel only, signed, used for
 one successful activation, and bound to the session; the secret is verified (client signature
 first) before it is decrypted; the claims used for roles are authenticated facts; concurrent

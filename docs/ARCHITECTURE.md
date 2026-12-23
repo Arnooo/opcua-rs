@@ -25,7 +25,8 @@ opcua-rs (facade)
 | `opcua-rs-address-space` | address-space, address-space-base, nodesets, model |
 | `opcua-rs-history` | aggregates, history-sql, history stores of address-space |
 | `opcua-rs-server` | service-history, server, server-configuration, service-browse/read/write/call/subscription/session/discovery/translate-browse-path |
-| `opcua-rs-client` | client, pseudo-session, client-proxy (later) |
+| `opcua-rs-client` | client, pseudo-session, client-proxy, client-crawler, alias-name client |
+| `opcua-rs-cli` | packet-analyzer; command line client |
 | `opcua-rs` | node-opcua (meta package) |
 
 ## Conventions

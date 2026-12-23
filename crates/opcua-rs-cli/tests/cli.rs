@@ -323,7 +323,7 @@ async fn subscribe_events_history() {
     let speed = NodeId::string(2, "Speed");
     let space = f.server.address_space().clone();
     let feeder = tokio::spawn(async move {
-        for i in 0u32.. {
+        for i in 0..10_000u32 {
             {
                 let mut s = space.write();
                 s.set_value(&speed, DataValue::new_now(f64::from(i)));

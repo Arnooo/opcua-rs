@@ -76,6 +76,12 @@ session.close().await?;
 | `subscription.on("keepalive")` | `sub.stats().keep_alives`, `sub.since_last_message()` |
 | `client.on("connection_lost" / "reconnecting" / "connection_reestablished")`, `session.on("session_restored")` | `session.state_events()`: `ConnectionLost`, `Reconnecting(n)`, `Connected`, `Reconnected { session_recreated, subscriptions_transferred }`, `SubscriptionStatus { .. }`, `Closed` |
 | `session.close()` + `client.disconnect()` | `session.close()` |
+| `IBasicSession`, `PseudoSession(addressSpace, context)` | trait `PseudoSession`, `LocalSession::new(space, access)` |
+| `browseAll`, `readAllAttributes`, `readOperationLimits`, `getArgumentDefinition`, `findBasicDataType`, `findMethodId` | `browse_all`, `read_all_attributes`, `operation_limits`, `argument_definitions`, `value_type`, `find_method` (methods of the trait) |
+| `NodeCrawler` (node-opcua-client-crawler) | `Crawler::new(&session)` → `stream(node)`, `crawl(node)` |
+| `UAProxyManager`, `proxyManager.getObject(nodeId)` | `NodeProxy::new(&session, node)`, `NodeProxy::from_path` |
+| node-opcua-alias-name-client | `session.find_alias(category, pattern)`, `session.resolve_alias(name)` |
+| `new AggregateFilter({ aggregateType, processingInterval, startTime })` | `MonitoredItemRequest::aggregate(node, function, interval)` |
 
 ## Connection and security
 
@@ -242,7 +248,88 @@ while let Some(n) = events.recv().await {                // EventNotification { 
   recreated: call `condition_refresh()` to get the current alarms.
 * `monitor` refuses event requests and `monitor_events` value requests (`ClientError::Config`).
 
+## Pseudo session, crawler, proxies
+
+`PseudoSession` holds the services that also make sense without a connection: `read`, `write`,
+`browse_raw`, `browse_next`, `translate_browse_paths`, `call_raw`, and helpers built on them. It is
+implemented by `Session` and by `LocalSession`, a view of an `AddressSpace` with the rights of an
+`AccessContext`. The inherent methods of `Session` are unchanged and keep priority; import the trait
+for the helpers. The futures are `Send`; the trait is not object safe (use generics).
+
+```rust
+use opcua_rs_client::{Crawler, LocalSession, NodeProxy, PseudoSession};
+
+let limits = session.operation_limits().await?;
+let args = session.argument_definitions(&method).await?;            // inputs, outputs
+let history = session.history_configuration(&variable).await?;      // Option<HistoryConfiguration>
+
+// inside a server: same code, no connection
+let local = LocalSession::new(server.address_space().clone(), AccessContext::admin());
+let tree = Crawler::new(&local).crawl(ObjectId::ObjectsFolder).await?;
+```
+
+**Crawler** — each node once, always after its parent, as a `Stream` or a `CrawlTree`:
+
+```rust
+let tree = Crawler::new(&session)
+    .max_depth(5)
+    .attributes([AttributeId::Value])
+    .filter(|r| r.browse_name.namespace_index != 0)
+    .crawl(ObjectId::ObjectsFolder).await?;
+for n in tree.iter() { println!("{}{} {:?}", "  ".repeat(n.depth), n.browse_name, n.value()); }
+```
+
+Requests are batched within MaxNodesPerBrowse / MaxNodesPerRead (and halved when the server finds
+them too large), `concurrency` (4) at a time, and nothing is requested while nodes wait to be
+consumed. A node refused for lack of continuation points is browsed again alone. Limits
+(`CrawlOptions`): depth 100, 100 000 nodes, 10 000 references per node, 2 000 000 in total, about
+256 MiB retained; `CrawlSummary::limit` tells when one was reached. Nodes of other servers are listed in
+the references, not followed.
+
+**Proxies** — members by browse name, `"2:Level"` or `"Level"` in any namespace (an ambiguous name
+is `BadBrowseNameDuplicated`):
+
+```rust
+let boiler = NodeProxy::from_path(&session, "/Objects/2:Boiler").await?;
+let level: f64 = boiler.variable("Level").await?.get().await?;
+boiler.variable("SetPoint").await?.set(level + 1.0).await?;
+let out = boiler.method("Fill").await?.call(&[("volume", 10.0.into())]).await?;   // out.get("duration")
+let mut changes = boiler.variable("Level").await?.monitor(&sub).await?;
+```
+
+The names and types of the arguments are checked against `InputArguments` before the call
+(`ClientError::Config`: `argument "volume": expected Double, got Int32`); no conversion is made. The
+list of members is read once per proxy (`refresh()`). Unlike node-opcua, nothing is subscribed or
+loaded in advance, and the state machines have no special proxy.
+
+## Alias names
+
+`session.find_alias(ObjectId::Aliases, "TT-%")` calls `FindAlias` (pattern of the `Like` operator, see
+`alias::escape_pattern`); `session.resolve_alias("TT-101")` gives the nodes with this exact name,
+searching `TagVariables` and `Topics` when the server does not support `Aliases`. The functions of
+`alias` take any `PseudoSession` and a reference type filter.
+
+## Aggregates of monitored items
+
+```rust
+let mut items = sub.monitor(vec![
+    MonitoredItemRequest::aggregate(node, ObjectId::AggregateFunction_Average, Duration::from_secs(60))
+        .sampling_interval(Duration::from_secs(1)),
+]).await?;
+items.items[0].aggregate;       // Option<AggregateFilterResult>: revised start, interval, configuration
+```
+
+One value per interval, whose source timestamp is the start of the interval. `aggregate_start` aligns
+the intervals, `aggregate_configuration` replaces the defaults of the server. Some servers accept the
+filter without applying it (node-opcua 2.197.1): the revised processing interval is then 0 and the
+stream gives the plain values.
+
 ## Interoperability
+
+`tests/interop/scenarios/tools/run.mjs`: crawler (whole address space), proxies, aliases and aggregate
+filter against node-opcua 2.197.1 and against `opcua-rs-server`. Two values of the standard nodeset sent
+by node-opcua (`i=19082`, `i=24187`) have dimensions that do not match their elements: they are reported
+as `BadDecodingError` and do not stop the crawl.
 
 `tests/interop_node.rs` (ignored unless `OPCUA_TEST_SERVER_URL` is set) runs against the
 node-opcua sample server of `crates/opcua-rs-client/tests/interop_node/` (see its README):

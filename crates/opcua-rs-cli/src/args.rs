@@ -1,5 +1,8 @@
 //! Command line arguments.
 
+// the comments are the help of the command: plain text
+#![allow(rustdoc::broken_intra_doc_links, rustdoc::invalid_html_tags)]
+
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
