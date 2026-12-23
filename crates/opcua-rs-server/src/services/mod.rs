@@ -12,7 +12,10 @@ mod view;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use opcua_rs_types::{RequestHeader, ServiceRequest, ServiceResponse, StatusCode};
+use opcua_rs_types::{
+    BinaryEncode, MemoryReservation, RequestHeader, ResponseHeader, ServiceFault, ServiceRequest,
+    ServiceResponse, StatusCode,
+};
 
 use crate::audit::Audit;
 use crate::diagnostics::Service;
@@ -36,6 +39,54 @@ pub(crate) fn check_count(len: usize, max: usize) -> Result<(), StatusCode> {
     }
 }
 
+/// Responses below this size are not accounted for: the server still answers when the budget is
+/// exhausted.
+const SMALL_RESPONSE: usize = 64 * 1024;
+
+/// Memory of the response being built. The services whose response may be much larger than the
+/// request charge it while they build it.
+#[derive(Debug)]
+pub(crate) struct ResponseMemory {
+    reservation: MemoryReservation,
+    size: usize,
+    max: usize,
+}
+
+impl ResponseMemory {
+    fn new(inner: &ServerInner) -> Self {
+        Self {
+            reservation: inner
+                .memory
+                .as_ref()
+                .and_then(|m| m.try_reserve(0).ok())
+                .unwrap_or_default(),
+            size: 0,
+            max: inner.config.limits.max_response_size,
+        }
+    }
+
+    /// Adds `bytes` to the response. `BadResponseTooLarge`, or `BadOutOfMemory` when the budget of
+    /// the server is exhausted: the request must be refused.
+    pub fn take(&mut self, bytes: usize) -> Result<(), StatusCode> {
+        self.size = self.size.saturating_add(bytes);
+        if self.max > 0 && self.size > self.max {
+            return Err(StatusCode::BAD_RESPONSE_TOO_LARGE);
+        }
+        if self.size <= SMALL_RESPONSE {
+            return Ok(());
+        }
+        let missing = self.size.saturating_sub(self.reservation.bytes());
+        self.reservation
+            .grow(missing)
+            .map_err(|_| StatusCode::BAD_OUT_OF_MEMORY)
+    }
+
+    /// `bytes` more for a value of type `T`.
+    pub fn take_value<T: BinaryEncode>(&mut self, value: &T) -> Result<(), StatusCode> {
+        self.take(std::mem::size_of::<T>().saturating_add(value.byte_len()))
+    }
+}
+
 /// Handles one request and sends the response (Publish responses are sent later by the
 /// subscription engine).
 pub(crate) async fn handle(
@@ -47,8 +98,16 @@ pub(crate) async fn handle(
     inner.metrics.requests.fetch_add(1, Ordering::Relaxed);
     let name = request.type_name();
     let audit = Audit::begin(&inner, &conn, &request);
-    let response = dispatch(&inner, &conn, request_id, request).await;
-    if let Some(response) = response {
+    let mut memory = ResponseMemory::new(&inner);
+    let response = dispatch(&inner, &conn, request_id, request, &mut memory).await;
+    if let Some(mut response) = response {
+        if memory.size == 0
+            && let Err(status) = memory.take(response.byte_len_with_type_id())
+        {
+            response = ServiceResponse::ServiceFault(Box::new(ServiceFault {
+                response_header: ResponseHeader::for_handle(response.request_handle(), status),
+            }));
+        }
         if let Some(audit) = audit {
             audit.finish(&inner, &response);
         }
@@ -57,7 +116,11 @@ pub(crate) async fn handle(
             inner.metrics.rejected_requests.fetch_add(1, Ordering::Relaxed);
             tracing::debug!(service = name, %status, "request rejected");
         }
-        if conn.sender.send(request_id, response).await.is_err() {
+        let sent = conn
+            .sender
+            .send_reserved(request_id, response, memory.reservation)
+            .await;
+        if sent.is_err() {
             tracing::debug!(service = name, "response not sent: channel closed");
         }
     }
@@ -68,6 +131,7 @@ async fn dispatch(
     conn: &Arc<Connection>,
     request_id: u32,
     request: ServiceRequest,
+    memory: &mut ResponseMemory,
 ) -> Option<ServiceResponse> {
     match request {
         ServiceRequest::GetEndpoints(r) => return Some(discovery::get_endpoints(inner, &r)),
@@ -105,7 +169,7 @@ async fn dispatch(
     };
     session.touch();
     let service = Service::of(&request);
-    let response = service_request(inner, conn, &session, request_id, request).await;
+    let response = service_request(inner, conn, &session, request_id, request, memory).await;
     // Publish answers later: counted here, without error
     let status = response
         .as_ref()
@@ -121,17 +185,18 @@ async fn service_request(
     session: &Arc<Session>,
     request_id: u32,
     request: ServiceRequest,
+    memory: &mut ResponseMemory,
 ) -> Option<ServiceResponse> {
     let response = match request {
         ServiceRequest::Cancel(r) => session::cancel(&r),
-        ServiceRequest::Read(r) => attribute::read(inner, session, &r),
+        ServiceRequest::Read(r) => attribute::read(inner, session, &r, memory),
         ServiceRequest::Write(r) => attribute::write(inner, session, &r),
-        ServiceRequest::Browse(r) => view::browse(inner, session, &r),
+        ServiceRequest::Browse(r) => view::browse(inner, session, &r, memory),
         ServiceRequest::BrowseNext(r) => view::browse_next(inner, session, &r),
-        ServiceRequest::TranslateBrowsePathsToNodeIds(r) => view::translate(inner, session, &r),
+        ServiceRequest::TranslateBrowsePathsToNodeIds(r) => view::translate(inner, session, &r, memory),
         ServiceRequest::RegisterNodes(r) => view::register_nodes(inner, &r),
         ServiceRequest::UnregisterNodes(r) => view::unregister_nodes(inner, &r),
-        ServiceRequest::Call(r) => method::call(inner, session, *r).await,
+        ServiceRequest::Call(r) => method::call(inner, session, *r, memory).await,
         ServiceRequest::HistoryRead(r) => history::read(inner, session, *r).await,
         ServiceRequest::HistoryUpdate(r) => history::update(inner, session, *r).await,
         ServiceRequest::CreateSubscription(r) => subscription::create_subscription(inner, session, &r),

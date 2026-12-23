@@ -15,9 +15,9 @@ use opcua_rs_transport::{
     SECURE_MESSAGE_HEADER_SIZE, TcpCodec, client_handshake, next_chunk, parse_endpoint_url,
 };
 use opcua_rs_types::{
-    ByteString, CloseSecureChannelRequest, DecodingOptions, NodeId, OpenSecureChannelRequest,
-    OpenSecureChannelResponse, RequestHeader, SecurityTokenRequestType, ServiceRequest, ServiceResponse,
-    StatusCode, decode_from_slice,
+    ByteString, CloseSecureChannelRequest, DecodingOptions, MemoryReservation, NodeId,
+    OpenSecureChannelRequest, OpenSecureChannelResponse, RequestHeader, SecurityTokenRequestType,
+    ServiceRequest, ServiceResponse, StatusCode, decode_from_slice,
 };
 use parking_lot::Mutex;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufWriter, ReadHalf};
@@ -242,6 +242,7 @@ impl ClientChannel {
             message_type: MessageType::Message,
             request_id,
             body,
+            reservation: MemoryReservation::none(),
         };
         shared.request(request_id, cmd, timeout).await
     }
@@ -285,6 +286,7 @@ impl ClientChannel {
                     message_type: MessageType::CloseSecureChannel,
                     request_id: shared.next_request_id(),
                     body,
+                    reservation: MemoryReservation::none(),
                 })
                 .await;
         }

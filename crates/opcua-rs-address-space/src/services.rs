@@ -2,6 +2,8 @@
 //! lookup for Call (port of node-opcua `BaseNode.readAttribute` / `writeAttribute`,
 //! `browseNode`, `browsePath`, `UAMethod`).
 
+use std::collections::HashSet;
+
 use opcua_rs_types::{
     AccessLevelType, AccessRestrictionType, Argument, AttributeId, BrowseDescription, BrowseDirection,
     BrowsePath, BrowsePathResult, BrowsePathTarget, DataValue, DateTime, ExpandedNodeId, NodeClass, NodeId,
@@ -19,6 +21,8 @@ use crate::range::IndexRange;
 /// Maximum number of nodes visited by one TranslateBrowsePath element (bounds the work done
 /// for a hostile path).
 const MAX_PATH_FANOUT: usize = 10_000;
+/// References examined to follow one path.
+const MAX_PATH_WORK: usize = 5_000_000;
 /// Maximum number of RelativePath elements.
 const MAX_PATH_ELEMENTS: usize = 64;
 
@@ -882,7 +886,7 @@ impl AddressSpace {
     /// No permission is checked: services use
     /// [`translate_browse_path_for`](Self::translate_browse_path_for).
     pub fn translate_browse_path(&self, path: &BrowsePath) -> BrowsePathResult {
-        self.translate(path, None)
+        self.translate(path, None, &mut { MAX_PATH_WORK })
     }
 
     /// [`translate_browse_path`](Self::translate_browse_path) with the caller's permissions:
@@ -890,10 +894,26 @@ impl AddressSpace {
     /// channel) are treated as if they did not exist — `BadNodeIdUnknown` for the starting
     /// node, `BadNoMatch` when no visible target remains.
     pub fn translate_browse_path_for(&self, path: &BrowsePath, ctx: &AccessContext) -> BrowsePathResult {
-        self.translate(path, self.has_any_role_permissions().then_some(ctx))
+        self.translate_browse_path_within(path, ctx, &mut { MAX_PATH_WORK })
     }
 
-    fn translate(&self, path: &BrowsePath, ctx: Option<&AccessContext>) -> BrowsePathResult {
+    /// [`translate_browse_path_for`](Self::translate_browse_path_for) within a budget of examined
+    /// references, shared by the paths of a request: `BadTooManyMatches` once it is exhausted.
+    pub fn translate_browse_path_within(
+        &self,
+        path: &BrowsePath,
+        ctx: &AccessContext,
+        work: &mut usize,
+    ) -> BrowsePathResult {
+        self.translate(path, self.has_any_role_permissions().then_some(ctx), work)
+    }
+
+    fn translate(
+        &self,
+        path: &BrowsePath,
+        ctx: Option<&AccessContext>,
+        work: &mut usize,
+    ) -> BrowsePathResult {
         let visible = |id: &NodeId| ctx.is_none_or(|c| self.is_browsable(id, c));
         let fail = |s: StatusCode| BrowsePathResult {
             status_code: s,
@@ -918,8 +938,16 @@ impl AddressSpace {
         let mut current = vec![path.starting_node.clone()];
         for e in elements {
             let mut next: Vec<NodeId> = Vec::new();
+            let mut seen: HashSet<&NodeId> = HashSet::new();
             for id in &current {
                 let Some(node) = self.nodes.get(id) else { continue };
+                match work.checked_sub(node.references.len()) {
+                    Some(left) => *work = left,
+                    None => {
+                        *work = 0;
+                        return fail(StatusCode::BAD_TOO_MANY_MATCHES);
+                    }
+                }
                 for r in &node.references {
                     if r.is_forward == e.is_inverse {
                         continue;
@@ -938,8 +966,8 @@ impl AddressSpace {
                         .nodes
                         .get(&r.target)
                         .is_some_and(|t| t.browse_name == e.target_name)
-                        && !next.contains(&r.target)
                         && visible(&r.target)
+                        && seen.insert(&r.target)
                     {
                         next.push(r.target.clone());
                         if next.len() >= MAX_PATH_FANOUT {

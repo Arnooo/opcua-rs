@@ -469,3 +469,127 @@ async fn audit_events_are_bounded() {
         assert!(size < 50_000, "{size}");
     }
 }
+
+async fn activated(s: &TestServer) -> Client {
+    Client::anonymous(s).await
+}
+
+/// A small request must not make a response of several GB: the largest standard value read
+/// 10 000 times, or the type definitions browsed 1000 times.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn responses_are_bounded() {
+    let s = start().await;
+    let c = activated(&s).await;
+    let too_large = StatusCode::BAD_RESPONSE_TOO_LARGE;
+    let nodes = vec![ReadValueId::value_of(large_value()); 250];
+    assert_eq!(c.read(nodes).await.err(), Some(too_large));
+    // 10 nodes with a continuation point, then nodes of about 600 references
+    let browse = |more: usize| {
+        let node = |id: VariableTypeId| BrowseDescription {
+            node_id: id.into(),
+            browse_direction: BrowseDirection::Both,
+            result_mask: 63,
+            ..Default::default()
+        };
+        let mut nodes = vec![node(VariableTypeId::PropertyType); 10];
+        nodes.extend(vec![node(VariableTypeId::BaseDataVariableType); more]);
+        BrowseRequest {
+            request_header: c.header(),
+            nodes_to_browse: Some(nodes),
+            ..Default::default()
+        }
+    };
+    assert_eq!(c.send(browse(990)).await.service_result(), too_large);
+    // the continuation points of the refused response are released
+    let r = c.send(browse(0)).await;
+    let ServiceResponse::Browse(r) = r else {
+        panic!("{}", r.service_result())
+    };
+    assert!(
+        r.results
+            .unwrap()
+            .iter()
+            .all(|r| r.status_code.is_good() && !r.continuation_point.is_null())
+    );
+    assert!(
+        c.read(vec![ReadValueId::value_of(large_value()); 20])
+            .await
+            .is_ok()
+    );
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(s.handle.request_memory().unwrap().0, 0);
+}
+
+/// Outputs of many calls in one request.
+#[tokio::test]
+async fn call_outputs_are_bounded() {
+    let s = start().await;
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let method = {
+        let mut space = s.handle.address_space().write();
+        let calls = calls.clone();
+        space
+            .namespace(s.nodes.ns)
+            .add_method(opcua_rs_address_space::MethodOptions {
+                browse_name: "Large".into(),
+                component_of: s.nodes.device.clone(),
+                handler: Arc::new(move |_, _| {
+                    calls.fetch_add(1, Ordering::Relaxed);
+                    Ok(vec![vec![0u8; 10 << 20].into()])
+                }),
+                ..Default::default()
+            })
+            .unwrap()
+    };
+    let c = activated(&s).await;
+    let r = CallRequest {
+        request_header: c.header(),
+        methods_to_call: Some(vec![
+            CallMethodRequest {
+                object_id: s.nodes.device.clone(),
+                method_id: method,
+                input_arguments: None,
+            };
+            30
+        ]),
+    };
+    assert_eq!(
+        c.send(r).await.service_result(),
+        StatusCode::BAD_RESPONSE_TOO_LARGE
+    );
+    assert!(calls.load(Ordering::Relaxed) < 10);
+}
+
+/// Paths going up and down through the type definitions visit thousands of nodes each.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn translating_paths_is_bounded() {
+    let s = start().await;
+    let c = activated(&s).await;
+    let element = |is_inverse, name: &str| RelativePathElement {
+        reference_type_id: NodeId::NULL,
+        is_inverse,
+        include_subtypes: true,
+        target_name: name.into(),
+    };
+    let elements: Vec<_> = (0..32)
+        .flat_map(|_| [element(true, "InputArguments"), element(false, "PropertyType")])
+        .collect();
+    let r = TranslateBrowsePathsToNodeIdsRequest {
+        request_header: c.header(),
+        browse_paths: Some(vec![
+            BrowsePath {
+                starting_node: VariableTypeId::PropertyType.into(),
+                relative_path: RelativePath {
+                    elements: Some(elements),
+                },
+            };
+            100
+        ]),
+    };
+    let ServiceResponse::TranslateBrowsePathsToNodeIds(r) = c.send(r).await else {
+        panic!("no response")
+    };
+    let results = r.results.unwrap();
+    assert_eq!(results[0].status_code, StatusCode::GOOD);
+    assert_eq!(results[99].status_code, StatusCode::BAD_TOO_MANY_MATCHES);
+}

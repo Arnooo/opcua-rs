@@ -6,7 +6,7 @@ use opcua_rs_types::{
     StatusCode, TimestampsToReturn, UaString, WriteRequest, WriteResponse,
 };
 
-use super::{check_count, fault};
+use super::{ResponseMemory, check_count, fault};
 use crate::server::ServerInner;
 use crate::session::Session;
 
@@ -39,7 +39,12 @@ pub(crate) fn read_one(
 }
 
 /// Read.
-pub(crate) fn read(inner: &ServerInner, session: &Session, r: &ReadRequest) -> ServiceResponse {
+pub(crate) fn read(
+    inner: &ServerInner,
+    session: &Session,
+    r: &ReadRequest,
+    memory: &mut ResponseMemory,
+) -> ServiceResponse {
     let h = &r.request_header;
     let nodes = r.nodes_to_read.as_deref().unwrap_or(&[]);
     if let Err(s) = check_count(nodes.len(), inner.config.limits.max_nodes_per_read) {
@@ -55,11 +60,13 @@ pub(crate) fn read(inner: &ServerInner, session: &Session, r: &ReadRequest) -> S
     let mut results = Vec::with_capacity(nodes.len());
     for chunk in nodes.chunks(LOCK_BATCH) {
         let space = inner.address_space.read();
-        results.extend(
-            chunk
-                .iter()
-                .map(|n| read_one(&space, n, r.timestamps_to_return, r.max_age, &ctx)),
-        );
+        for n in chunk {
+            let value = read_one(&space, n, r.timestamps_to_return, r.max_age, &ctx);
+            if let Err(s) = memory.take_value(&value) {
+                return fault(h, s);
+            }
+            results.push(value);
+        }
     }
     ReadResponse {
         response_header: ResponseHeader::new(h, StatusCode::GOOD),
