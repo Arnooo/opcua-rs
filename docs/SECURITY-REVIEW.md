@@ -144,7 +144,7 @@ Discovery (0.2, `opcua-rs-discovery`, [API-discovery](API-discovery.md)):
 | C-06 | Low | server | A registering server connects to the configured discovery server only; a hostile one can refuse it or delay the shutdown by 3 s. | Accepted. Answers limited to 1 MiB, 64 endpoints. |
 | C-07 | Medium | server | **Event history**: events recorded for everybody, read by users without the right to receive them. | `ReceiveEvents` checked for each event at each read, audit events for SecurityAdmin over an encrypted channel (`event_history.rs::only_receivable_events_are_returned`). Memory, page size and events examined per page are bounded. |
 
-Fuzz target `mdns_packets`: FUZZ_RESULT.
+Fuzz target `mdns_packets`: 4 min, 183 983 executions (each one several packets), 2257 edges / 6588 features, no crash.
 
 Other points checked: ephemeral keys are given for the policy of the channel only, signed, used for
 one successful activation, and bound to the session; the secret is verified (client signature

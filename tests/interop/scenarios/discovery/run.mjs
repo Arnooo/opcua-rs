@@ -169,13 +169,19 @@ async function scenario(name, startLds, ldsPki, self) {
     }));
     await check(name, "node-opcua server registers once trusted", async () => {
         // node-opcua announces "registered" although it was refused, and tries again 8 minutes
-        // later: it is started again after its certificate was trusted
+        // later: it is started again after its certificate was trusted. The discovery servers
+        // take a few seconds to notice the change, and node-opcua's one may miss it when a
+        // refused connection comes at the same time.
         await line(nodeServer, /STATE registered/);
-        trustRejected(ldsPki);
-        await stop(nodeServer);
-        await sleep(6000);
-        nodeServer = node("node-server", "node_server.mjs", [], nodeEnv);
-        await line(nodeServer, /STATE registered/);
+        for (let attempt = 0; ; attempt++) {
+            await stop(nodeServer);
+            trustRejected(ldsPki);
+            await sleep(6000);
+            nodeServer = node("node-server", "node_server.mjs", [], nodeEnv);
+            await line(nodeServer, /STATE registered/);
+            if ((await list("rust", url)).some((l) => NODE_SERVER.test(l))) break;
+            if (attempt === 3) throw new Error("not in the list of the discovery server");
+        }
     });
     await sleep(name === "node-lds" ? 3000 : 0); // its answers come from its own mDNS search
     let rust;
