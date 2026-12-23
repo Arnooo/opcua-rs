@@ -48,6 +48,10 @@ pub struct AddressSpace {
     /// Enforce the RolePermissions of namespace 0 nodes (off by default, see
     /// [`set_enforce_standard_role_permissions`](Self::set_enforce_standard_role_permissions)).
     pub(crate) enforce_ns0_role_permissions: bool,
+    /// Event receivers and field index.
+    pub(crate) events: crate::events::EventHub,
+    /// Conditions and alarms.
+    pub(crate) alarms: crate::alarms::AlarmRegistry,
 }
 
 impl fmt::Debug for AddressSpace {
@@ -78,6 +82,8 @@ impl AddressSpace {
             security: NodeMap::default(),
             default_role_permissions: HashMap::new(),
             enforce_ns0_role_permissions: false,
+            events: crate::events::EventHub::default(),
+            alarms: crate::alarms::AlarmRegistry::default(),
         }
     }
 
@@ -239,6 +245,7 @@ impl AddressSpace {
         if exists {
             return Ok(());
         }
+        self.events.structure_changed();
         if let Some(n) = self.nodes.get_mut(src) {
             n.references.push(Reference {
                 reference_type: reference_type.clone(),
@@ -283,6 +290,7 @@ impl AddressSpace {
             (target, source)
         };
         let mut found = false;
+        self.events.structure_changed();
         if let Some(n) = self.nodes.get_mut(src) {
             let before = n.references.len();
             n.references
@@ -320,6 +328,8 @@ impl AddressSpace {
         self.supertypes.retain(|_, parent| parent != id);
         self.watchers.get_mut().remove(id);
         self.security.remove(id);
+        self.alarms.forget(id);
+        self.events.structure_changed();
         Ok(())
     }
 
@@ -524,6 +534,9 @@ impl AddressSpace {
             } else {
                 tx.send_replace(value.clone());
             }
+        }
+        if self.alarms.is_input(id) {
+            self.on_alarm_input(id, value);
         }
     }
 

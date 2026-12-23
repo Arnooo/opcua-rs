@@ -852,6 +852,7 @@ dependencies = [
  "foldhash",
  "opcua-rs-types",
  "parking_lot",
+ "proptest",
  "quick-xml",
  "thiserror",
  "tokio",

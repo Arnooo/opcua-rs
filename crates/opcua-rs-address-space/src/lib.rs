@@ -48,9 +48,11 @@
 #![forbid(unsafe_code)]
 
 mod address_space;
+mod alarms;
 mod builder;
 pub mod dynamic;
 mod error;
+pub mod events;
 mod ids;
 mod instantiate;
 mod node;
@@ -65,8 +67,16 @@ mod snapshot;
 mod xml;
 
 pub use address_space::AddressSpace;
+pub use alarms::{
+    ConditionOptions, ConditionState, DialogOptions, DiscreteAlarmOptions, LimitAlarmKind, LimitAlarmOptions,
+    LimitSeverities, OffNormalAlarmOptions, Shelving,
+};
 pub use builder::{MethodOptions, NamespaceBuilder, ObjectOptions, VariableOptions};
 pub use error::AddressSpaceError;
+pub use events::{
+    CompiledEventFilter, Event, EventDelivery, EventFields, EventFilterLimits, EventReceiver,
+    FilterCompilation, FilterTarget, parse_field_path,
+};
 pub use ids::OPC_UA_NAMESPACE;
 pub use instantiate::{
     InstantiateOptions, MAX_INSTANTIATE_DEPTH, MAX_INSTANTIATE_NODES, ModellingRule, NodeIdStrategy,
