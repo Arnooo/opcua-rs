@@ -556,3 +556,47 @@ async fn browse_is_bounded_in_size() {
         .unwrap();
     assert!((1..=20).contains(&found.len()), "{} references", found.len());
 }
+
+/// The data types of a server are kept in memory: they are bounded in size too.
+#[tokio::test(flavor = "multi_thread")]
+async fn data_types_are_bounded_in_size() {
+    let requests = Arc::new(AtomicU32::new(0));
+    let n = requests.clone();
+    let session = scripted(move |r| {
+        let n = n.fetch_add(1, Ordering::SeqCst);
+        // encodings of BaseDataType, without end
+        let encoding = |i: u32| ReferenceDescription {
+            reference_type_id: ReferenceTypeId::HasEncoding.into(),
+            browse_name: QualifiedName::new(0, "Default Binary"),
+            node_id: NodeId::string(1, format!("{n}-{i}-{}", "e".repeat(60_000))).into(),
+            ..Default::default()
+        };
+        let results = Some(vec![BrowseResult {
+            continuation_point: ByteString::from(vec![1]),
+            references: Some((0..100).map(encoding).collect()),
+            ..Default::default()
+        }]);
+        match r {
+            ServiceRequest::Browse(_) => Some(
+                BrowseResponse {
+                    results,
+                    ..Default::default()
+                }
+                .into(),
+            ),
+            ServiceRequest::BrowseNext(_) => Some(
+                BrowseNextResponse {
+                    results,
+                    ..Default::default()
+                }
+                .into(),
+            ),
+            _ => None,
+        }
+    })
+    .await;
+    let e = session.type_dictionary().await.unwrap_err();
+    assert_eq!(e.status_code(), StatusCode::BAD_ENCODING_LIMITS_EXCEEDED);
+    let n = requests.load(Ordering::SeqCst);
+    assert!(n < 30, "{n} pages of 6 MB");
+}

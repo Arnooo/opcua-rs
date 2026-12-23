@@ -21,7 +21,9 @@ use opcua_rs_types::{
     StatusCode, StructureDefinition, TimestampsToReturn, Variant,
 };
 
+use crate::crawler::value_size;
 use crate::error::{ClientError, ClientResult};
+use crate::pseudo_session::reference_size;
 use crate::session::Session;
 
 /// Data types read from a server at most.
@@ -32,6 +34,20 @@ const MAX_REFERENCES_PER_TYPE: usize = 10_000;
 const BROWSE_BATCH: usize = 100;
 /// Attributes per Read request.
 const READ_BATCH: usize = 500;
+
+/// Takes the size of something read from the server from what the data types may use.
+fn charge(room: &mut usize, size: usize) -> ClientResult<()> {
+    match room.checked_sub(size) {
+        Some(left) => {
+            *room = left;
+            Ok(())
+        }
+        None => {
+            tracing::warn!("the data types of the server are too large");
+            Err(ClientError::Status(StatusCode::BAD_ENCODING_LIMITS_EXCEEDED))
+        }
+    }
+}
 
 struct DataTypeNode {
     id: NodeId,
@@ -123,6 +139,8 @@ impl Session {
 
     async fn load_types(&self) -> ClientResult<TypeDictionary> {
         let mut dictionary = TypeDictionary::new();
+        // all the types together are limited like one message
+        let mut room = self.inner().decoding.max_decoded_memory;
         let mut types: Vec<DataTypeNode> = Vec::new();
         let mut seen: HashSet<NodeId> = HashSet::new();
         let root: NodeId = DataTypeId::BaseDataType.into();
@@ -131,7 +149,7 @@ impl Session {
         while !frontier.is_empty() {
             let mut next = Vec::new();
             for batch in frontier.chunks(BROWSE_BATCH) {
-                for (parent, references) in batch.iter().zip(self.browse_types(batch).await?) {
+                for (parent, references) in batch.iter().zip(self.browse_types(batch, &mut room).await?) {
                     for r in references {
                         if r.node_id.server_index != 0 || !r.node_id.namespace_uri.is_null() {
                             continue;
@@ -170,6 +188,7 @@ impl Session {
                 })
                 .collect();
             let values = self.read_with(&ids, TimestampsToReturn::Neither, 0.0).await?;
+            charge(&mut room, values.iter().map(value_size).sum())?;
             for (t, v) in batch.iter().zip(values.chunks(2)) {
                 self.add_type(&mut dictionary, t, v);
             }
@@ -206,7 +225,11 @@ impl Session {
 
     /// Forward references of data types, continuation points followed. A type that cannot be
     /// browsed has none.
-    async fn browse_types(&self, types: &[NodeId]) -> ClientResult<Vec<Vec<ReferenceDescription>>> {
+    async fn browse_types(
+        &self,
+        types: &[NodeId],
+        room: &mut usize,
+    ) -> ClientResult<Vec<Vec<ReferenceDescription>>> {
         let descriptions: Vec<BrowseDescription> = types
             .iter()
             .map(|id| BrowseDescription {
@@ -227,6 +250,7 @@ impl Session {
                 let page = result.references.take().unwrap_or_default();
                 // an empty page with a continuation point could go on forever
                 let progress = !page.is_empty();
+                charge(room, page.iter().map(reference_size).sum())?;
                 references.extend(page);
                 let cp = result.continuation_point;
                 if cp.as_bytes().is_empty() {
