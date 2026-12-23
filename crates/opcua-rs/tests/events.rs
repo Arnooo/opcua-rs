@@ -211,10 +211,7 @@ async fn alarm_lifecycle() {
         code(session.acknowledge(&id, &unknown, "?").await),
         StatusCode::BAD_EVENT_ID_UNKNOWN
     );
-    session
-        .add_comment(&id, &e.event_id(), "looking")
-        .await
-        .unwrap();
+    session.add_comment(&id, &e.event_id(), "looking").await.unwrap();
     assert_eq!(next(&mut items).await.boolean("AckedState.Id"), Some(false));
     session.acknowledge(&id, &e.event_id(), "seen").await.unwrap();
     assert_eq!(next(&mut items).await.boolean("ConfirmedState.Id"), Some(false));
@@ -372,7 +369,10 @@ async fn slow_consumer() {
     }
     assert_eq!(items.dropped(), 45);
     let first = items.recv().await.unwrap();
-    assert_eq!((first.event.message().text.as_str(), first.overflow), ("e45", true));
+    assert_eq!(
+        (first.event.message().text.as_str(), first.overflow),
+        ("e45", true)
+    );
     session.close().await.unwrap();
     p.handle.shutdown().await;
 }

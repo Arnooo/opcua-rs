@@ -43,3 +43,11 @@ required-features = ["server"]
 [[example]]
 name = "client"
 required-features = ["client"]
+
+[[example]]
+name = "alarms_server"
+required-features = ["server"]
+
+[[example]]
+name = "alarms_client"
+required-features = ["client"]
