@@ -160,6 +160,7 @@ fn role_permissions(
 
 fn security(ctx: &XmlCtx<'_>, e: &dom::Element) -> Result<NodeSecurity, AddressSpaceError> {
     Ok(NodeSecurity {
+        explicit: false,
         role_permissions: role_permissions(ctx, e)?,
         access_restrictions: match e.attr("AccessRestrictions") {
             Some(_) => Some(AccessRestrictionType(attr_parse(e, "AccessRestrictions", 0u16)?)),

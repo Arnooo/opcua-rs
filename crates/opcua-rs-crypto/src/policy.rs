@@ -421,6 +421,24 @@ impl SecurityPolicy {
         }
     }
 
+    /// The `algorithm` of the `SignatureData` made with this policy (CreateSession,
+    /// ActivateSession, user tokens): the signature algorithm URI, or empty for the ECC
+    /// policies, whose signatures name no algorithm (OPC 10000-4 §7.36).
+    pub fn signature_data_algorithm(&self) -> &'static str {
+        if self.is_ecc() {
+            ""
+        } else {
+            self.asymmetric_signature_algorithm_uri()
+        }
+    }
+
+    /// `true` when the `algorithm` of a received `SignatureData` is acceptable: the URI of the
+    /// policy; not looked at for the ECC policies (the signature is always verified with the
+    /// algorithm of the policy, never with one chosen by the peer).
+    pub fn accepts_signature_algorithm(&self, uri: &str) -> bool {
+        self.is_ecc() || uri == self.asymmetric_signature_algorithm_uri()
+    }
+
     /// URI of the asymmetric encryption algorithm (empty for `None` and the ECC policies).
     pub fn asymmetric_encryption_algorithm_uri(&self) -> &'static str {
         match self {

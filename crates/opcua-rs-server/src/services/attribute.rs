@@ -85,6 +85,7 @@ pub(crate) fn write(inner: &ServerInner, session: &Session, r: &WriteRequest) ->
             Err(_) => StatusCode::BAD_ATTRIBUTE_ID_INVALID,
         }));
     }
+    crate::diagnostics::sync_enabled(inner);
     WriteResponse {
         response_header: ResponseHeader::new(h, StatusCode::GOOD),
         results: Some(results),

@@ -98,6 +98,9 @@ ECC policies: `asymmetric_sign` gives the fixed-size `r‖s` ECDSA signature
 `asymmetric_encrypt` / `asymmetric_decrypt` fail with `BadSecurityPolicyRejected` (OPN messages
 are signed only, user secrets use the `EccEncryptedSecret`).
 
+`signature_data_algorithm()` is the `algorithm` to put in a `SignatureData` (empty for ECC, OPC
+10000-4 §7.36) and `accepts_signature_algorithm(uri)` checks a received one.
+
 ## Keys and certificates
 
 ```rust

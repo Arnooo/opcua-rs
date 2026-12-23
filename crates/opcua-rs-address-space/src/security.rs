@@ -39,6 +39,9 @@ pub const ADMIN_ONLY_PERMISSIONS: PermissionType = PermissionType(
 pub(crate) struct NodeSecurity {
     pub role_permissions: Option<Vec<RolePermissionType>>,
     pub access_restrictions: Option<AccessRestrictionType>,
+    /// Set at run time (`set_role_permissions`, `set_access_restrictions`, a client write):
+    /// enforced on namespace 0 nodes too, unlike the attributes of the standard nodeset.
+    pub explicit: bool,
 }
 
 impl NodeSecurity {
@@ -75,6 +78,7 @@ impl AddressSpace {
         }
         let entry = self.security.entry(id.clone()).or_default();
         entry.role_permissions = permissions;
+        entry.explicit = true;
         if entry.is_empty() {
             self.security.remove(id);
         }
@@ -99,6 +103,7 @@ impl AddressSpace {
         }
         let entry = self.security.entry(id.clone()).or_default();
         entry.access_restrictions = restrictions;
+        entry.explicit = true;
         if entry.is_empty() {
             self.security.remove(id);
         }
@@ -152,13 +157,23 @@ impl AddressSpace {
     /// The RolePermissions that are enforced for a node (`None` for namespace 0 when the
     /// standard role permissions are not enforced).
     pub(crate) fn enforced_role_permissions(&self, id: &NodeId) -> Option<&[RolePermissionType]> {
-        if id.namespace == 0 && !self.enforce_ns0_role_permissions {
+        if !self.enforces_security_of(id) {
             return None;
         }
         if self.security.is_empty() && self.default_role_permissions.is_empty() {
             return None;
         }
         self.effective_role_permissions(id)
+    }
+
+    /// `true` when the security attributes of a node are enforced: always outside namespace
+    /// 0, and in namespace 0 when they were set at run time or
+    /// [`set_enforce_standard_role_permissions`](Self::set_enforce_standard_role_permissions)
+    /// is on.
+    fn enforces_security_of(&self, id: &NodeId) -> bool {
+        id.namespace != 0
+            || self.enforce_ns0_role_permissions
+            || self.security.get(id).is_some_and(|s| s.explicit)
     }
 
     // ----------------------------------------------------------------- evaluation
@@ -169,7 +184,7 @@ impl AddressSpace {
         if ctx.user_is_admin {
             return true;
         }
-        let roles = self.roles_for_context(ctx);
+        let roles = self.roles_of(ctx);
         roles.contains(&WellKnownRole::ConfigureAdmin.node_id())
             || roles.contains(&WellKnownRole::SecurityAdmin.node_id())
     }
@@ -178,7 +193,7 @@ impl AddressSpace {
     pub fn is_security_admin(&self, ctx: &AccessContext) -> bool {
         ctx.user_is_admin
             || self
-                .roles_for_context(ctx)
+                .roles_of(ctx)
                 .contains(&WellKnownRole::SecurityAdmin.node_id())
     }
 
@@ -192,7 +207,7 @@ impl AddressSpace {
             return PermissionType::NONE;
         }
         match self.enforced_role_permissions(id) {
-            Some(list) => granted(list, &self.roles_for_context(ctx)),
+            Some(list) => granted(list, &self.roles_of(ctx)),
             None => {
                 if self.is_admin_context(ctx) {
                     ALL_PERMISSIONS
@@ -228,7 +243,7 @@ impl AddressSpace {
     /// RolePermissions apply (no role resolution unless an admin-only bit is requested).
     pub fn has_permission(&self, id: &NodeId, ctx: &AccessContext, needed: PermissionType) -> bool {
         match self.enforced_role_permissions(id) {
-            Some(list) => granted(list, &self.roles_for_context(ctx)).contains(needed),
+            Some(list) => granted(list, &self.roles_of(ctx)).contains(needed),
             None => {
                 if needed.0 & ADMIN_ONLY_PERMISSIONS.0 == 0 {
                     self.nodes.contains_key(id)
@@ -263,7 +278,7 @@ impl AddressSpace {
     /// effective RolePermissions that belong to the caller's roles.
     pub fn user_role_permissions(&self, id: &NodeId, ctx: &AccessContext) -> Option<Vec<RolePermissionType>> {
         let list = self.effective_role_permissions(id)?;
-        let roles = self.roles_for_context(ctx);
+        let roles = self.roles_of(ctx);
         Some(
             list.iter()
                 .filter(|rp| roles.contains(&rp.role_id))
@@ -296,11 +311,45 @@ impl AddressSpace {
         }
     }
 
+    /// Checks the AccessRestrictions of a node for a service request: against the channel of
+    /// `ctx` (nothing to check for internal calls, `ctx.channel == None`), for operations that
+    /// need the Browse permission (`browse`) only when ApplyRestrictionsToBrowse is set.
+    /// The restrictions of the standard nodeset follow the same rule as its RolePermissions
+    /// (enforced on request only).
+    pub fn check_channel_access(
+        &self,
+        id: &NodeId,
+        ctx: &AccessContext,
+        browse: bool,
+    ) -> Result<(), opcua_rs_types::StatusCode> {
+        let Some(channel) = ctx.channel else { return Ok(()) };
+        if self.security.is_empty() {
+            return Ok(());
+        }
+        let Some(r) = self.access_restrictions(id) else {
+            return Ok(());
+        };
+        if (browse && !r.contains(AccessRestrictionType::APPLY_RESTRICTIONS_TO_BROWSE))
+            || !self.enforces_security_of(id)
+        {
+            return Ok(());
+        }
+        self.check_access_restrictions(id, channel.signed, channel.encrypted, true)
+    }
+
+    /// `true` if the caller may see the node (Browse permission and AccessRestrictions that
+    /// apply to browsing).
+    pub(crate) fn is_browsable(&self, id: &NodeId, ctx: &AccessContext) -> bool {
+        self.enforced_permissions(id, ctx)
+            .is_none_or(|p| p.contains(PermissionType::BROWSE))
+            && self.check_channel_access(id, ctx, true).is_ok()
+    }
+
     /// The enforced permissions of the caller on a node, `None` when no RolePermissions
     /// apply (the 0.1 rules — access levels, user access levels... — then decide alone).
     pub(crate) fn enforced_permissions(&self, id: &NodeId, ctx: &AccessContext) -> Option<PermissionType> {
         self.enforced_role_permissions(id)
-            .map(|list| granted(list, &self.roles_for_context(ctx)))
+            .map(|list| granted(list, &self.roles_of(ctx)))
     }
 
     /// `true` when some node or namespace has role permissions (fast path for browse).

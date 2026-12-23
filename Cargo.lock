@@ -841,6 +841,7 @@ dependencies = [
  "opcua-rs-server",
  "opcua-rs-transport",
  "opcua-rs-types",
+ "tempfile",
  "tokio",
 ]
 
@@ -876,6 +877,7 @@ name = "opcua-rs-client"
 version = "0.1.0"
 dependencies = [
  "futures",
+ "opcua-rs-address-space",
  "opcua-rs-crypto",
  "opcua-rs-secure-channel",
  "opcua-rs-transport",

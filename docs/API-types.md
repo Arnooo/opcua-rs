@@ -112,6 +112,14 @@ and `Debug` of such application-built values remain recursive.
 * `Encoding`, `BufferFull` → `BadEncodingError`
 * everything else → `BadDecodingError`
 
+### Additional headers (`additional_header`)
+
+`ecdh_policy_uri_header(uri)` / `read_ecdh_policy_uri(&header, &opts)` and
+`ecdh_key_header(EcdhKey)` / `read_ecdh_key(&header, &opts)` build and read the `ECDHPolicyUri` and
+`ECDHKey` parameters of CreateSession / ActivateSession (OPC 10000-6 §6.8.2). Unexpected content reads
+as absent; at most 32 parameters are looked at; signatures are not checked here.
+`MemoryBudget::LIMIT_NAME` identifies the `LimitExceeded` error of an exhausted budget.
+
 ## Built-in types
 
 | OPC UA | Rust | notes |

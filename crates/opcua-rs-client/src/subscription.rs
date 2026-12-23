@@ -18,6 +18,8 @@
 //! Delivery never blocks the publish loop: streams are bounded and drop their oldest value
 //! when the consumer lags (see [`DataChangeStream`]).
 
+mod modify;
+
 use std::collections::HashMap;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -315,7 +317,7 @@ struct ItemEntry {
 #[derive(Debug)]
 pub(crate) struct SubscriptionState {
     id: AtomicU32,
-    options: SubscriptionOptions,
+    options: Mutex<SubscriptionOptions>,
     revised: Mutex<Revised>,
     items: Mutex<HashMap<u32, ItemEntry>>,
     tracker: Mutex<SequenceTracker>,
@@ -473,7 +475,7 @@ impl SubscriptionState {
     }
 
     async fn create_on_server(&self, session: &SessionInner) -> ClientResult<()> {
-        let o = &self.options;
+        let o = *self.options.lock();
         let r = session
             .send(
                 CreateSubscriptionRequest {
@@ -540,7 +542,7 @@ impl Subscription {
     pub(crate) async fn create(session: Session, options: SubscriptionOptions) -> ClientResult<Self> {
         let state = Arc::new(SubscriptionState {
             id: AtomicU32::new(0),
-            options,
+            options: Mutex::new(options),
             revised: Mutex::new(Revised {
                 publishing_interval: 0.0,
                 lifetime_count: 0,
@@ -567,9 +569,10 @@ impl Subscription {
         self.state.id()
     }
 
-    /// Requested options.
-    pub fn options(&self) -> &SubscriptionOptions {
-        &self.state.options
+    /// Requested options, with the changes made by [`modify`](Self::modify) and
+    /// [`set_publishing_mode`](Self::set_publishing_mode).
+    pub fn options(&self) -> SubscriptionOptions {
+        *self.state.options.lock()
     }
 
     /// Revised publishing interval.

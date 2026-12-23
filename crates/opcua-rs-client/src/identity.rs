@@ -1,6 +1,6 @@
 //! User identity tokens and session signatures (ActivateSession).
 
-use opcua_rs_crypto::{Certificate, PrivateKey, encrypt_user_secret};
+use opcua_rs_crypto::{Certificate, PrivateKey, encrypt_ecc_user_secret, encrypt_user_secret};
 use opcua_rs_secure_channel::{MessageSecurityMode, SecurityPolicy};
 use opcua_rs_types::{
     AnonymousIdentityToken, ByteString, EndpointDescription, ExtensionObject, SignatureData, StatusCode,
@@ -22,6 +22,14 @@ fn signed_data(certificate: &[u8], nonce: &[u8]) -> Vec<u8> {
     data
 }
 
+/// The algorithm of a SignatureData, null for the ECC policies.
+fn signature_algorithm(policy: SecurityPolicy) -> UaString {
+    match policy.signature_data_algorithm() {
+        "" => UaString::null(),
+        uri => uri.into(),
+    }
+}
+
 /// Client signature of ActivateSession: `sign(serverCertificate || serverNonce)` with the
 /// client key. Empty for policy `None`.
 pub fn client_signature(
@@ -36,7 +44,7 @@ pub fn client_signature(
     let key = key.ok_or_else(|| ClientError::Config("a client private key is required".into()))?;
     let signature = policy.asymmetric_sign(key, &signed_data(server_certificate, server_nonce))?;
     Ok(SignatureData {
-        algorithm: policy.asymmetric_signature_algorithm_uri().into(),
+        algorithm: signature_algorithm(policy),
         signature: ByteString::from(signature),
     })
 }
@@ -53,7 +61,7 @@ pub fn verify_server_signature(
     if policy.is_none() {
         return Ok(());
     }
-    if signature.algorithm.as_str() != policy.asymmetric_signature_algorithm_uri() {
+    if !policy.accepts_signature_algorithm(signature.algorithm.as_str()) {
         return Err(ClientError::Status(StatusCode::BAD_SECURITY_CHECKS_FAILED));
     }
     policy
@@ -76,6 +84,11 @@ pub struct TokenContext<'a> {
     pub server_certificate: Option<&'a Certificate>,
     /// Last server nonce (CreateSession or previous ActivateSession).
     pub server_nonce: &'a [u8],
+    /// Client application key of the channel policy (signs the passwords of the ECC policies).
+    pub client_key: Option<&'a PrivateKey>,
+    /// Ephemeral public key given by the server for the next user token (ECC policies),
+    /// signature verified.
+    pub server_ephemeral_key: Option<&'a [u8]>,
     /// Allow a password in clear.
     pub allow_insecure_password: bool,
 }
@@ -88,6 +101,8 @@ pub struct TokenContext<'a> {
 ///   security policy (or the endpoint policy) is not `None`. A password that would travel
 ///   in clear (token policy `None` and channel not SignAndEncrypt) is refused with
 ///   [`ClientError::Config`] unless `allow_insecure_password`.
+///   With an ECC policy it is an `EccEncryptedSecret` for the ephemeral key of the server,
+///   signed with the client application key; without that key the password is not sent.
 /// * X509: `X509IdentityToken` + signature of `serverCertificate || serverNonce` with the
 ///   user key (token policy, else endpoint policy, else Basic256Sha256).
 pub fn build_identity_token(
@@ -116,6 +131,25 @@ pub fn build_identity_token(
                     ));
                 }
                 (ByteString::from(password.as_bytes().to_vec()), UaString::null())
+            } else if policy.is_ecc() {
+                let (Some(server_key), Some(client_key)) = (ctx.server_ephemeral_key, ctx.client_key) else {
+                    return Err(ClientError::Config(format!(
+                        "the server gave no ephemeral key for {}: the password cannot be protected and is not sent",
+                        policy.name()
+                    )));
+                };
+                if ctx.server_nonce.len() < MIN_SERVER_NONCE {
+                    return Err(ClientError::Status(StatusCode::BAD_NONCE_INVALID));
+                }
+                let blob = encrypt_ecc_user_secret(
+                    policy,
+                    client_key,
+                    None,
+                    server_key,
+                    password.as_bytes(),
+                    ctx.server_nonce,
+                )?;
+                (ByteString::from(blob), UaString::null())
             } else {
                 let cert = ctx
                     .server_certificate
@@ -158,7 +192,7 @@ pub fn build_identity_token(
                     certificate_data: ByteString::from(cert.to_der()),
                 }),
                 SignatureData {
-                    algorithm: policy.asymmetric_signature_algorithm_uri().into(),
+                    algorithm: signature_algorithm(policy),
                     signature: ByteString::from(signature),
                 },
             ))
@@ -234,6 +268,8 @@ mod tests {
             channel_mode: mode,
             server_certificate: Some(&server_pair().0),
             server_nonce: nonce,
+            client_key: None,
+            server_ephemeral_key: None,
             allow_insecure_password: false,
         }
     }
