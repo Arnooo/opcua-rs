@@ -18,7 +18,7 @@ pub(crate) mod events;
 pub(crate) mod item;
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -113,6 +113,8 @@ struct QueueInner {
 #[derive(Debug)]
 pub(crate) struct PublishQueue {
     inner: Mutex<QueueInner>,
+    /// Channel of the session (0: not known yet): the requests of another one are not answered.
+    channel_id: AtomicU32,
     signal: watch::Sender<u64>,
 }
 
@@ -120,7 +122,32 @@ impl PublishQueue {
     fn new() -> Self {
         Self {
             inner: Mutex::new(QueueInner::default()),
+            channel_id: AtomicU32::new(0),
             signal: watch::channel(0).0,
+        }
+    }
+
+    /// The session moved to another channel. Returns the requests of the previous one: the
+    /// notifications of the session must not be sent there any more. `current` is called with
+    /// the lock: with overlapping activations, the last call sets the latest channel.
+    pub fn set_channel(&self, current: impl FnOnce() -> u32) -> Vec<PendingPublish> {
+        let mut q = self.inner.lock();
+        let channel_id = current();
+        self.channel_id.store(channel_id, Ordering::Relaxed);
+        let (keep, stale) = std::mem::take(&mut q.requests)
+            .into_iter()
+            .partition(|r| r.sender.info().channel_id == channel_id);
+        q.requests = keep;
+        stale.into()
+    }
+
+    /// Takes the request back when it came through a channel the session has left.
+    fn check_channel(&self, p: PendingPublish) -> Result<PendingPublish, PendingPublish> {
+        let id = self.channel_id.load(Ordering::Relaxed);
+        if id == 0 || p.sender.info().channel_id == id {
+            Ok(p)
+        } else {
+            Err(p)
         }
     }
 
@@ -131,7 +158,10 @@ impl PublishQueue {
         {
             let mut q = self.inner.lock();
             q.requests.retain(|r| !r.sender.is_closed());
-            q.requests.push_back(p);
+            match self.check_channel(p) {
+                Ok(p) => q.requests.push_back(p),
+                Err(p) => evicted.push(p),
+            }
             while q.requests.len() > max.max(1) {
                 if let Some(old) = q.requests.pop_front() {
                     evicted.push(old);

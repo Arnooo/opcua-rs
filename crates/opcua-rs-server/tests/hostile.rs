@@ -194,3 +194,90 @@ async fn transferred_subscriptions_count_in_the_limit_of_the_session() {
     // its own subscriptions are not concerned
     assert_eq!(transfer(&b, ids[2..].to_vec()).await, [good]);
 }
+
+const RSA: SecurityPolicy = SecurityPolicy::Basic256Sha256;
+
+async fn start_with_sign() -> TestServer {
+    start_with(|b| b.allow_anonymous(true).security(RSA, MessageSecurityMode::Sign)).await
+}
+
+/// The session of `c` moved to a new channel.
+async fn move_session(s: &TestServer, c: &Client, mode: MessageSecurityMode) -> Client {
+    let mut moved = Client::connect(s, RSA, mode).await;
+    moved.token = c.token.clone();
+    moved.server_nonce = c.server_nonce.clone();
+    moved.activate_anonymous().await.unwrap();
+    moved
+}
+
+/// The Publish requests received on the previous channel are not answered with the values read for
+/// the new one, which may protect more.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn publish_requests_do_not_follow_the_session_to_another_channel() {
+    let s = start_with_sign().await;
+    s.handle
+        .address_space()
+        .write()
+        .set_access_restrictions(&s.nodes.double, Some(AccessRestrictionType::ENCRYPTION_REQUIRED))
+        .unwrap();
+    let mut signed = Client::connect(&s, RSA, MessageSecurityMode::Sign).await;
+    signed.create_session().await;
+    signed.activate_anonymous().await.unwrap();
+    let sub = signed.create_subscription(50.0, 1000, 1000).await.subscription_id;
+    // takes the first keep-alive
+    signed.publish(vec![]).await.unwrap();
+    let signed = Arc::new(signed);
+    let pending = {
+        let c = signed.clone();
+        tokio::spawn(async move { c.publish(vec![]).await })
+    };
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let encrypted = move_session(&s, &signed, MessageSecurityMode::SignAndEncrypt).await;
+    let item = encrypted
+        .monitor(sub, &s.nodes.double, 1, 50.0, 1, ExtensionObject::null())
+        .await;
+    assert!(item.status_code.is_good());
+    let values = encrypted.collect(1, 1, Duration::from_secs(5)).await;
+    let on_the_old_channel = pending.await.unwrap();
+    assert_eq!(
+        on_the_old_channel.map(|r| data_changes(&r.notification_message, 1).len()),
+        Err(StatusCode::BAD_SECURE_CHANNEL_ID_INVALID)
+    );
+    assert_eq!(values.len(), 1);
+}
+
+/// Browse results obtained on a better protected channel.
+#[tokio::test]
+async fn browse_continuation_points_do_not_survive_a_downgrade() {
+    let s = start_with_sign().await;
+    let mut c = Client::connect(&s, RSA, MessageSecurityMode::SignAndEncrypt).await;
+    c.create_session().await;
+    c.activate_anonymous().await.unwrap();
+    let browse = BrowseRequest {
+        request_header: c.header(),
+        requested_max_references_per_node: 5,
+        nodes_to_browse: Some(vec![BrowseDescription {
+            node_id: s.nodes.folder.clone(),
+            ..Default::default()
+        }]),
+        ..Default::default()
+    };
+    let ServiceResponse::Browse(r) = c.send(browse).await else {
+        panic!("no BrowseResponse")
+    };
+    let point = r.results.unwrap()[0].continuation_point.clone();
+    assert!(!point.is_null());
+    let signed = move_session(&s, &c, MessageSecurityMode::Sign).await;
+    let next = BrowseNextRequest {
+        request_header: signed.header(),
+        release_continuation_points: false,
+        continuation_points: Some(vec![point]),
+    };
+    let ServiceResponse::BrowseNext(r) = signed.send(next).await else {
+        panic!("no BrowseNextResponse")
+    };
+    assert_eq!(
+        r.results.unwrap()[0].status_code,
+        StatusCode::BAD_CONTINUATION_POINT_INVALID
+    );
+}
