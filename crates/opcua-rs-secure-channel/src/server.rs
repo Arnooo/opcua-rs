@@ -16,9 +16,10 @@ use opcua_rs_transport::{
     next_chunk, send_error_and_close, server_handshake,
 };
 use opcua_rs_types::{
-    ByteString, ChannelSecurityToken, DateTime, Decoder, DecodingOptions, NodeId, OpenSecureChannelRequest,
-    OpenSecureChannelResponse, RequestHeader, ResponseHeader, SecurityTokenRequestType, ServiceFault,
-    ServiceRequest, ServiceResponse, StatusCode, decode_from_slice,
+    ByteString, ChannelSecurityToken, DateTime, Decoder, DecodingOptions, EncodingError, MemoryBudget,
+    MemoryReservation, NodeId, OpenSecureChannelRequest, OpenSecureChannelResponse, RequestHeader, Reserved,
+    ResponseHeader, SecurityTokenRequestType, ServiceFault, ServiceRequest, ServiceResponse, StatusCode,
+    decode_from_slice, decode_reserved,
 };
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufWriter, ReadHalf};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -79,6 +80,11 @@ pub struct IncomingRequest {
     pub request_id: u32,
     /// The decoded request.
     pub request: ServiceRequest,
+    /// Memory reserved for the request from the
+    /// [`MemoryBudget`](opcua_rs_types::MemoryBudget) of
+    /// [`ServerChannelConfig::decoding`] (empty without budget): keep it until the response
+    /// has been sent.
+    pub reservation: MemoryReservation,
 }
 
 /// An established server channel (after Hello / Acknowledge and OpenSecureChannel).
@@ -387,6 +393,7 @@ where
         bound_watch_open: true,
         unbound_since: now,
         last_activity: now,
+        buffered: MemoryReservation::none(),
     };
     tokio::spawn(reader.run());
     Ok(ServerChannel {
@@ -576,7 +583,12 @@ async fn open_first<R: AsyncRead + Unpin>(
 }
 
 fn decode_request_header(body: &[u8], decoding: &DecodingOptions) -> Option<RequestHeader> {
-    let mut dec = Decoder::new(body, decoding);
+    // a header is small: it must be readable to answer when the memory budget is exhausted
+    let decoding = DecodingOptions {
+        memory_budget: None,
+        ..decoding.clone()
+    };
+    let mut dec = Decoder::new(body, &decoding);
     dec.decode::<NodeId>().ok()?;
     dec.decode::<RequestHeader>().ok()
 }
@@ -611,6 +623,8 @@ struct ServerReader<S> {
     unbound_since: Instant,
     /// Reception of the last chunk.
     last_activity: Instant,
+    /// Bytes of the partially received messages, reserved from the global memory budget.
+    buffered: MemoryReservation,
 }
 
 impl<S: AsyncRead + Send + 'static> ServerReader<S> {
@@ -753,13 +767,38 @@ impl<S: AsyncRead + Send + 'static> ServerReader<S> {
             .assembler
             .push(opened.request_id, header.chunk_type, opened.body)?
         else {
+            self.reserve_buffered()?;
             return Ok(true);
         };
         self.dispatch(opened.request_id, body).await
     }
 
+    /// Accounts for the chunks buffered by the assembler in the global memory budget: many
+    /// connections each sending most of a large message must not exceed it.
+    fn reserve_buffered(&mut self) -> ChannelResult<()> {
+        let bytes = self.assembler.buffered_bytes();
+        let held = self.buffered.bytes();
+        if bytes == 0 {
+            self.buffered = MemoryReservation::none();
+        } else if bytes > held
+            && let Some(budget) = &self.config.decoding.memory_budget
+        {
+            let more = budget.try_reserve(bytes - held).map_err(|_| {
+                status(
+                    StatusCode::BAD_TCP_NOT_ENOUGH_RESOURCES,
+                    "memory budget exhausted",
+                )
+            })?;
+            self.buffered.merge(more);
+        }
+        Ok(())
+    }
+
     async fn dispatch(&mut self, request_id: u32, body: Bytes) -> ChannelResult<bool> {
-        let decoded = decode_from_slice::<ServiceRequest>(&body, &self.config.decoding);
+        // the reassembled message is accounted for by its own reservation
+        self.reserve_buffered()?;
+        let decoded =
+            decode_reserved::<ServiceRequest>(&body, &self.config.decoding).map(Reserved::into_parts);
         let fault_header = match &decoded {
             Err(_) => decode_request_header(&body, &self.config.decoding),
             Ok(_) => None,
@@ -772,18 +811,28 @@ impl<S: AsyncRead + Send + 'static> ServerReader<S> {
             }
         }
         match decoded {
-            Ok(ServiceRequest::OpenSecureChannel(_) | ServiceRequest::CloseSecureChannel(_)) => {
+            Ok((ServiceRequest::OpenSecureChannel(_) | ServiceRequest::CloseSecureChannel(_), _)) => {
                 Err(protocol_error("secure channel service in a MSG message"))
             }
-            Ok(request) => {
-                let item = Ok(IncomingRequest { request_id, request });
+            Ok((request, reservation)) => {
+                let item = Ok(IncomingRequest {
+                    request_id,
+                    request,
+                    reservation,
+                });
                 tokio::select! {
                     r = self.req_tx.send(item) => Ok(r.is_ok()),
                     _ = self.cancel.cancelled() => Ok(false),
                 }
             }
             Err(e) => {
-                let code = e.status_code();
+                let code = match &e {
+                    // transient: the client may retry later, or with a smaller request
+                    EncodingError::LimitExceeded { what, .. } if *what == MemoryBudget::LIMIT_NAME => {
+                        StatusCode::BAD_OUT_OF_MEMORY
+                    }
+                    _ => e.status_code(),
+                };
                 let Some(header) = fault_header else {
                     return Err(e.into());
                 };

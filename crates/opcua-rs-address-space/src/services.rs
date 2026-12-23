@@ -381,6 +381,34 @@ impl AddressSpace {
         dv
     }
 
+    /// Whether the caller may read the Value attribute now, without reading it: `Good`,
+    /// `BadNodeIdUnknown`, `BadAttributeIdInvalid` (no Value attribute),
+    /// `BadSecurityModeInsufficient`, `BadNotReadable` or `BadUserAccessDenied`. Used by
+    /// monitored items fed by [`watch_value`](Self::watch_value), whose values do not go
+    /// through [`read`](Self::read).
+    pub fn check_value_readable(&self, id: &NodeId, ctx: &AccessContext) -> StatusCode {
+        let Some(node) = self.nodes.get(id) else {
+            return StatusCode::BAD_NODE_ID_UNKNOWN;
+        };
+        if let Err(s) = self.check_channel_access(id, ctx, false) {
+            return s;
+        }
+        match &node.kind {
+            NodeKind::Variable(v) => {
+                let (access, user) = self.user_access(node, v, ctx);
+                if !access.contains(AccessLevelType::CURRENT_READ) {
+                    StatusCode::BAD_NOT_READABLE
+                } else if !user.contains(AccessLevelType::CURRENT_READ) {
+                    StatusCode::BAD_USER_ACCESS_DENIED
+                } else {
+                    StatusCode::GOOD
+                }
+            }
+            NodeKind::VariableType(_) => StatusCode::GOOD,
+            _ => StatusCode::BAD_ATTRIBUTE_ID_INVALID,
+        }
+    }
+
     fn check_data_encoding(&self, data_type: &NodeId, encoding: &QualifiedName) -> Option<StatusCode> {
         if encoding.is_null() {
             return None;

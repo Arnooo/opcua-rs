@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use opcua_rs_address_space::AccessContext;
 use opcua_rs_crypto::{Certificate, hash_password, verify_password};
-use opcua_rs_types::StatusCode;
+use opcua_rs_types::{NodeId, StatusCode};
 use parking_lot::Mutex;
 
 /// An authenticated user.
@@ -82,6 +82,13 @@ impl SessionIdentity {
 pub trait Authenticator: Send + Sync + 'static {
     /// Checks `password` (decrypted, never logged) for `user_name`.
     fn authenticate(&self, user_name: &str, password: &[u8]) -> Result<UserIdentity, StatusCode>;
+
+    /// Roles granted to the authenticated `user` in addition to those of the RoleSet
+    /// identity mapping (node-opcua `userManager.getUserRoles`). Default: none.
+    fn roles(&self, user: &UserIdentity) -> Vec<NodeId> {
+        let _ = user;
+        Vec::new()
+    }
 }
 
 /// X.509 user certificate authentication. The server has already verified the user
@@ -89,6 +96,13 @@ pub trait Authenticator: Send + Sync + 'static {
 pub trait X509Authenticator: Send + Sync + 'static {
     /// Maps a user certificate to a user, or refuses it (`BadIdentityTokenRejected`).
     fn authenticate_certificate(&self, certificate: &Certificate) -> Result<UserIdentity, StatusCode>;
+
+    /// Roles granted to the authenticated `user` in addition to those of the RoleSet
+    /// identity mapping. Default: none.
+    fn roles(&self, user: &UserIdentity) -> Vec<NodeId> {
+        let _ = user;
+        Vec::new()
+    }
 }
 
 impl<F> Authenticator for F
@@ -104,6 +118,7 @@ where
 struct StoredUser {
     phc: String,
     is_admin: bool,
+    roles: Vec<NodeId>,
 }
 
 /// In-memory user database with Argon2id password hashes (PHC strings produced by
@@ -149,8 +164,26 @@ impl UserStore {
             StoredUser {
                 phc: phc.into(),
                 is_admin,
+                roles: Vec::new(),
             },
         );
+    }
+
+    /// Grants roles to an existing user (e.g. `WellKnownRole::Operator`), in addition to
+    /// those of the RoleSet identity mapping; replaces the roles set before. `false` when the
+    /// user is unknown.
+    pub fn set_user_roles<R: Into<NodeId>>(
+        &mut self,
+        user: &str,
+        roles: impl IntoIterator<Item = R>,
+    ) -> bool {
+        match self.users.get_mut(user) {
+            Some(u) => {
+                u.roles = roles.into_iter().map(Into::into).collect();
+                true
+            }
+            None => false,
+        }
     }
 
     /// Builder form of [`add_user_hash`](Self::add_user_hash).
@@ -201,6 +234,13 @@ impl Authenticator for UserStore {
                 Err(StatusCode::BAD_USER_ACCESS_DENIED)
             }
         }
+    }
+
+    fn roles(&self, user: &UserIdentity) -> Vec<NodeId> {
+        self.users
+            .get(&user.name)
+            .map(|u| u.roles.clone())
+            .unwrap_or_default()
     }
 }
 

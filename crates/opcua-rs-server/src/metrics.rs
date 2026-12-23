@@ -1,6 +1,6 @@
 //! Server counters (published in `Server.ServerDiagnostics.ServerDiagnosticsSummary`).
 
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 /// Live counters, updated with relaxed atomics.
 #[derive(Debug, Default)]
@@ -21,9 +21,36 @@ pub(crate) struct Metrics {
     pub rejected_requests: AtomicU64,
     pub security_rejected_requests: AtomicU64,
     pub failed_logins: AtomicU64,
+    /// `Server.ServerDiagnostics.EnabledFlag`.
+    diagnostics_enabled: AtomicBool,
+    diagnostics_changed: AtomicBool,
 }
 
 impl Metrics {
+    pub fn new(diagnostics_enabled: bool) -> Self {
+        Self {
+            diagnostics_enabled: AtomicBool::new(diagnostics_enabled),
+            ..Self::default()
+        }
+    }
+
+    pub fn diagnostics_enabled(&self) -> bool {
+        self.diagnostics_enabled.load(Ordering::Acquire)
+    }
+
+    pub fn set_diagnostics_enabled(&self, enabled: bool) {
+        if self.diagnostics_enabled.swap(enabled, Ordering::AcqRel) != enabled {
+            self.diagnostics_changed.store(true, Ordering::Release);
+        }
+    }
+
+    /// The new value of the flag, once after each change.
+    pub fn take_diagnostics_change(&self) -> Option<bool> {
+        (self.diagnostics_changed.load(Ordering::Acquire)
+            && self.diagnostics_changed.swap(false, Ordering::AcqRel))
+        .then(|| self.diagnostics_enabled())
+    }
+
     pub fn subscription_created(&self) {
         self.subscriptions.fetch_add(1, Ordering::Relaxed);
         self.cumulated_subscriptions.fetch_add(1, Ordering::Relaxed);

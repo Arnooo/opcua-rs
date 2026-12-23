@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use opcua_rs_address_space::{AccessContext, AddressSpace, IndexRange};
+use opcua_rs_crypto::Certificate;
 use opcua_rs_types::{
     AttributeId, CreateMonitoredItemsRequest, CreateMonitoredItemsResponse, CreateSubscriptionRequest,
     CreateSubscriptionResponse, DataTypeId, DataValue, DateTime, DeleteMonitoredItemsRequest,
@@ -22,6 +23,7 @@ use tokio::sync::watch;
 
 use super::attribute::index_range;
 use super::{check_count, fault};
+use crate::auth::SessionIdentity;
 use crate::server::{Connection, ServerInner};
 use crate::session::Session;
 use crate::subscription::item::{ItemFilter, ItemSource, MonitoredItem, parse_filter};
@@ -98,6 +100,7 @@ pub(crate) fn modify_subscription(
         st.params_version += 1;
         params
     };
+    sub.counters.modify.add(1);
     sub.wake();
     ModifySubscriptionResponse {
         response_header: ResponseHeader::new(h, StatusCode::GOOD),
@@ -120,6 +123,11 @@ pub(crate) fn set_publishing_mode(session: &Session, r: &SetPublishingModeReques
         .map(|id| match session.subscriptions.get(*id) {
             Some(sub) => {
                 sub.state.lock().params.publishing_enabled = r.publishing_enabled;
+                if r.publishing_enabled {
+                    sub.counters.enable.add(1);
+                } else {
+                    sub.counters.disable.add(1);
+                }
                 sub.wake();
                 StatusCode::GOOD
             }
@@ -169,6 +177,18 @@ pub(crate) async fn delete_subscriptions(
     .into()
 }
 
+/// A subscription can be taken over by the same user only. Anonymous users are all the same
+/// user: the client application must then be the same too (certificate and application URI).
+fn may_transfer(source: &Session, target: &Session, identity: Option<&SessionIdentity>) -> bool {
+    if identity.is_none() || source.state.lock().identity.as_ref() != identity {
+        return false;
+    }
+    identity != Some(&SessionIdentity::Anonymous)
+        || (source.client.description.application_uri == target.client.description.application_uri
+            && source.client_certificate.as_ref().map(Certificate::as_der)
+                == target.client_certificate.as_ref().map(Certificate::as_der))
+}
+
 /// TransferSubscriptions: moves subscriptions of another session of the same user to this
 /// session; the old session gets a `StatusChangeNotification(GoodSubscriptionTransferred)`.
 pub(crate) async fn transfer_subscriptions(
@@ -197,7 +217,7 @@ pub(crate) async fn transfer_subscriptions(
             });
             continue;
         };
-        if source.state.lock().identity != identity {
+        if !may_transfer(&source, session, identity.as_ref()) {
             results.push(TransferResult {
                 status_code: StatusCode::BAD_USER_ACCESS_DENIED,
                 available_sequence_numbers: None,
@@ -246,9 +266,18 @@ pub(crate) async fn transfer_subscriptions(
             });
             continue;
         };
+        sub.counters.transfer_request.add(1);
+        let same_client =
+            source.client.description.application_uri == session.client.description.application_uri;
+        if same_client {
+            sub.counters.transferred_to_same_client.add(1);
+        } else {
+            sub.counters.transferred_to_alt_client.add(1);
+        }
+        let weaker = crate::access::is_weaker(access.channel, sub.state.lock().access.channel);
+        sub.set_access(&inner.env, access.clone(), weaker);
         let available = {
             let mut st = sub.state.lock();
-            st.access = access.clone();
             if r.send_initial_values {
                 for item in st.items.values_mut() {
                     item.resend_last();
@@ -289,6 +318,9 @@ pub(crate) async fn publish(
             })
             .collect::<Vec<_>>()
     });
+    for sub in subs.all() {
+        sub.counters.publish_request.add(1);
+    }
     let deadline = (h.timeout_hint > 0)
         .then(|| tokio::time::Instant::now() + std::time::Duration::from_millis(u64::from(h.timeout_hint)));
     let pending = PendingPublish {
@@ -321,6 +353,10 @@ pub(crate) fn republish(session: &Session, r: &RepublishRequest) -> ServiceRespo
         return fault(h, StatusCode::BAD_SUBSCRIPTION_ID_INVALID);
     };
     let message = sub.state.lock().republish(r.retransmit_sequence_number);
+    sub.counters.republish_request.add(1);
+    if message.is_some() {
+        sub.counters.republish_message.add(1);
+    }
     match message {
         Some(notification_message) => RepublishResponse {
             response_header: ResponseHeader::new(h, StatusCode::GOOD),
@@ -439,6 +475,7 @@ fn prepare_item(
             | StatusCode::BAD_INDEX_RANGE_INVALID
             | StatusCode::BAD_DATA_ENCODING_INVALID
             | StatusCode::BAD_DATA_ENCODING_UNSUPPORTED
+            | StatusCode::BAD_SECURITY_MODE_INSUFFICIENT
     ) {
         return Err(status);
     }
@@ -450,17 +487,10 @@ fn prepare_item(
         &inner.decoding,
     )?;
     let watchable = attribute == AttributeId::Value && info.is_variable && !info.bound;
-    let readable = !matches!(
-        status,
-        StatusCode::BAD_NOT_READABLE | StatusCode::BAD_USER_ACCESS_DENIED
-    );
     let (source, watch) = if watchable {
-        let rx = if readable {
-            space.watch_value(&rv.node_id)
-        } else {
-            None
-        };
-        (ItemSource::Watch, rx)
+        // also when the user may not read the value (the item then reports
+        // BadUserAccessDenied): each change is checked again, roles may be granted later
+        (ItemSource::Watch, space.watch_value(&rv.node_id))
     } else {
         (ItemSource::Sampled, None)
     };

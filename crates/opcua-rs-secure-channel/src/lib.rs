@@ -75,7 +75,9 @@ mod sequence;
 mod server;
 
 pub use client::ClientChannel;
-pub use config::{ChannelInfo, ChannelSecurity, ClientChannelConfig, ServerChannelConfig};
+pub use config::{
+    ChannelInfo, ChannelSecurity, ClientChannelConfig, DEFAULT_SESSION_BIND_TIMEOUT, ServerChannelConfig,
+};
 pub use error::{ChannelError, ChannelResult, fault_to_error};
 pub use sequence::{MAX_SEQUENCE_NUMBER, SequenceNumberGenerator, SequenceValidator, WRAP_LIMIT};
 pub use server::{

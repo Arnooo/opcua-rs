@@ -4,13 +4,15 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use opcua_rs_address_space::AccessContext;
+use opcua_rs_address_space::{AccessContext, RoleClaims};
 use opcua_rs_crypto::Certificate;
 use opcua_rs_secure_channel::{MessageSecurityMode, SecurityPolicy};
-use opcua_rs_types::{NodeId, ReferenceDescription, StatusCode};
+use opcua_rs_types::{ApplicationDescription, DateTime, NodeId, ReferenceDescription, StatusCode, UaString};
 use parking_lot::{Mutex, RwLock};
 
 use crate::auth::SessionIdentity;
+use crate::diagnostics::ServiceCounters;
+use crate::identities::UserTokenKey;
 use crate::subscription::SessionSubscriptions;
 
 /// Mutable part of a session.
@@ -24,6 +26,25 @@ pub(crate) struct SessionState {
     /// Last nonce sent to the client (CreateSession / ActivateSession).
     pub server_nonce: Vec<u8>,
     pub access: AccessContext,
+    /// Facts the roles were resolved from (resolved again when the RoleSet changes).
+    pub role_claims: RoleClaims,
+    /// Roles given by the authenticator.
+    pub extra_roles: Vec<NodeId>,
+    /// Ephemeral key given to the client for its next user token (ECC policies).
+    pub user_token_key: Option<UserTokenKey>,
+    pub locale_ids: Vec<UaString>,
+    /// Names of the users that activated the session, last one included (diagnostics).
+    pub user_history: Vec<UaString>,
+}
+
+/// What the client told about itself in CreateSession (not authenticated: diagnostics and
+/// comparisons only).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ClientInfo {
+    pub description: ApplicationDescription,
+    pub server_uri: UaString,
+    pub endpoint_url: UaString,
+    pub max_response_message_size: u32,
 }
 
 /// A browse continuation point.
@@ -42,7 +63,10 @@ pub(crate) struct Session {
     pub name: String,
     pub timeout: Duration,
     pub client_certificate: Option<Certificate>,
-    last_activity: Mutex<Instant>,
+    pub client: ClientInfo,
+    pub created: DateTime,
+    pub counters: ServiceCounters,
+    last_activity: Mutex<(Instant, DateTime)>,
     pub state: Mutex<SessionState>,
     pub continuation_points: Mutex<VecDeque<ContinuationPoint>>,
     pub subscriptions: Arc<SessionSubscriptions>,
@@ -56,6 +80,7 @@ impl Session {
         name: String,
         timeout: Duration,
         client_certificate: Option<Certificate>,
+        client: ClientInfo,
         state: SessionState,
     ) -> Self {
         Self {
@@ -64,7 +89,10 @@ impl Session {
             name,
             timeout,
             client_certificate,
-            last_activity: Mutex::new(Instant::now()),
+            client,
+            created: DateTime::now(),
+            counters: ServiceCounters::default(),
+            last_activity: Mutex::new((Instant::now(), DateTime::now())),
             state: Mutex::new(state),
             continuation_points: Mutex::new(VecDeque::new()),
             subscriptions: SessionSubscriptions::new(),
@@ -72,7 +100,7 @@ impl Session {
     }
 
     pub fn touch(&self) {
-        *self.last_activity.lock() = Instant::now();
+        *self.last_activity.lock() = (Instant::now(), DateTime::now());
     }
 
     pub fn is_expired(&self, now: Instant) -> bool {
@@ -85,7 +113,12 @@ impl Session {
     }
 
     fn last_activity(&self) -> Instant {
-        *self.last_activity.lock()
+        self.last_activity.lock().0
+    }
+
+    /// Time of the last request.
+    pub fn last_contact(&self) -> DateTime {
+        self.last_activity.lock().1
     }
 
     pub fn access(&self) -> AccessContext {
@@ -132,6 +165,14 @@ impl SessionManager {
 
     pub fn remove(&self, token: &NodeId) -> Option<Arc<Session>> {
         self.sessions.write().remove(token)
+    }
+
+    /// `true` when an activated session is bound to the channel.
+    pub fn is_bound(&self, channel_id: u32) -> bool {
+        self.sessions.read().values().any(|s| {
+            let st = s.state.lock();
+            st.activated && st.channel_id == channel_id
+        })
     }
 
     pub fn all(&self) -> Vec<Arc<Session>> {

@@ -49,6 +49,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod additional_header;
 mod base64;
 mod budget;
 mod data_value;

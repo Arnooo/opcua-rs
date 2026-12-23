@@ -26,9 +26,9 @@ use futures::stream::FuturesUnordered;
 use opcua_rs_address_space::{AccessContext, AddressSpace};
 use opcua_rs_secure_channel::ResponseSender;
 use opcua_rs_types::{
-    DataChangeNotification, DataValue, DateTime, DiagnosticInfo, ExtensionObject, MonitoredItemNotification,
-    MonitoringMode, NotificationMessage, PublishResponse, ResponseHeader, ServiceFault, ServiceResponse,
-    StatusChangeNotification, StatusCode, TimestampsToReturn,
+    AttributeId, DataChangeNotification, DataValue, DateTime, DiagnosticInfo, ExtensionObject,
+    MonitoredItemNotification, MonitoringMode, NotificationMessage, PublishResponse, ReadValueId,
+    ResponseHeader, ServiceFault, ServiceResponse, StatusChangeNotification, StatusCode, TimestampsToReturn,
 };
 use parking_lot::{Mutex, RwLock};
 use tokio::sync::{Notify, watch};
@@ -36,6 +36,7 @@ use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 
 use crate::config::ServerLimits;
+use crate::diagnostics::SubscriptionCounters;
 use crate::metrics::Metrics;
 use item::{ItemSource, MonitoredItem};
 
@@ -142,6 +143,10 @@ impl PublishQueue {
             }
         }
         None
+    }
+
+    pub fn len(&self) -> usize {
+        self.inner.lock().requests.len()
     }
 
     pub fn has_requests(&self) -> bool {
@@ -397,6 +402,19 @@ impl SubState {
         (out, self.has_notifications())
     }
 
+    pub fn next_sequence_number(&self) -> u32 {
+        self.seq
+    }
+
+    /// (keep-alive counter, lifetime counter, unacknowledged messages)
+    pub fn cycle_counters(&self) -> (u32, u32, usize) {
+        (
+            self.keep_alive_counter,
+            self.lifetime_counter,
+            self.retransmission.len(),
+        )
+    }
+
     fn data_message(&mut self, notifications: Vec<MonitoredItemNotification>) -> NotificationMessage {
         let message = NotificationMessage {
             sequence_number: self.next_seq(),
@@ -509,6 +527,7 @@ pub(crate) struct Subscription {
     wake: Notify,
     cancel: CancellationToken,
     owner: Mutex<Weak<SessionSubscriptions>>,
+    pub counters: SubscriptionCounters,
     stopped: std::sync::atomic::AtomicBool,
 }
 
@@ -549,6 +568,7 @@ impl Subscription {
             wake: Notify::new(),
             cancel: CancellationToken::new(),
             owner: Mutex::new(Arc::downgrade(owner)),
+            counters: SubscriptionCounters::default(),
             stopped: std::sync::atomic::AtomicBool::new(false),
         });
         env.metrics.subscription_created();
@@ -567,6 +587,61 @@ impl Subscription {
     /// Moves the subscription to another session (TransferSubscriptions).
     pub fn set_owner(&self, owner: &Arc<SessionSubscriptions>) {
         *self.owner.lock() = Arc::downgrade(owner);
+        self.wake();
+    }
+
+    /// Changes the access context after a new activation of the session or a change of its
+    /// roles, and samples the items again: an item that became unreadable reports
+    /// `BadUserAccessDenied` (or `BadSecurityModeInsufficient`) at once, one that became
+    /// readable its value. With `forget`, the values already queued and those kept for
+    /// Republish were read for another user or for a better protected channel: they are
+    /// dropped and the current values are sent.
+    pub fn set_access(&self, env: &SubscriptionEnv, access: AccessContext, forget: bool) {
+        let targets: Vec<(u32, u64, ReadValueId)> = {
+            let mut st = self.state.lock();
+            if st.access == access && !forget {
+                return;
+            }
+            st.access = access.clone();
+            if forget {
+                st.retransmission.clear();
+                for item in st.items.values_mut() {
+                    item.queue.clear();
+                    item.last_value = None;
+                }
+            }
+            st.items
+                .values()
+                .filter(|i| i.mode != MonitoringMode::Disabled && i.attribute != AttributeId::EventNotifier)
+                .map(|i| {
+                    let id = ReadValueId {
+                        node_id: i.node_id.clone(),
+                        attribute_id: i.attribute.as_u32(),
+                        index_range: i.index_range.clone(),
+                        data_encoding: i.data_encoding.clone(),
+                    };
+                    (i.id, i.generation, id)
+                })
+                .collect()
+        };
+        let values: Vec<(u32, u64, DataValue)> = {
+            let space = env.address_space.read();
+            let both = TimestampsToReturn::Both;
+            targets
+                .into_iter()
+                .map(|(id, g, r)| (id, g, crate::services::read_one(&space, &r, both, 0.0, &access)))
+                .collect()
+        };
+        {
+            let mut st = self.state.lock();
+            for (id, generation, dv) in values {
+                if let Some(item) = st.items.get_mut(&id)
+                    && item.generation == generation
+                {
+                    item.on_sample(dv);
+                }
+            }
+        }
         self.wake();
     }
 
@@ -699,7 +774,7 @@ async fn run(sub: Arc<Subscription>, env: Arc<SubscriptionEnv>) {
                 sample_due(&sub, &env, &mut groups);
             }
             Some((item_id, generation, rx, ok)) = watchers.next(), if !watchers.is_empty() => {
-                let keep = on_watch(&sub, item_id, generation, &rx) && ok;
+                let keep = on_watch(&sub, &env, item_id, generation, &rx) && ok;
                 if keep {
                     watchers.push(watch_future(item_id, generation, rx));
                 }
@@ -717,7 +792,27 @@ async fn sleep_until_opt(deadline: Option<Instant>) {
 }
 
 /// Handles a value change of a watched item. `false` when the registration is obsolete.
-fn on_watch(sub: &Subscription, item_id: u32, generation: u64, rx: &watch::Receiver<DataValue>) -> bool {
+fn on_watch(
+    sub: &Subscription,
+    env: &SubscriptionEnv,
+    item_id: u32,
+    generation: u64,
+    rx: &watch::Receiver<DataValue>,
+) -> bool {
+    // the value comes from the address space without going through Read: the user may have
+    // lost the access to it, or the node may be deleted. The subscription lock is never held
+    // while taking the address space lock.
+    let target = {
+        let st = sub.state.lock();
+        st.items
+            .get(&item_id)
+            .filter(|i| i.generation == generation)
+            .map(|i| (i.node_id.clone(), st.access.clone()))
+    };
+    let Some((node_id, access)) = target else {
+        return false;
+    };
+    let status = env.address_space.read().check_value_readable(&node_id, &access);
     let mut st = sub.state.lock();
     let Some(item) = st.items.get_mut(&item_id) else {
         return false;
@@ -725,8 +820,11 @@ fn on_watch(sub: &Subscription, item_id: u32, generation: u64, rx: &watch::Recei
     if item.generation != generation {
         return false;
     }
-    let raw = rx.borrow().clone();
-    let dv = item.watch_value(raw);
+    let dv = if status.is_good() {
+        item.watch_value(rx.borrow().clone())
+    } else {
+        DataValue::from_status(status)
+    };
     item.on_sample(dv);
     true
 }
@@ -805,6 +903,7 @@ async fn publish_tick(sub: &Arc<Subscription>, env: &SubscriptionEnv) -> bool {
         if owner.queue.has_requests() {
             st.lifetime_counter = 0;
         } else {
+            sub.counters.late_publish_request.add(1);
             st.lifetime_counter = st.lifetime_counter.saturating_add(1);
         }
         if st.lifetime_counter >= st.params.lifetime_count {
@@ -832,7 +931,7 @@ async fn publish_tick(sub: &Arc<Subscription>, env: &SubscriptionEnv) -> bool {
         owner.flush_ready().await;
         return false;
     }
-    send_all(sub.id, outgoing).await;
+    send_all(sub, outgoing).await;
     true
 }
 
@@ -846,11 +945,13 @@ async fn publish_now(sub: &Arc<Subscription>) {
         }
         st.produce(&owner.queue, true)
     };
-    send_all(sub.id, outgoing).await;
+    send_all(sub, outgoing).await;
 }
 
-async fn send_all(id: u32, outgoing: Vec<Outgoing>) {
+async fn send_all(sub: &Subscription, outgoing: Vec<Outgoing>) {
+    let id = sub.id;
     for o in outgoing {
+        sub.counters.count_message(&o.message);
         o.request.deliver(id, o.available, o.more, o.message).await;
     }
 }

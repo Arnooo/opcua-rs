@@ -153,6 +153,8 @@ pub(crate) async fn call(inner: &Arc<ServerInner>, session: &Session, r: CallReq
             }
         });
     }
+    // a method may have changed the roles (AddIdentity, RemoveRole...)
+    crate::access::refresh_roles(inner);
     CallResponse {
         response_header: ResponseHeader::new(&h, StatusCode::GOOD),
         results: Some(results),
