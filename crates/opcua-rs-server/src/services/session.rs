@@ -594,7 +594,7 @@ pub(crate) async fn activate_session(
     let role_claims = access::role_claims(inner, &identity, subject, info);
     let requested_policy = read_ecdh_policy_uri(&h.additional_header, &inner.decoding);
     let user_changed = previous.as_ref().is_some_and(|p| *p != identity);
-    let (access, weaker, key_header) = {
+    let (weaker, key_header) = {
         // the roles are resolved and stored under the address space lock: a concurrent change
         // of the role configuration is seen either here or by `access::refresh_roles`
         let space = inner.address_space.read();
@@ -614,7 +614,7 @@ pub(crate) async fn activate_session(
         st.activated = true;
         st.identity = Some(identity.clone());
         st.server_nonce = new_nonce.clone();
-        st.access = access.clone();
+        st.access = access;
         st.role_claims = role_claims;
         st.extra_roles = extra_roles;
         if let Some(l) = r.locale_ids.filter(|l| !l.is_empty()) {
@@ -633,7 +633,7 @@ pub(crate) async fn activate_session(
             inner.identities.for_policy(info.policy),
             requested_policy.as_ref(),
         );
-        (access, weaker, key_header)
+        (weaker, key_header)
     };
     if inner.sessions.get(&h.authentication_token).is_none() {
         // closed or evicted while the user token was being checked
@@ -648,10 +648,8 @@ pub(crate) async fn activate_session(
         // browse results computed for the previous user
         session.continuation_points.lock().clear();
     }
-    for sub in session.subscriptions.all() {
-        // values read for another user, or for a better protected channel, are not delivered
-        sub.set_access(&inner.env, access.clone(), user_changed || weaker);
-    }
+    // values read for another user, or for a better protected channel, are not delivered
+    session.propagate_access(&inner.env, user_changed || weaker);
     crate::diagnostics::add_session(inner, &session);
     session.touch();
     tracing::info!(

@@ -13,7 +13,7 @@ use parking_lot::{Mutex, RwLock};
 use crate::auth::SessionIdentity;
 use crate::diagnostics::ServiceCounters;
 use crate::identities::UserTokenKey;
-use crate::subscription::SessionSubscriptions;
+use crate::subscription::{SessionSubscriptions, SubscriptionEnv};
 
 /// Mutable part of a session.
 #[derive(Debug)]
@@ -68,6 +68,8 @@ pub(crate) struct Session {
     pub counters: ServiceCounters,
     last_activity: Mutex<(Instant, DateTime)>,
     pub state: Mutex<SessionState>,
+    /// Serializes the propagation of the access context to the subscriptions.
+    access_sync: Mutex<()>,
     pub continuation_points: Mutex<VecDeque<ContinuationPoint>>,
     pub subscriptions: Arc<SessionSubscriptions>,
 }
@@ -94,6 +96,7 @@ impl Session {
             counters: ServiceCounters::default(),
             last_activity: Mutex::new((Instant::now(), DateTime::now())),
             state: Mutex::new(state),
+            access_sync: Mutex::new(()),
             continuation_points: Mutex::new(VecDeque::new()),
             subscriptions: SessionSubscriptions::new(),
         }
@@ -119,6 +122,19 @@ impl Session {
     /// Time of the last request.
     pub fn last_contact(&self) -> DateTime {
         self.last_activity.lock().1
+    }
+
+    /// Gives the current access context of the session to its subscriptions (see
+    /// [`Subscription::set_access`](crate::subscription::Subscription::set_access)). The
+    /// context is read here, under a lock: when an activation and a role change propagate at
+    /// the same time, the last one to run always applies the latest context, never an older
+    /// one computed for a previous user.
+    pub fn propagate_access(&self, env: &SubscriptionEnv, forget: bool) {
+        let _guard = self.access_sync.lock();
+        let access = self.access();
+        for sub in self.subscriptions.all() {
+            sub.set_access(env, access.clone(), forget);
+        }
     }
 
     pub fn access(&self) -> AccessContext {

@@ -37,6 +37,9 @@ use crate::server::ServerInner;
 use crate::session::Session;
 use crate::subscription::Subscription;
 
+/// Browse name of a field node and the value of the field.
+type Field<T> = (&'static str, fn(&T) -> Variant);
+
 /// A 32-bit diagnostic counter (wraps, as the specification allows).
 #[derive(Debug, Default)]
 pub(crate) struct Counter(AtomicU32);
@@ -87,7 +90,7 @@ macro_rules! services {
         }
 
         /// Fields of `SessionDiagnosticsDataType` holding a service counter.
-        const COUNTER_FIELDS: &[(&str, fn(&SessionDiagnosticsDataType) -> Variant)] = &[
+        const COUNTER_FIELDS: &[Field<SessionDiagnosticsDataType>] = &[
             $((concat!(stringify!($service), "Count"), |d| structure(d.$field.clone())),)*
         ];
     };
@@ -316,7 +319,7 @@ fn session_subscriptions(s: &Session) -> Vec<SubscriptionDiagnosticsDataType> {
 }
 
 /// Fields of `SessionDiagnosticsDataType` that are not service counters.
-const SESSION_FIELDS: &[(&str, fn(&SessionDiagnosticsDataType) -> Variant)] = &[
+const SESSION_FIELDS: &[Field<SessionDiagnosticsDataType>] = &[
     ("SessionId", |d| d.session_id.clone().into()),
     ("SessionName", |d| Variant::String(d.session_name.clone())),
     ("ClientDescription", |d| structure(d.client_description.clone())),
@@ -350,7 +353,7 @@ const SESSION_FIELDS: &[(&str, fn(&SessionDiagnosticsDataType) -> Variant)] = &[
     }),
 ];
 
-const SECURITY_FIELDS: &[(&str, fn(&SessionSecurityDiagnosticsDataType) -> Variant)] = &[
+const SECURITY_FIELDS: &[Field<SessionSecurityDiagnosticsDataType>] = &[
     ("SessionId", |d| d.session_id.clone().into()),
     ("ClientUserIdOfSession", |d| {
         Variant::String(d.client_user_id_of_session.clone())

@@ -1,6 +1,8 @@
 //! Negative tests of the access control: roles, AccessRestrictions, session isolation,
 //! diagnostics, channel binding, memory budget.
 
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+
 mod common;
 
 use common::{MessageSecurityMode, *};

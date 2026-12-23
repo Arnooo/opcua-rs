@@ -109,7 +109,7 @@ pub(crate) fn access_context(
 /// (AddIdentity, RemoveIdentity, RemoveRole...): a revoked role stops applying to the current
 /// sessions and their subscriptions. Cheap when nothing changed.
 pub(crate) fn refresh_roles(inner: &ServerInner) {
-    let changed: Vec<(Arc<Session>, AccessContext)> = {
+    let changed: Vec<Arc<Session>> = {
         let space = inner.address_space.read();
         let revision = space.role_revision();
         if inner.role_revision.swap(revision, Ordering::AcqRel) == revision {
@@ -119,26 +119,25 @@ pub(crate) fn refresh_roles(inner: &ServerInner) {
             .sessions
             .all()
             .into_iter()
-            .filter_map(|session| {
-                let ctx = {
+            .filter(|session| {
+                {
                     let mut st = session.state.lock();
-                    let identity = st.identity.as_ref().filter(|_| st.activated)?;
+                    let Some(identity) = st.identity.as_ref().filter(|_| st.activated) else {
+                        return false;
+                    };
                     let ctx = access_context(&space, identity, &st.role_claims, &st.extra_roles, st.mode);
                     if ctx == st.access {
-                        return None;
+                        return false;
                     }
-                    st.access = ctx.clone();
-                    ctx
-                };
-                Some((session, ctx))
+                    st.access = ctx;
+                }
+                true
             })
             .collect()
     };
-    for (session, ctx) in changed {
+    for session in changed {
         tracing::info!(session = %session.session_id, "session roles changed");
-        for sub in session.subscriptions.all() {
-            sub.set_access(&inner.env, ctx.clone(), false);
-        }
+        session.propagate_access(&inner.env, false);
     }
 }
 

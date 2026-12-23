@@ -347,6 +347,8 @@ pub(crate) struct SubState {
     pub new_watchers: Vec<WatchRegistration>,
     pub sampling_dirty: bool,
     pub access: AccessContext,
+    /// Changes with `access`: values read with an older context are discarded.
+    pub access_epoch: u64,
     pub max_retransmission: usize,
 }
 
@@ -563,6 +565,7 @@ impl Subscription {
                 new_watchers: Vec::new(),
                 sampling_dirty: false,
                 access,
+                access_epoch: 0,
                 max_retransmission: env.limits.max_retransmission_queue,
             }),
             wake: Notify::new(),
@@ -597,12 +600,14 @@ impl Subscription {
     /// Republish were read for another user or for a better protected channel: they are
     /// dropped and the current values are sent.
     pub fn set_access(&self, env: &SubscriptionEnv, access: AccessContext, forget: bool) {
-        let targets: Vec<(u32, u64, ReadValueId)> = {
+        let (targets, epoch): (Vec<(u32, u64, ReadValueId)>, u64) = {
             let mut st = self.state.lock();
             if st.access == access && !forget {
                 return;
             }
             st.access = access.clone();
+            st.access_epoch = st.access_epoch.wrapping_add(1);
+            let epoch = st.access_epoch;
             if forget {
                 st.retransmission.clear();
                 for item in st.items.values_mut() {
@@ -610,7 +615,8 @@ impl Subscription {
                     item.last_value = None;
                 }
             }
-            st.items
+            let targets = st
+                .items
                 .values()
                 .filter(|i| i.mode != MonitoringMode::Disabled && i.attribute != AttributeId::EventNotifier)
                 .map(|i| {
@@ -622,7 +628,8 @@ impl Subscription {
                     };
                     (i.id, i.generation, id)
                 })
-                .collect()
+                .collect();
+            (targets, epoch)
         };
         let values: Vec<(u32, u64, DataValue)> = {
             let space = env.address_space.read();
@@ -634,6 +641,9 @@ impl Subscription {
         };
         {
             let mut st = self.state.lock();
+            if st.access_epoch != epoch {
+                return; // changed again meanwhile: the other call samples the items
+            }
             for (id, generation, dv) in values {
                 if let Some(item) = st.items.get_mut(&id)
                     && item.generation == generation
@@ -807,18 +817,23 @@ fn on_watch(
         st.items
             .get(&item_id)
             .filter(|i| i.generation == generation)
-            .map(|i| (i.node_id.clone(), st.access.clone()))
+            .map(|i| (i.node_id.clone(), st.access.clone(), st.access_epoch))
     };
-    let Some((node_id, access)) = target else {
+    let Some((node_id, access, epoch)) = target else {
         return false;
     };
     let status = env.address_space.read().check_value_readable(&node_id, &access);
     let mut st = sub.state.lock();
+    let epoch_now = st.access_epoch;
     let Some(item) = st.items.get_mut(&item_id) else {
         return false;
     };
     if item.generation != generation {
         return false;
+    }
+    if epoch_now != epoch {
+        // checked for the previous user: `set_access` samples the item for the new one
+        return true;
     }
     let dv = if status.is_good() {
         item.watch_value(rx.borrow().clone())
@@ -845,7 +860,7 @@ fn sample_due(sub: &Subscription, env: &SubscriptionEnv, groups: &mut BTreeMap<u
         return;
     }
     // what to read, without holding the subscription lock while reading
-    let (targets, ctx) = {
+    let (targets, ctx, epoch) = {
         let st = sub.state.lock();
         let targets: Vec<_> = due
             .iter()
@@ -862,7 +877,7 @@ fn sample_due(sub: &Subscription, env: &SubscriptionEnv, groups: &mut BTreeMap<u
                 )
             })
             .collect();
-        (targets, st.access.clone())
+        (targets, st.access.clone(), st.access_epoch)
     };
     let values: Vec<(u32, u64, DataValue)> = {
         let space = env.address_space.read();
@@ -884,6 +899,9 @@ fn sample_due(sub: &Subscription, env: &SubscriptionEnv, groups: &mut BTreeMap<u
             .collect()
     };
     let mut st = sub.state.lock();
+    if st.access_epoch != epoch {
+        return; // read for the previous user
+    }
     for (id, generation, dv) in values {
         if let Some(item) = st.items.get_mut(&id)
             && item.generation == generation

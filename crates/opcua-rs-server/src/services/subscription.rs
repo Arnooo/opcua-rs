@@ -58,6 +58,8 @@ pub(crate) fn create_subscription(
     let id = inner.next_subscription_id.fetch_add(1, Ordering::Relaxed);
     let sub = Subscription::start(id, params, session.access(), &session.subscriptions, &inner.env);
     session.subscriptions.subscriptions.lock().insert(id, sub);
+    // the roles or the user may have changed since the context was read
+    session.propagate_access(&inner.env, false);
     tracing::debug!(
         subscription_id = id,
         interval_ms = params.interval_ms(),
@@ -276,6 +278,7 @@ pub(crate) async fn transfer_subscriptions(
         }
         let weaker = crate::access::is_weaker(access.channel, sub.state.lock().access.channel);
         sub.set_access(&inner.env, access.clone(), weaker);
+        session.propagate_access(&inner.env, false);
         let available = {
             let mut st = sub.state.lock();
             if r.send_initial_values {
@@ -535,9 +538,9 @@ pub(crate) fn create_monitored_items(
     if r.timestamps_to_return == TimestampsToReturn::Invalid {
         return fault(h, StatusCode::BAD_TIMESTAMPS_TO_RETURN_INVALID);
     }
-    let (publishing_ms, ctx) = {
+    let (publishing_ms, ctx, access_epoch) = {
         let st = sub.state.lock();
-        (st.params.interval_ms(), st.access.clone())
+        (st.params.interval_ms(), st.access.clone(), st.access_epoch)
     };
     let prepared: Vec<Result<NewItem, StatusCode>> = {
         let space = inner.address_space.read();
@@ -616,6 +619,11 @@ pub(crate) fn create_monitored_items(
         }
         results
     };
+    // the user changed while the initial values were read for the previous one
+    let user_changed = sub.state.lock().access_epoch != access_epoch;
+    if user_changed {
+        session.propagate_access(&inner.env, true);
+    }
     // release the unused reservations
     inner.metrics.monitored_items_removed(reserved);
     let _ = used;
