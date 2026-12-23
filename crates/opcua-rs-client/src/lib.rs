@@ -53,6 +53,7 @@ mod client;
 mod config;
 pub mod endpoint;
 mod error;
+mod history;
 pub mod identity;
 pub mod path;
 pub mod sequence;
@@ -63,6 +64,7 @@ mod subscription;
 pub use client::Client;
 pub use config::{ClientBuilder, ClientConfig, IdentityToken, ReconnectPolicy, SecurityChoice};
 pub use error::{ClientError, ClientResult};
+pub use history::{HistoryRange, HistoryValues, ModifiedHistoryValue, ProcessedRead};
 pub use session::{Session, SessionEvent};
 pub use stream::{DataChange, DataChangeStream, MonitoredItemHandle};
 pub use subscription::{

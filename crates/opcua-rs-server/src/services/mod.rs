@@ -2,6 +2,7 @@
 
 mod attribute;
 mod discovery;
+mod history;
 mod method;
 mod session;
 mod subscription;
@@ -93,6 +94,8 @@ async fn dispatch(
         ServiceRequest::RegisterNodes(r) => view::register_nodes(inner, &r),
         ServiceRequest::UnregisterNodes(r) => view::unregister_nodes(inner, &r),
         ServiceRequest::Call(r) => method::call(inner, &session, *r).await,
+        ServiceRequest::HistoryRead(r) => history::read(inner, &session, *r).await,
+        ServiceRequest::HistoryUpdate(r) => history::update(inner, &session, *r).await,
         ServiceRequest::CreateSubscription(r) => subscription::create_subscription(inner, &session, &r),
         ServiceRequest::ModifySubscription(r) => subscription::modify_subscription(inner, &session, &r),
         ServiceRequest::SetPublishingMode(r) => subscription::set_publishing_mode(&session, &r),

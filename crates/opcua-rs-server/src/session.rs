@@ -46,6 +46,7 @@ pub(crate) struct Session {
     pub state: Mutex<SessionState>,
     pub continuation_points: Mutex<VecDeque<ContinuationPoint>>,
     pub subscriptions: Arc<SessionSubscriptions>,
+    pub history: crate::history::HistoryContinuationPoints,
 }
 
 impl Session {
@@ -68,6 +69,7 @@ impl Session {
             state: Mutex::new(state),
             continuation_points: Mutex::new(VecDeque::new()),
             subscriptions: SessionSubscriptions::new(),
+            history: Default::default(),
         }
     }
 

@@ -51,6 +51,7 @@ mod address_space;
 mod builder;
 pub mod dynamic;
 mod error;
+mod history;
 mod ids;
 mod instantiate;
 mod node;
@@ -67,6 +68,7 @@ mod xml;
 pub use address_space::AddressSpace;
 pub use builder::{MethodOptions, NamespaceBuilder, ObjectOptions, VariableOptions};
 pub use error::AddressSpaceError;
+pub use history::ValueObserver;
 pub use ids::OPC_UA_NAMESPACE;
 pub use instantiate::{
     InstantiateOptions, MAX_INSTANTIATE_DEPTH, MAX_INSTANTIATE_NODES, ModellingRule, NodeIdStrategy,

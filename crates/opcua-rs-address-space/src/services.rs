@@ -226,7 +226,7 @@ impl AddressSpace {
     /// Access level and user access level, the latter also masked by the role permissions
     /// (Read => CurrentRead, Write => CurrentWrite, ReadHistory => HistoryRead,
     /// Insert/Modify/DeleteHistory => HistoryWrite) when RolePermissions apply.
-    fn user_access(
+    pub(crate) fn user_access(
         &self,
         node: &Node,
         v: &VariableAttributes,
