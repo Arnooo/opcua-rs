@@ -60,7 +60,7 @@ proptest = "1"
 # history back end of opcua-rs-history (feature `sqlite`), SQLite compiled in. At least 0.41 (SQLite
 # 3.54, RUSTSEC-2026-0459), which needs Rust 1.89: the feature is off by default, the rest of the
 # workspace keeps the 1.88 MSRV.
-rusqlite = { version = "0.41.1", default-features = false, features = ["bundled"] }
+rusqlite = { version = "0.41.1", default-features = false, features = ["bundled", "cache"] }
 criterion = "0.5"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 

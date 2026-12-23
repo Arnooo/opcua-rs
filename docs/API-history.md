@@ -251,7 +251,20 @@ value, timestamp and status is compared.
 `cargo bench -p opcua-rs-history --features sqlite`, 1 M Double values, one core of a shared
 VPS (orders of magnitude):
 
-BENCH_TABLE
+| | Memory | SQLite (file, WAL) |
+|---|---|---|
+| Append 1 M values, batches of 1 000 | 0.35 s (2.8 M/s) | 1.9 s (520 k/s) |
+| Read 1 M raw values, pages of 10 000 | 66 ms (15 M/s) | 266 ms (3.8 M/s) |
+| Read 1 000 values in the middle | 38 µs | 267 µs |
+
+| Aggregate over 1 M values, 1 000 intervals | Time |
+|---|---|
+| DurationGood | 10 ms |
+| TimeAverage | 12 ms |
+| StandardDeviationSample | 13 ms |
+| Average | 13 ms |
+| Minimum | 23 ms |
+| TimeAverage2 | 34 ms |
 
 ## Limitations
 
