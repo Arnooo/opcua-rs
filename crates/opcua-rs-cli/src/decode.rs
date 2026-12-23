@@ -39,6 +39,9 @@ const MAX_CHANNELS: usize = 1_000;
 /// Longest hexadecimal extract shown.
 const MAX_HEX: usize = 64;
 
+/// Characters of the text of all the bodies: the text is much larger than the messages.
+const MAX_TEXT: usize = 64 * 1024 * 1024;
+
 /// Options of [`decode`].
 #[derive(Debug, Clone)]
 pub struct DecodeOptions {
@@ -243,7 +246,7 @@ fn u32_at(data: &[u8], offset: usize) -> Option<u32> {
 }
 
 /// Decodes a service (type id and body).
-fn service(body: &[u8], options: &DecodeOptions, packet: &mut Packet) -> Result<(), String> {
+fn service(body: &[u8], max_text: usize, packet: &mut Packet) -> Result<(), String> {
     let limits = limits();
     let mut dec = Decoder::new(body, &limits);
     let id: opcua_rs_types::NodeId = dec.decode().map_err(|e| e.to_string())?;
@@ -255,16 +258,16 @@ fn service(body: &[u8], options: &DecodeOptions, packet: &mut Packet) -> Result<
     let (text, full) = if name.ends_with("Request") {
         packet.service = Some(name.to_owned());
         let m = ServiceRequest::decode_with_type_id(&mut dec).map_err(|e| e.to_string())?;
-        pretty(&m, options.max_body)
+        pretty(&m, max_text)
     } else {
         packet.service = Some(name.to_owned());
         let m = ServiceResponse::decode_with_type_id(&mut dec).map_err(|e| e.to_string())?;
-        pretty(&m, options.max_body)
+        pretty(&m, max_text)
     };
     packet.body = Some(text);
     let rest = dec.remaining();
     packet.note = match (full, rest) {
-        (true, _) => Some("the body is longer (--max-body)".into()),
+        (true, _) => Some("the body is longer (--max-body, or the limit for the whole input)".into()),
         (_, 0) => None,
         (_, n) => Some(format!(
             "{n} bytes after the service: {} (a signature?)",
@@ -277,9 +280,16 @@ fn service(body: &[u8], options: &DecodeOptions, packet: &mut Packet) -> Result<
 #[derive(Default)]
 struct Channels {
     assemblers: HashMap<u32, ChunkAssembler>,
+    /// Characters of the bodies so far.
+    text: usize,
 }
 
 impl Channels {
+    /// Characters left for the next body.
+    fn max_text(&self, options: &DecodeOptions) -> usize {
+        options.max_body.min(MAX_TEXT.saturating_sub(self.text))
+    }
+
     fn push(
         &mut self,
         channel: u32,
@@ -392,7 +402,9 @@ fn secure(chunk: &[u8], header: &MessageHeader, o: &DecodeOptions, channels: &mu
         p.headers.extend(sequence_header);
         return;
     }
-    match service(&complete, o, p) {
+    let result = service(&complete, channels.max_text(o), p);
+    channels.text += p.body.as_ref().map_or(0, String::len);
+    match result {
         Ok(()) => p.headers.extend(sequence_header),
         Err(e) if p.service.is_some() => {
             p.headers.extend(sequence_header);
@@ -475,7 +487,7 @@ pub fn decode(bytes: &[u8], options: &DecodeOptions) -> Vec<Packet> {
             Ok(h) => h,
             Err(e) => {
                 // a service alone
-                if offset == 0 && service(rest, options, &mut p).is_ok() {
+                if offset == 0 && service(rest, channels.max_text(options), &mut p).is_ok() {
                     p.kind = "SERVICE".into();
                 } else {
                     p.service = None;
@@ -657,6 +669,27 @@ mod tests {
         let p = decode(&request(), &o);
         assert_eq!(p[0].body.as_ref().unwrap().len(), 50);
         assert!(p[0].note.as_ref().unwrap().contains("--max-body"));
+    }
+
+    /// A null value takes one byte in a message, and several lines of text.
+    #[test]
+    fn total_text_is_bounded() {
+        use opcua_rs_types::{DataValue, ReadResponse};
+        let m = ServiceResponse::from(ReadResponse {
+            results: Some(vec![DataValue::default(); 1_000]),
+            ..Default::default()
+        });
+        let mut body = Vec::new();
+        m.encode_with_type_id(&mut body).unwrap();
+        let mut stream = Vec::new();
+        for i in 0..1_500 {
+            stream.extend(chunk(b"MSGF", &body, i));
+        }
+        let p = decode(&stream, &DecodeOptions::default());
+        assert_eq!(p.len(), 1_500);
+        let text: usize = p.iter().filter_map(|p| p.body.as_ref()).map(String::len).sum();
+        assert!(text <= MAX_TEXT, "{text}");
+        assert!(p[1_499].service.is_some() && p[1_499].note.is_some());
     }
 
     #[test]
