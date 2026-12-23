@@ -48,6 +48,8 @@ pub struct AddressSpace {
     /// Enforce the RolePermissions of namespace 0 nodes (off by default, see
     /// [`set_enforce_standard_role_permissions`](Self::set_enforce_standard_role_permissions)).
     pub(crate) enforce_ns0_role_permissions: bool,
+    /// Incremented when the configuration of a role changes.
+    pub(crate) role_revision: u64,
 }
 
 impl fmt::Debug for AddressSpace {
@@ -78,6 +80,7 @@ impl AddressSpace {
             security: NodeMap::default(),
             default_role_permissions: HashMap::new(),
             enforce_ns0_role_permissions: false,
+            role_revision: 0,
         }
     }
 
@@ -305,6 +308,7 @@ impl AddressSpace {
     /// (node-opcua `namespace.deleteNode` deletes the node itself; delete children first if
     /// needed, e.g. with [`delete_node_recursive`](Self::delete_node_recursive)).
     pub fn delete_node(&mut self, id: &NodeId) -> Result<(), AddressSpaceError> {
+        self.note_role_deleted(id);
         let node = self
             .nodes
             .remove(id)

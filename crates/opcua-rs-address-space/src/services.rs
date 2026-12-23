@@ -305,6 +305,10 @@ impl AddressSpace {
             Ok(r) => r,
             Err(s) => return DataValue::from_status(s),
         };
+        let browse_like = !matches!(attribute, AttributeId::Value | AttributeId::RolePermissions);
+        if let Err(s) = self.check_channel_access(id, ctx, browse_like) {
+            return DataValue::from_status(s);
+        }
         if attribute != AttributeId::Value {
             if !data_encoding.is_null() {
                 return DataValue::from_status(StatusCode::BAD_DATA_ENCODING_INVALID);
@@ -490,6 +494,9 @@ impl AddressSpace {
         let Some(node) = self.nodes.get(id) else {
             return StatusCode::BAD_NODE_ID_UNKNOWN;
         };
+        if let Err(s) = self.check_channel_access(id, ctx, false) {
+            return s;
+        }
         let range = match IndexRange::from_option(index_range) {
             Ok(r) => r,
             Err(s) => return s,
@@ -754,11 +761,7 @@ impl AddressSpace {
             .get(&desc.node_id)
             .ok_or(StatusCode::BAD_NODE_ID_UNKNOWN)?;
         let check_browse = self.has_any_role_permissions();
-        if check_browse
-            && self
-                .enforced_permissions(&desc.node_id, ctx)
-                .is_some_and(|p| !p.contains(PermissionType::BROWSE))
-        {
+        if check_browse && !self.is_browsable(&desc.node_id, ctx) {
             return Err(StatusCode::BAD_NODE_ID_UNKNOWN);
         }
         let (fwd, inv) = match desc.browse_direction {
@@ -791,11 +794,7 @@ impl AddressSpace {
                     continue;
                 }
             }
-            if check_browse
-                && self
-                    .enforced_permissions(&r.target, ctx)
-                    .is_some_and(|p| !p.contains(PermissionType::BROWSE))
-            {
+            if check_browse && !self.is_browsable(&r.target, ctx) {
                 continue;
             }
             let target = self.nodes.get(&r.target);
@@ -846,12 +845,28 @@ impl AddressSpace {
     /// `BadBrowseNameInvalid` (null target name), `BadNoMatch`. Every target lies in this
     /// address space, so `remaining_path_index` is always `u32::MAX`. A null reference type
     /// in an element matches every reference.
+    ///
+    /// No permission is checked: services use
+    /// [`translate_browse_path_for`](Self::translate_browse_path_for).
     pub fn translate_browse_path(&self, path: &BrowsePath) -> BrowsePathResult {
+        self.translate(path, None)
+    }
+
+    /// [`translate_browse_path`](Self::translate_browse_path) with the caller's permissions:
+    /// nodes without the Browse permission (or whose AccessRestrictions hide them from the
+    /// channel) are treated as if they did not exist — `BadNodeIdUnknown` for the starting
+    /// node, `BadNoMatch` when no visible target remains.
+    pub fn translate_browse_path_for(&self, path: &BrowsePath, ctx: &AccessContext) -> BrowsePathResult {
+        self.translate(path, self.has_any_role_permissions().then_some(ctx))
+    }
+
+    fn translate(&self, path: &BrowsePath, ctx: Option<&AccessContext>) -> BrowsePathResult {
+        let visible = |id: &NodeId| ctx.is_none_or(|c| self.is_browsable(id, c));
         let fail = |s: StatusCode| BrowsePathResult {
             status_code: s,
             targets: None,
         };
-        if !self.nodes.contains_key(&path.starting_node) {
+        if !self.nodes.contains_key(&path.starting_node) || !visible(&path.starting_node) {
             return fail(StatusCode::BAD_NODE_ID_UNKNOWN);
         }
         let elements = path.relative_path.elements.as_deref().unwrap_or_default();
@@ -891,6 +906,7 @@ impl AddressSpace {
                         .get(&r.target)
                         .is_some_and(|t| t.browse_name == e.target_name)
                         && !next.contains(&r.target)
+                        && visible(&r.target)
                     {
                         next.push(r.target.clone());
                         if next.len() >= MAX_PATH_FANOUT {
@@ -981,6 +997,8 @@ impl AddressSpace {
         if !ctx.user_is_admin && !m.user_executable {
             return Err(StatusCode::BAD_USER_ACCESS_DENIED);
         }
+        self.check_channel_access(object_id, ctx, false)?;
+        self.check_channel_access(method_id, ctx, false)?;
         let denied = |id: &NodeId| {
             self.enforced_permissions(id, ctx)
                 .is_some_and(|p| !p.contains(PermissionType::CALL))

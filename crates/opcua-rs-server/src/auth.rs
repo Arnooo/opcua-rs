@@ -60,6 +60,7 @@ impl SessionIdentity {
             SessionIdentity::UserName(u) | SessionIdentity::Certificate(u, _) => AccessContext {
                 user_is_admin: u.is_admin,
                 user_name: Some(u.name.clone()),
+                ..AccessContext::default()
             },
         }
     }

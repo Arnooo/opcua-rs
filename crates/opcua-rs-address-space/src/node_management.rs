@@ -287,7 +287,9 @@ impl AddressSpace {
             (_, Some(_)) => return Err(StatusCode::BAD_TYPE_DEFINITION_INVALID),
             (_, None) => {}
         }
-        if !self.has_permission(&parent, ctx, PermissionType::ADD_NODE) {
+        if !self.has_permission(&parent, ctx, PermissionType::ADD_NODE)
+            || (self.is_role_configuration(&parent) && !self.is_security_admin(ctx))
+        {
             return Err(StatusCode::BAD_USER_ACCESS_DENIED);
         }
         let ns = match &requested {
@@ -691,6 +693,7 @@ impl AddressSpace {
         if !self.has_permission(source, ctx, PermissionType::ADD_REFERENCE) {
             return Err(StatusCode::BAD_USER_ACCESS_DENIED);
         }
+        self.check_role_configuration(&[source, &target], ctx)?;
         if source.namespace == 0 && target.namespace == 0 {
             return Err(StatusCode::BAD_USER_ACCESS_DENIED);
         }
@@ -729,6 +732,7 @@ impl AddressSpace {
         if id.namespace == 0 || !self.has_permission(id, ctx, PermissionType::DELETE_NODE) {
             return Err(StatusCode::BAD_USER_ACCESS_DENIED);
         }
+        self.check_role_configuration(&[id], ctx)?;
         if item.delete_target_references {
             return self.delete_node_recursive(id).map_err(|e| e.status_code());
         }
@@ -757,6 +761,7 @@ impl AddressSpace {
                 let _ = self.delete_node_recursive(&c);
             }
         }
+        self.note_role_deleted(id);
         let Some(node) = self.nodes.remove(id) else {
             return Ok(());
         };
@@ -775,6 +780,17 @@ impl AddressSpace {
         self.watchers.get_mut().remove(id);
         self.security.remove(id);
         Ok(())
+    }
+
+    /// The RoleSet, its roles and their properties decide who is an administrator: only a
+    /// SecurityAdmin may change their structure (a ConfigureAdmin could otherwise grant
+    /// itself more roles through node management).
+    fn check_role_configuration(&self, ids: &[&NodeId], ctx: &AccessContext) -> Result<(), StatusCode> {
+        if ids.iter().any(|id| self.is_role_configuration(id)) && !self.is_security_admin(ctx) {
+            Err(StatusCode::BAD_USER_ACCESS_DENIED)
+        } else {
+            Ok(())
+        }
     }
 
     // ----------------------------------------------------------------- DeleteReferences
@@ -823,6 +839,7 @@ impl AddressSpace {
         {
             return Err(StatusCode::BAD_USER_ACCESS_DENIED);
         }
+        self.check_role_configuration(&[source, &target], ctx)?;
         if item.delete_bidirectional {
             return if self.delete_reference(source, rt, &target, item.is_forward) {
                 Ok(())

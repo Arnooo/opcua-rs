@@ -363,6 +363,7 @@ fn add_nodes_validation() {
         AccessContext {
             user_is_admin: false,
             user_name: Some("joe".into()),
+            ..Default::default()
         },
     ] {
         assert_eq!(
@@ -379,6 +380,7 @@ fn add_nodes_validation() {
     let joe = AccessContext {
         user_is_admin: false,
         user_name: Some("joe".into()),
+        ..Default::default()
     };
     assert_eq!(one(&mut s, ok, &joe).status_code, StatusCode::GOOD);
     // too many operations

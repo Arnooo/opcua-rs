@@ -72,9 +72,9 @@ pub use instantiate::{
     InstantiateOptions, MAX_INSTANTIATE_DEPTH, MAX_INSTANTIATE_NODES, ModellingRule, NodeIdStrategy,
 };
 pub use node::{
-    AccessContext, DataTypeAttributes, MethodAttributes, MethodContext, MethodHandler, Node, NodeKind,
-    ObjectAttributes, ObjectTypeAttributes, Reference, ReferenceTypeAttributes, ValueGetter, ValueSetter,
-    VariableAttributes, VariableTypeAttributes, VariableValue, ViewAttributes,
+    AccessContext, ChannelProtection, DataTypeAttributes, MethodAttributes, MethodContext, MethodHandler,
+    Node, NodeKind, ObjectAttributes, ObjectTypeAttributes, Reference, ReferenceTypeAttributes, ValueGetter,
+    ValueSetter, VariableAttributes, VariableTypeAttributes, VariableValue, ViewAttributes,
 };
 pub use range::IndexRange;
 pub use relative_path::parse_relative_path;
