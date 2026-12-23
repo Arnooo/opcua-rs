@@ -218,7 +218,7 @@ async fn only_receivable_events_are_returned() {
     // the permission to read the history of the notifier
     let entry = |role: WellKnownRole| RolePermissionType {
         role_id: role.into(),
-        permissions: PermissionType(0xffff_ffff & !PermissionType::READ_HISTORY.0),
+        permissions: PermissionType(!PermissionType::READ_HISTORY.0),
     };
     f.handle
         .address_space()

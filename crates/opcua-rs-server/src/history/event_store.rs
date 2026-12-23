@@ -440,7 +440,6 @@ impl HistoryManager {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
     use super::*;
 
     #[test]
@@ -450,7 +449,7 @@ mod tests {
             remaining: 7,
         };
         assert_eq!(Position::decode(&p.encode()), Some(p));
-        assert_eq!(Position::decode(&p.encode()[..19]), None);
+        assert_eq!(Position::decode(&[0; 19]), None);
         assert_eq!(Position::decode(&[0; 21]), None);
         assert_eq!(Position::decode(&[]), None);
     }
