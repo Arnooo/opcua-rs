@@ -1,12 +1,14 @@
 // Discovery servers, opcua-rs <-> node-opcua.
 //
-//   cargo build -p opcua-rs-discovery --bins --examples        # repository root
+//   cargo build -p opcua-rs-discovery --features mdns --bins --examples        # repository root
 //   cd tests/interop && npm ci && node scenarios/discovery/run.mjs
 //
 // * rust-lds: a node-opcua server and an opcua-rs server register with opcua-rs-lds
 // * node-lds: the same servers register with node-opcua's OPCUADiscoveryServer
 //
-// In each one, both clients list the servers (FindServers, FindServersOnNetwork), then the
+// * mdns: both discovery servers find each other with mDNS (skipped without the feature mdns)
+//
+// In the first two, both clients list the servers (FindServers, FindServersOnNetwork), then the
 // servers stop and must be unregistered.
 //
 // node-opcua's discovery server sends multicast packets (mDNS) on every interface: the script
@@ -217,12 +219,35 @@ const scenarios = {
             pki, /^SERVER urn:localhost:node-lds ".*" DiscoveryServer/);
     },
 };
+scenarios.mdns = async () => {
+    console.log("[discovery] mdns");
+    const [a, b] = [`opc.tcp://localhost:${await freePort()}`, `opc.tcp://localhost:${await freePort()}`];
+    const rust = start("rust-lds", lds, ["--url", a, "--pki", path.join(tmp, "mdns", "rust"), "--mdns", "127.0.0.1"]);
+    await until("rust-lds", () => /READY/.test(rust.lines) || rust.exitCode !== null);
+    if (/without the feature mdns/.test(rust.lines)) {
+        results.push(["mdns", "opcua-rs-lds built without the feature mdns", "SKIP"]);
+        return;
+    }
+    const other = node("node-lds", "node_lds.mjs", [], { PORT: b.split(":").pop(), PKI_DIR: path.join(tmp, "mdns", "node") });
+    await line(other, /READY/);
+    const [portA, portB] = [a, b].map((u) => u.split(":").pop());
+    const sees = (url, regexp) => until(`${regexp} at ${url}`, async () => (await list("rust", url)).some((l) => regexp.test(l)), 20_000);
+    await check("mdns", "opcua-rs-lds finds the node-opcua discovery server", () =>
+        sees(a, new RegExp(`^NETWORK \\d+ "urn:localhost:node-lds" opc\\.tcp://\\S+:${portB}/DiscoveryServer LDS$`)));
+    await check("mdns", "node-opcua discovery server finds opcua-rs-lds", () =>
+        sees(b, new RegExp(`^NETWORK \\d+ ".*" opc\\.tcp://\\S+\\.local:${portA}\\S* LDS$`)));
+    await check("mdns", "opcua-rs-lds says goodbye", async () => {
+        await stop(rust, "SIGTERM");
+        await until("goodbye", async () => !(await list("rust", b)).some((l) => l.includes(`:${portA}`)), 20_000);
+    });
+    await stop(other).catch((e) => console.log(`  ${e.message}`));
+};
 for (const [name, f] of Object.entries(scenarios)) {
     if (!only || only === name) await f().catch((e) => results.push([name, "scenario", `FAIL ${e.message}`]));
 }
 console.log("");
 for (const [s, n, r] of results) console.log(`${s.padEnd(9)} ${r.slice(0, 4)}  ${n}`);
-const failed = results.filter((r) => r[2] !== "PASS");
+const failed = results.filter((r) => r[2].startsWith("FAIL"));
 for (const f of failed.filter((r) => r[1] === "scenario")) console.log(f[2]);
 console.log(failed.length ? `${failed.length} failed` : "OK");
 process.exit(failed.length ? 1 : 0);

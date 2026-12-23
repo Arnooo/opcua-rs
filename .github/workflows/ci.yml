@@ -82,7 +82,7 @@ jobs:
           cargo build -p opcua-rs-server --example model_server --example history_server
           cargo build -p opcua-rs-client --example history_client
           cargo build -p opcua-rs --example alarms_server --example alarms_client
-          cargo build -p opcua-rs-discovery --bins --examples
+          cargo build -p opcua-rs-discovery --features mdns --bins --examples
       - name: Install node-opcua
         working-directory: tests/interop
         run: npm ci --no-audit --no-fund
