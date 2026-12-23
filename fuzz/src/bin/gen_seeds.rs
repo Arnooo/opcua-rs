@@ -526,6 +526,19 @@ fn main() {
     ]);
     println!("transport: {} seeds", c.count);
 
+    // packet analyser: raw packets, services alone, hexadecimal text
+    let mut c = Corpus::new(&fuzz, "decode");
+    for p in &packets {
+        c.add(&[&[0u8][..], p].concat());
+        let text: String = p.iter().map(|b| format!("{b:02x} ")).collect();
+        c.add(&[&[2u8][..], text.as_bytes()].concat());
+    }
+    for r in &requests {
+        c.add(&[&[0u8][..], &enc(r)].concat());
+    }
+    c.add(&[&[0u8][..], &all].concat());
+    println!("decode: {} seeds", c.count);
+
     // (d) symmetric chunks sealed with the fixed keys of the target
     let mut c = Corpus::new(&fuzz, "symmetric_open");
     let body = recorded_bodies

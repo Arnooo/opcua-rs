@@ -77,7 +77,8 @@ jobs:
           cargo test -p opcua-rs-client --test interop_node --test interop_model --no-run
           cargo build -p opcua-rs-server --example model_server --example history_server
           cargo build -p opcua-rs-client --example history_client
-          cargo build -p opcua-rs --example alarms_server --example alarms_client
+          cargo build -p opcua-rs --example alarms_server --example alarms_client --example tools_server --example tools_client
+          cargo build -p opcua-rs-cli
       - name: Install node-opcua
         working-directory: tests/interop
         run: npm ci --no-audit --no-fund
@@ -86,6 +87,6 @@ jobs:
         env:
           INTEROP_TIMEOUT_MINUTES: "12"
         run: npm test
-      - name: Run the scenarios (model and roles, events and alarms, history)
+      - name: Run the scenarios (model and roles, events and alarms, history, tools)
         working-directory: tests/interop
         run: npm run test:scenarios

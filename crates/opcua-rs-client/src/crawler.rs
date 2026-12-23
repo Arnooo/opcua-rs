@@ -412,9 +412,9 @@ async fn visit<S: PseudoSession>(
 }
 
 /// Reads any number of attributes, `batch_size` per request, split again when the server finds a
-/// request or its response too large. Values beyond `max_bytes` are replaced by
+/// request or its response too large, or when a value is malformed. Values beyond `max_bytes` are replaced by
 /// `BadResponseTooLarge`.
-async fn read_batch<S: PseudoSession>(
+pub(crate) async fn read_batch<S: PseudoSession + ?Sized>(
     session: &S,
     nodes: Vec<ReadValueId>,
     batch_size: usize,
@@ -437,7 +437,11 @@ async fn read_batch<S: PseudoSession>(
                 }
             }
             Ok(_) => return Err(ClientError::Status(StatusCode::BAD_UNEXPECTED_ERROR)),
-            Err(e) if is_too_large(e.status_code()) => {
+            // also a value that cannot be decoded: only this one is lost
+            Err(e)
+                if is_too_large(e.status_code())
+                    || e.status_code().code() == StatusCode::BAD_DECODING_ERROR =>
+            {
                 if chunk.len() == 1 {
                     out.push(DataValue::from_status(e.status_code()));
                 } else {

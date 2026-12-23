@@ -37,6 +37,8 @@ use crate::session::Session;
 
 /// References followed by the helpers for one node, unless told otherwise.
 const HELPER_REFERENCES: usize = 10_000;
+/// Approximate memory of the answers kept by a helper.
+const HELPER_BYTES: usize = 64 * 1024 * 1024;
 /// Longest chain of data types followed to the built-in type.
 const MAX_TYPE_DEPTH: usize = 64;
 /// Arguments accepted in one definition.
@@ -249,7 +251,7 @@ impl BrowseBounds {
         Self {
             page_size: 0,
             max_references,
-            max_bytes: 64 * 1024 * 1024,
+            max_bytes: HELPER_BYTES,
         }
     }
 }
@@ -446,7 +448,8 @@ pub trait PseudoSession: Send + Sync {
         let ids = AttributeId::ALL;
         let nodes: Vec<ReadValueId> = ids.iter().map(|a| ReadValueId::new(node.clone(), *a)).collect();
         async move {
-            let values = self.read(&nodes).await?;
+            // a malformed value does not hide the other attributes
+            let values = crate::crawler::read_batch(self, nodes, 64, HELPER_BYTES).await?;
             if values
                 .first()
                 .is_some_and(|v| v.status() == StatusCode::BAD_NODE_ID_UNKNOWN)

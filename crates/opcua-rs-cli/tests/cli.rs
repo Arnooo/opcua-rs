@@ -364,7 +364,9 @@ async fn subscribe_events_history() {
         ])
         .await;
     assert_eq!(out.matches("\"UaType\":6").count(), 2, "{out}");
-    let out = f.ok(&["events", url, "--severity", "500", "-n", "2", "--duration", "20"]).await;
+    let out = f
+        .ok(&["events", url, "--severity", "500", "-n", "2", "--duration", "20"])
+        .await;
     assert_eq!(out.matches("   700  BaseEventType").count(), 2, "{out}");
     let out = f.ok(&["subscribe", url, "ns=2;s=Tags", "--duration", "1"]).await;
     assert_eq!(out.lines().count(), 1);
