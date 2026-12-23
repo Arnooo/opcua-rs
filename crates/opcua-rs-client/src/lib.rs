@@ -49,10 +49,12 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod alarms;
 mod client;
 mod config;
 pub mod endpoint;
 mod error;
+pub mod events;
 pub mod identity;
 pub mod path;
 pub mod sequence;
@@ -63,6 +65,7 @@ mod subscription;
 pub use client::Client;
 pub use config::{ClientBuilder, ClientConfig, IdentityToken, ReconnectPolicy, SecurityChoice};
 pub use error::{ClientError, ClientResult};
+pub use events::{EventData, EventFilterBuilder, EventItems, EventNotification};
 pub use session::{Session, SessionEvent};
 pub use stream::{DataChange, DataChangeStream, MonitoredItemHandle};
 pub use subscription::{
