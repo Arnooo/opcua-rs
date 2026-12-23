@@ -49,7 +49,13 @@ pub(super) struct RawCursor {
     /// Values still wanted when only one time is given.
     remaining: Option<usize>,
     start_bound: Option<DateTime>,
-    end_bound: Option<DateTime>,
+    /// The end time, and whether it is also the start time.
+    end_bound: Option<(DateTime, bool)>,
+    /// Bounds were asked without the other time: `BadBoundNotFound` closes the values when there
+    /// are less than wanted.
+    open_bound: bool,
+    /// Time of the last value returned.
+    last: Option<DateTime>,
 }
 
 #[derive(Debug, Clone)]
@@ -63,6 +69,8 @@ pub(super) struct ProcessedCursor {
 /// Room left in the response.
 struct Budget {
     bytes: usize,
+    /// Times still answered by ReadAtTime (each one may search the values around).
+    times: usize,
 }
 
 impl Budget {
@@ -219,6 +227,8 @@ impl RawCursor {
             remaining: None,
             start_bound: None,
             end_bound: None,
+            open_bound: false,
+            last: None,
         };
         match (s.is_null(), e.is_null()) {
             (false, false) => {
@@ -230,18 +240,20 @@ impl RawCursor {
                     std::cmp::Ordering::Greater => (shift(e, 1), s),
                 });
                 c.start_bound = bounds(s);
-                c.end_bound = bounds(e);
+                c.end_bound = bounds(e).map(|t| (t, s == e));
             }
             (false, true) if n > 0 => {
                 c.remaining = Some(n);
                 c.range = Some((s, DateTime::MAX));
                 c.start_bound = bounds(s);
+                c.open_bound = d.return_bounds;
             }
             (true, false) if n > 0 => {
                 c.remaining = Some(n);
                 c.descending = true;
                 c.range = Some((DateTime::MIN, e));
                 c.start_bound = bounds(e);
+                c.open_bound = d.return_bounds;
             }
             _ => return Err(StatusCode::BAD_HISTORY_OPERATION_INVALID),
         }
@@ -261,7 +273,7 @@ impl RawCursor {
         if let Some(r) = &mut self.remaining {
             *r = r.saturating_sub(n);
         }
-        self.remaining == Some(0) || (self.range.is_none() && self.end_bound.is_none())
+        self.remaining == Some(0) || (self.range.is_none() && self.end_bound.is_none() && !self.open_bound)
     }
 
     fn page(
@@ -273,13 +285,10 @@ impl RawCursor {
     ) -> Result<Vec<DataValue>, HistoryError> {
         let room = self.room(limits);
         let mut out = Vec::new();
-        if let Some(t) = self.start_bound.take() {
-            if exact(h, node, t)?.is_none() {
-                out.push(nearest(h, node, t, !self.descending)?);
-            } else if self.end_bound == Some(t) {
-                // a single instant with a value: no other bound is needed
-                self.end_bound = None;
-            }
+        if let Some(t) = self.start_bound.take()
+            && exact(h, node, t)?.is_none()
+        {
+            out.push(nearest(h, node, t, !self.descending)?);
         }
         if let Some((from, to)) = self.range
             && out.len() < room
@@ -296,15 +305,26 @@ impl RawCursor {
             };
             out.extend(values);
         }
-        if self.range.is_none()
-            && out.len() < room
-            && let Some(t) = self.end_bound.take()
-        {
-            // the end is excluded from the range: a value at this time is the bound
-            out.push(match exact(h, node, t)? {
-                Some(v) => v,
-                None => nearest(h, node, t, self.descending)?,
-            });
+        self.last = out.last().and_then(|v| v.source_timestamp).or(self.last);
+        if self.range.is_none() && out.len() < room {
+            if let Some((t, instant)) = self.end_bound.take() {
+                // the end is excluded from the range: a value at this time is the bound (except
+                // when start = end, the value was returned then)
+                let at_end = if instant { None } else { exact(h, node, t)? };
+                out.push(match at_end {
+                    Some(v) => v,
+                    None => nearest(h, node, t, self.descending)?,
+                });
+            } else if self.open_bound {
+                // Part 11 Table 1: one second after (before) the last value
+                self.open_bound = false;
+                let t = self.last.unwrap_or(DateTime::MIN);
+                let second = DateTime::TICKS_PER_SECOND;
+                out.push(bound_not_found(shift(
+                    t,
+                    if self.descending { -second } else { second },
+                )));
+            }
         }
         Ok(out)
     }
@@ -379,6 +399,7 @@ impl HistoryManager {
             ttr: request.timestamps_to_return,
             budget: Budget {
                 bytes: limits.max_response_bytes,
+                times: limits.max_times_per_read,
             },
             limits,
         };
@@ -740,9 +761,10 @@ impl Request<'_> {
         let mut values = Vec::new();
         let mut size = 0usize;
         for t in times.get(next..).unwrap_or(&[]) {
-            if size >= bytes && !values.is_empty() {
+            if (size >= bytes || self.budget.times == 0) && !values.is_empty() {
                 break;
             }
+            self.budget.times = self.budget.times.saturating_sub(1);
             next += 1;
             let v = match exact(h, node, *t).map_err(fail)? {
                 Some(v) => v,
@@ -779,9 +801,10 @@ impl Request<'_> {
         let mut values = Vec::new();
         let mut size = 0usize;
         for t in times.get(next..).unwrap_or(&[]) {
-            if size >= self.budget.bytes && !values.is_empty() {
+            if (size >= self.budget.bytes || self.budget.times == 0) && !values.is_empty() {
                 break;
             }
+            self.budget.times = self.budget.times.saturating_sub(1);
             next += 1;
             let v = exact(h, id, *t)
                 .map_err(|e| failed(id, &e))?

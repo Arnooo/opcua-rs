@@ -18,8 +18,10 @@ const SERVER_KEY_PEM: &[u8] =
 
 /// ECC P-256 test identity (OpenSSL-made fixture of the crypto crate): signer of the ECC seeds
 /// and sender of the fixed EccEncryptedSecret target.
-const ECC_CERT_DER: &[u8] = include_bytes!("../../crates/opcua-rs-crypto/tests/fixtures/ecc/client_p256_cert.der");
-const ECC_KEY_PEM: &[u8] = include_bytes!("../../crates/opcua-rs-crypto/tests/fixtures/ecc/client_p256_key.pem");
+const ECC_CERT_DER: &[u8] =
+    include_bytes!("../../crates/opcua-rs-crypto/tests/fixtures/ecc/client_p256_cert.der");
+const ECC_KEY_PEM: &[u8] =
+    include_bytes!("../../crates/opcua-rs-crypto/tests/fixtures/ecc/client_p256_key.pem");
 
 /// The fixed ECC P-256 identity of the ECC targets.
 pub fn ecc_identity() -> &'static (Certificate, PrivateKey) {

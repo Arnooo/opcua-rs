@@ -50,7 +50,7 @@ transfer. See [CHANGELOG.md](CHANGELOG.md).
 | Automatic reconnection (session reactivation / recreation) | ✔ | n/a | ✔ |
 | Standard nodeset (namespace 0), NodeSet2 XML loader | ✔ | ✔ | n/a |
 | Events, alarms & conditions | ✔ | *planned* | *planned* |
-| Historical access | ✔ | *planned* | *planned* |
+| Historical access: raw, modified, at time, 37 aggregates, updates (memory, SQLite) | ✔ (9 aggregates, no update) | ✔ (0.2) | ✔ (0.2) |
 | Node management (AddNodes, ...) | ✔ | *planned* | *planned* |
 | Local discovery server, RegisterServer, reverse connect | ✔ | *planned* | *planned* |
 | Companion specifications (DI, ...), object type instantiation | ✔ | *planned* | n/a |
@@ -276,6 +276,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the mapping to node-opcua p
 | [`opcua-rs-transport`](crates/opcua-rs-transport) | OPC UA TCP transport | — |
 | [`opcua-rs-secure-channel`](crates/opcua-rs-secure-channel) | Secure channel | [API-secure-channel](docs/API-secure-channel.md) |
 | [`opcua-rs-address-space`](crates/opcua-rs-address-space) | Address space and standard nodeset | [API-address-space](docs/API-address-space.md) |
+| [`opcua-rs-history`](crates/opcua-rs-history) | Historical access: storages, aggregates | [API-history](docs/API-history.md) |
 | [`opcua-rs-server`](crates/opcua-rs-server) | Server | [API-server](docs/API-server.md) |
 | [`opcua-rs-client`](crates/opcua-rs-client) | Client | [API-client](docs/API-client.md) |
 
@@ -286,7 +287,8 @@ Minimum supported Rust version: 1.88.
 - **0.1** — binary encoding, secure channel (None, Basic256Sha256, Aes128_Sha256_RsaOaep,
   Aes256_Sha256_RsaPss), sessions, Read / Write / Browse / TranslateBrowsePaths / Call /
   Subscriptions, client library, interoperability tests against node-opcua.
-- **Later** — alarms & conditions, historical access, discovery server, companion nodesets,
+- **0.2** — historical access and aggregates ([API-history](docs/API-history.md)).
+- **Later** — alarms & conditions, discovery server, companion nodesets,
   JSON encoding, PubSub, ECC security policies.
 
 ## Contributing

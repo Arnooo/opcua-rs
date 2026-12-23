@@ -153,7 +153,8 @@ Plus the transport / decoding limits of the secure channel (`docs/API-secure-cha
 | CreateSubscription, ModifySubscription, SetPublishingMode, DeleteSubscriptions, Publish, Republish | see Subscriptions |
 | TransferSubscriptions | from another session of the **same identity** (else `BadUserAccessDenied`); the old session gets `StatusChangeNotification(GoodSubscriptionTransferred)`; `sendInitialValues` re-queues the last values |
 | Create/Modify/Delete MonitoredItems, SetMonitoringMode, SetTriggering | see Subscriptions |
-| everything else (AddNodes, History*, Query*, RegisterServer...) | `ServiceFault BadServiceUnsupported`, channel and session stay usable |
+| HistoryRead, HistoryUpdate | see [API-history](API-history.md) (`Server::history()`) |
+| everything else (AddNodes, Query*, RegisterServer...) | `ServiceFault BadServiceUnsupported`, channel and session stay usable |
 
 Diagnostics are not returned (`diagnosticInfos` null). Per-operation results carry the
 status codes of the address space.
@@ -240,7 +241,7 @@ crawl from RootFolder (≈1 700 nodes, 11 000 references in both directions with
 
 ## Limitations (0.1)
 
-* No events / alarms & conditions, no history, no node management services, no RegisterServer /
+* No events / alarms & conditions, no node management services, no RegisterServer /
   discovery server, no diagnostics infos.
 * Roles are admin / non-admin (address space limitation); no RolePermissions.
 * `Cancel` cancels nothing; `maxAge` is ignored (values are always current).

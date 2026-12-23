@@ -132,7 +132,7 @@ pub struct HistoryLimits {
     pub max_return_events: usize,
     /// Approximate size of the values of one response (default 8 MiB).
     pub max_response_bytes: usize,
-    /// Timestamps per ReadAtTime (default 10 000).
+    /// Timestamps per ReadAtTime, and answered per response for all the nodes (default 10 000).
     pub max_times_per_read: usize,
     /// Continuation points per session (default 100).
     pub max_continuation_points: usize,

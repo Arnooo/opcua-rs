@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/) (0.x: minor versions may break the API).
 
+## [0.2.0] — unreleased
+
+### Added
+
+- **Historical access** ([docs/API-history.md](docs/API-history.md)): new crate
+  `opcua-rs-history` (storage trait, bounded memory back end, SQLite back end behind the
+  feature `sqlite`, the 37 aggregates of OPC 10000-13); HistoryRead (raw, modified, at time,
+  processed, annotations; events through a `HistoryEventSource`) and HistoryUpdate in the server
+  (`Server::history()`, feature `history-sqlite`); client helpers (`Session::history_*`).
+- Address space: `set_value_observer`, `set_historizing`, `set_access_levels`,
+  `check_history_access`.
+
 ## [0.1.0] — unreleased
 
 First release: an OPC UA server and client in safe, async Rust, ported from node-opcua.

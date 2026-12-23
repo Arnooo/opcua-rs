@@ -34,6 +34,7 @@ jobs:
           - text_parsing
           - nodeset_xml
           - server_requests
+          - history_read
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@nightly

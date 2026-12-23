@@ -194,7 +194,7 @@ async fn raw_reads() {
         b.raw(&r(half(13), half(10)).with_bounds()).await,
         floats((10..15).rev())
     );
-    assert_eq!(b.raw(&r(t(12), t(12)).with_bounds()).await, [12.0]);
+    assert_eq!(b.raw(&r(t(12), t(12)).with_bounds()).await, [12.0, 13.0]);
     let v = b
         .session
         .history_read_raw(&b.node, &r(t(-10), t(100)).with_bounds(), 1000)
@@ -258,6 +258,120 @@ async fn raw_reads() {
     range.timestamps = TimestampsToReturn::Neither;
     let e = b.session.history_read_raw(&b.node, &range, 9).await.unwrap_err();
     assert_eq!(e.status_code(), StatusCode::BAD_TIMESTAMPS_TO_RETURN_INVALID);
+    b.stop().await;
+}
+
+/// OPC 10000-11 §4.6 Table 1 "Bounding Value examples". Values at 5:00, 5:02, 5:03, 5:05, 5:06;
+/// FIRST and LAST are `BadBoundNotFound`.
+#[tokio::test(flavor = "multi_thread")]
+async fn bounding_values_table() {
+    let b = start(
+        DataTypeId::Double,
+        HistoryOptions::default(),
+        HistoryLimits::default(),
+    )
+    .await;
+    // minutes since 4:00
+    let minute = |m: i64| t(m * 60);
+    {
+        let mut space = b.server.address_space().write();
+        for m in [60, 62, 63, 65, 66] {
+            space.set_value(&b.node, dv(m * 60, m as f64));
+        }
+    }
+    const FIRST: i64 = -1;
+    const LAST: i64 = -2;
+    type Row = (Option<i64>, Option<i64>, u32, bool, &'static [i64]);
+    let table: &[Row] = &[
+        (Some(60), Some(65), 0, true, &[60, 62, 63, 65]),
+        (Some(60), Some(65), 0, false, &[60, 62, 63]),
+        (Some(61), Some(64), 0, true, &[60, 62, 63, 65]),
+        (Some(61), Some(64), 0, false, &[62, 63]),
+        (Some(65), Some(60), 0, true, &[65, 63, 62, 60]),
+        (Some(65), Some(60), 0, false, &[65, 63, 62]),
+        (Some(64), Some(61), 0, true, &[65, 63, 62, 60]),
+        (Some(64), Some(61), 0, false, &[63, 62]),
+        (Some(59), Some(65), 0, true, &[FIRST, 60, 62, 63, 65]),
+        (Some(59), Some(65), 0, false, &[60, 62, 63]),
+        (Some(61), Some(67), 0, true, &[60, 62, 63, 65, 66, LAST]),
+        (Some(61), Some(67), 0, false, &[62, 63, 65, 66]),
+        (Some(60), Some(65), 3, true, &[60, 62, 63]),
+        (Some(60), Some(65), 3, false, &[60, 62, 63]),
+        (Some(61), Some(64), 3, true, &[60, 62, 63]),
+        (Some(61), Some(64), 3, false, &[62, 63]),
+        (Some(65), Some(60), 3, true, &[65, 63, 62]),
+        (Some(65), Some(60), 3, false, &[65, 63, 62]),
+        (Some(64), Some(61), 3, true, &[65, 63, 62]),
+        (Some(64), Some(61), 3, false, &[63, 62]),
+        (Some(59), Some(65), 3, true, &[FIRST, 60, 62]),
+        (Some(59), Some(65), 3, false, &[60, 62, 63]),
+        (Some(61), Some(67), 3, true, &[60, 62, 63]),
+        (Some(61), Some(67), 3, false, &[62, 63, 65]),
+        (Some(60), None, 3, true, &[60, 62, 63]),
+        (Some(60), None, 3, false, &[60, 62, 63]),
+        (Some(60), None, 6, true, &[60, 62, 63, 65, 66, LAST]),
+        (Some(60), None, 6, false, &[60, 62, 63, 65, 66]),
+        (Some(67), None, 6, true, &[66, LAST]),
+        (Some(67), None, 6, false, &[]),
+        (None, Some(66), 3, true, &[66, 65, 63]),
+        (None, Some(66), 3, false, &[66, 65, 63]),
+        (None, Some(66), 6, true, &[66, 65, 63, 62, 60, FIRST]),
+        (None, Some(66), 6, false, &[66, 65, 63, 62, 60]),
+        (None, Some(48), 6, true, &[60, FIRST]),
+        (None, Some(48), 6, false, &[]),
+        (Some(48), Some(48), 0, true, &[FIRST, 60]),
+        (Some(48), Some(48), 0, false, &[]),
+        (Some(48), Some(48), 1, true, &[FIRST]),
+        (Some(48), Some(48), 1, false, &[]),
+        (Some(48), Some(48), 2, true, &[FIRST, 60]),
+        (Some(60), Some(60), 0, true, &[60, 62]),
+        (Some(60), Some(60), 0, false, &[60]),
+        (Some(60), Some(60), 1, true, &[60]),
+        (Some(60), Some(60), 1, false, &[60]),
+        (Some(61), Some(61), 0, true, &[60, 62]),
+        (Some(61), Some(61), 0, false, &[]),
+        (Some(61), Some(61), 1, true, &[60]),
+        (Some(61), Some(61), 1, false, &[]),
+    ];
+    for row in table {
+        let (start, end, n, bounds, expected) = *row;
+        let time = |m: Option<i64>| m.map_or(DateTime::MIN, minute);
+        // one response, as in the table
+        let r = b
+            .read_one(
+                ExtensionObject::from_value(ReadRawModifiedDetails {
+                    is_read_modified: false,
+                    start_time: time(start),
+                    end_time: time(end),
+                    num_values_per_node: n,
+                    return_bounds: bounds,
+                }),
+                None,
+            )
+            .await;
+        let HistoryData { data_values } = r.history_data.into_inner().unwrap();
+        let values = data_values.unwrap();
+        let mut previous = None;
+        assert_eq!(values.len(), expected.len(), "{row:?}: {values:?}");
+        for (v, e) in values.iter().zip(expected) {
+            let at = v.source_timestamp.unwrap();
+            if *e < 0 {
+                assert_eq!(v.status(), StatusCode::BAD_BOUND_NOT_FOUND, "{row:?}");
+                let limit = if *e == FIRST { start } else { end };
+                let synthetic = previous.map(|p: DateTime| {
+                    let s = if *e == FIRST { -1 } else { 1 };
+                    DateTime::from_ticks(p.ticks() + s * DateTime::TICKS_PER_SECOND)
+                });
+                assert_eq!(Some(at), limit.map(minute).or(synthetic), "{row:?}");
+            } else {
+                assert_eq!(at, minute(*e), "{row:?}");
+            }
+            previous = Some(at);
+        }
+        if expected.is_empty() {
+            assert_eq!(r.status_code, StatusCode::GOOD_NO_DATA, "{row:?}");
+        }
+    }
     b.stop().await;
 }
 

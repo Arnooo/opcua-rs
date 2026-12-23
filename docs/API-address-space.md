@@ -299,6 +299,16 @@ Port of node-opcua `node-opcua-role-set-*`, `SessionContext.checkPermission` and
   them from authenticated users: they are served by Read but **not enforced** unless
   `space.set_enforce_standard_role_permissions(true)`.
 
+## Hooks for historical access
+
+* `set_value_observer(&id, Some(observer))`: called, under the write lock, with **every** value set by
+  Write or `set_value` (`watch_value` only keeps the latest one). One observer per variable.
+* `set_historizing`, `set_access_levels`: attributes of an existing variable.
+* `check_history_access(&id, &ctx, update)`: access level bits and permissions of HistoryRead
+  (`None`) or HistoryUpdate (`Some(permissions)`).
+
+History itself is in `opcua-rs-server`, see [API-history](API-history.md).
+
 ## Dynamic structures
 
 `opcua_rs_address_space::dynamic` (port of node-opcua
@@ -399,7 +409,7 @@ invalid values become warnings (`summary.warnings`) unless `strict_values` is se
   `roles_for_session` + `permissions_for_roles`. AccessRestrictions are stored and served
   but checked by the server (`check_access_restrictions`), not by the services.
 * TranslateBrowsePaths does not check the Browse permission (no access context).
-* `max_age` is ignored; no history.
+* `max_age` is ignored.
 * XML values: `XmlElement` values keep their text only, `DiagnosticInfo` values are empty,
   `DataValue` values keep only their value.
 * The builders (`add_object`...) create the node and its `HasTypeDefinition` reference only;
