@@ -673,3 +673,269 @@ fn attributes(txt: &TXT<'_>) -> (String, Vec<String>) {
     }
     (path, capabilities)
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+    use super::*;
+
+    const A: Ipv4Addr = Ipv4Addr::new(10, 0, 0, 1);
+    const B: Ipv4Addr = Ipv4Addr::new(10, 0, 0, 2);
+
+    fn engine(host: &str, ip: Ipv4Addr) -> Engine {
+        Engine::new(host, ip, 4, Duration::from_secs(60))
+    }
+
+    fn service(name: &str, url: &str, caps: &[&str]) -> Vec<ServiceAnnouncement> {
+        ServiceAnnouncement::new(name, url, caps.iter().copied())
+            .into_iter()
+            .collect()
+    }
+
+    fn secs(n: u64) -> Duration {
+        Duration::from_secs(n)
+    }
+
+    /// Gives packets to an engine; what it answers.
+    fn deliver(to: &mut Engine, packets: &[Vec<u8>], now: Instant) -> Outcome {
+        let mut all = Outcome::default();
+        for p in packets {
+            let o = to.handle(p, now);
+            all.send.extend(o.send);
+            all.changed |= o.changed;
+        }
+        all
+    }
+
+    fn urls(e: &Engine) -> Vec<String> {
+        let mut v: Vec<_> = e.servers().into_iter().map(|s| s.server.discovery_url).collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn announce_find_goodbye() {
+        let now = Instant::now();
+        let (mut a, mut b) = (engine("hosta.example.org", A), engine("hostb", B));
+        a.set(
+            "x",
+            service("Pump. 1", "opc.tcp://10.0.0.1:4841/UA/x", &["DA", "hd"]),
+        );
+        let sent = a.tick(now).send;
+        assert!(deliver(&mut b, &sent, now).changed);
+        let s = b.servers();
+        assert_eq!(s.len(), 1);
+        assert_eq!(s[0].server.name, "Pump. 1");
+        assert_eq!(s[0].server.discovery_url, "opc.tcp://hosta.local:4841/UA/x");
+        assert_eq!(s[0].server.capabilities, ["DA", "HD"]);
+        // its own packets, looped back, are not a discovery nor a conflict
+        assert!(!deliver(&mut a, &sent, now).changed);
+        assert!(a.servers().is_empty());
+        // repeated: nothing new
+        assert!(!deliver(&mut b, &sent, now + secs(1)).changed);
+        a.set("x", Vec::new());
+        assert!(deliver(&mut b, &a.goodbye(), now + secs(2)).changed);
+        assert!(b.servers().is_empty());
+    }
+
+    #[test]
+    fn queries_are_answered_at_most_once_per_second() {
+        let now = Instant::now();
+        let (mut a, mut b) = (engine("a", A), engine("b", B));
+        a.set("x", service("X", "opc.tcp://a:4841", &[]));
+        a.tick(now);
+        let query = b.tick(now).send;
+        assert_eq!(query.len(), 1);
+        assert!(deliver(&mut a, &query, now).send.is_empty());
+        let later = now + secs(2);
+        let answer = deliver(&mut a, &query, later).send;
+        assert_eq!(answer.len(), 1);
+        for _ in 0..50 {
+            assert!(deliver(&mut a, &query, later).send.is_empty());
+        }
+        deliver(&mut b, &answer, later);
+        assert_eq!(urls(&b), ["opc.tcp://a.local:4841"]);
+        // the requester knows it already
+        let mut known = Packet::new_query(0);
+        let (t, c) = (QTYPE::TYPE(TYPE::PTR), QCLASS::CLASS(CLASS::IN));
+        known.questions.push(Question::new(service_name(), t, c, false));
+        let rdata = RData::PTR(PTR(instance_name("x")));
+        known
+            .answers
+            .push(ResourceRecord::new(service_name(), CLASS::IN, TTL_OTHER, rdata));
+        let known = known.build_bytes_vec().unwrap();
+        assert!(a.handle(&known, later + secs(5)).send.is_empty());
+        // instance, host and meta queries
+        for (name, qtype) in [
+            (instance_name("X"), TYPE::SRV),
+            (host_name("A.local"), TYPE::A),
+            (Name::new_with_labels(&META.map(label)), TYPE::PTR),
+        ] {
+            let mut q = Packet::new_query(0);
+            q.questions
+                .push(Question::new(name, QTYPE::TYPE(qtype), c, false));
+            let q = q.build_bytes_vec().unwrap();
+            assert_eq!(a.handle(&q, later + secs(10)).send.len(), 1, "{qtype:?}");
+            a.own.values_mut().flatten().for_each(|o| o.sent = Some(now));
+        }
+    }
+
+    #[test]
+    fn expiry_and_refresh() {
+        let now = Instant::now();
+        let (mut a, mut b) = (engine("a", A), engine("b", B));
+        a.set("x", service("X", "opc.tcp://a:4841", &[]));
+        let sent = a.tick(now).send;
+        deliver(&mut b, &sent, now);
+        b.tick(now);
+        // the address is asked again before its end
+        let mut later = now + secs(100);
+        let refresh = b.tick(later).send;
+        let answer = deliver(&mut a, &refresh, later).send;
+        assert_eq!(answer.len(), 1);
+        deliver(&mut b, &answer, later);
+        later += secs(110);
+        assert!(!b.tick(later).changed);
+        assert_eq!(b.servers().len(), 1);
+        assert!(b.tick(later + secs(20)).changed);
+        assert!(b.servers().is_empty());
+    }
+
+    #[test]
+    fn cache_is_bounded() {
+        let now = Instant::now();
+        let mut b = engine("b", B);
+        for i in 0..50 {
+            let mut a = engine(&format!("h{i}"), A);
+            a.set("x", service(&format!("S{i}"), "opc.tcp://10.0.0.1:1", &[]));
+            deliver(&mut b, &a.tick(now).send, now);
+        }
+        assert_eq!(b.servers().len(), 4);
+        // names without address are given up after a few queries
+        let mut c = engine("c", B);
+        let mut p = Packet::new_reply(0);
+        for i in 0..20 {
+            let name = format!("n{i}");
+            let rdata = RData::PTR(PTR(instance_name(&name).into_owned()));
+            p.answers
+                .push(ResourceRecord::new(service_name(), CLASS::IN, 4500, rdata));
+        }
+        c.handle(&p.build_bytes_vec().unwrap(), now);
+        assert_eq!(c.found.len(), 4);
+        let queries: usize = (1..10).map(|i| c.tick(now + secs(i)).send.len()).sum();
+        assert!(c.found.is_empty());
+        assert!(queries <= 7, "{queries}");
+    }
+
+    #[test]
+    fn hostile_records_are_ignored() {
+        let now = Instant::now();
+        let mut b = engine("b", B);
+        let srv = |host: &'static str, port| {
+            RData::SRV(SRV {
+                priority: 0,
+                weight: 0,
+                port,
+                target: Name::new_with_labels(&host.split('|').map(label).collect::<Vec<_>>()),
+            })
+        };
+        let mut send = |name: &'static str, rdata: RData<'static>| {
+            let mut p = Packet::new_reply(0);
+            p.answers
+                .push(ResourceRecord::new(instance_name(name), CLASS::IN, 4500, rdata));
+            b.handle(&p.build_bytes_vec().unwrap(), now);
+            b.servers()
+        };
+        for (name, host, port) in [
+            ("bad\x1b[2J", "h|local", 1),
+            ("n", "h/../x|local", 1),
+            ("n", "a@b|local", 1),
+            ("n", "h.x:1#|local", 1),
+            ("n", "h|local", 0),
+            ("n", "é|local", 1),
+        ] {
+            assert!(send(name, srv(host, port)).is_empty(), "{name:?} {host} {port}");
+        }
+        assert_eq!(send("ok", srv("h|local", 1)).len(), 1);
+        let txt = TXT::new()
+            .with_string("path=/a b\n")
+            .unwrap()
+            .with_string("caps=DA,<x>,,lds")
+            .unwrap();
+        let s = send("ok", RData::TXT(txt));
+        assert_eq!(s[0].server.discovery_url, "opc.tcp://h.local:1");
+        assert_eq!(s[0].server.capabilities, ["DA", "LDS"]);
+        // garbage, and a name pointing to itself
+        for p in [
+            &b""[..],
+            &[0xff; 40],
+            &[0, 0, 0x84, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0xc0, 12, 0, 12, 0, 1],
+        ] {
+            let o = b.handle(p, now);
+            assert!(o.send.is_empty() && !o.changed);
+        }
+    }
+
+    #[test]
+    fn name_conflict_renames_one_side() {
+        let mut now = Instant::now();
+        let (mut a, mut b) = (engine("a", A), engine("b", B));
+        a.set("x", service("Same", "opc.tcp://a:4841", &[]));
+        b.set("x", service("Same", "opc.tcp://b:4841", &[]));
+        for _ in 0..6 {
+            let (from_a, from_b) = (a.tick(now).send, b.tick(now).send);
+            let answers_b = deliver(&mut b, &from_a, now).send;
+            let answers_a = deliver(&mut a, &from_b, now).send;
+            deliver(&mut b, &answers_a, now);
+            deliver(&mut a, &answers_b, now);
+            now += secs(1);
+        }
+        let names = |e: &Engine| {
+            e.own
+                .values()
+                .flatten()
+                .map(|o| o.name.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(&a), ["Same (a-4841)"]);
+        assert_eq!(names(&b), ["Same"]);
+        assert_eq!(urls(&a), ["opc.tcp://b.local:4841"]);
+        assert_eq!(urls(&b), ["opc.tcp://a.local:4841"]);
+    }
+
+    #[test]
+    fn unreachable_hosts_are_not_announced() {
+        let mut a = engine("a", A);
+        for url in [
+            "opc.tcp://localhost:1",
+            "opc.tcp://127.0.0.1:1",
+            "opc.tcp://10.9.9.9:1",
+        ] {
+            a.set("x", service("X", url, &[]));
+            assert!(a.own.is_empty(), "{url}");
+        }
+        a.set("x", service("X", "opc.tcp://other.example.org:1", &[]));
+        assert_eq!(a.own.len(), 1);
+        let mut l = engine("a", Ipv4Addr::LOCALHOST);
+        l.set("x", service("X", "opc.tcp://localhost:1", &[]));
+        assert_eq!(l.own.len(), 1);
+    }
+
+    #[test]
+    fn fuzz_entry_point_smoke() {
+        let mut a = engine("a", A);
+        a.set("x", service("X", "opc.tcp://a:4841", &["DA"]));
+        let mut data = Vec::new();
+        for p in a.tick(Instant::now()).send {
+            data.extend(u16::try_from(p.len()).unwrap().to_be_bytes());
+            data.extend(p);
+        }
+        for i in 0..data.len() {
+            for v in [0, 0xc0, 0xff] {
+                let mut d = data.clone();
+                d[i] = v;
+                crate::mdns::fuzz_packets(&d);
+            }
+        }
+    }
+}
