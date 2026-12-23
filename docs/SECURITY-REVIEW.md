@@ -129,7 +129,7 @@ is a cursor tied to the user, roles and channel protection that opened it (B-03 
 `history_access.rs`), and the rights are checked again at every page; SQL statements only take bound
 parameters. An operator accepting HistoryUpdate (`writable`) opens it to every user unless role
 permissions restrict it. Fuzz target `history_read`: 7 min, 1 834 779 executions, 9 396 edges /
-25 287 features, no crash (run before the merge of the session work).
+25 287 features, then 3 min and 1 292 070 executions with the session access context, no crash.
 
 Other points checked: ephemeral keys are given for the policy of the channel only, signed, used for
 one successful activation, and bound to the session; the secret is verified (client signature
