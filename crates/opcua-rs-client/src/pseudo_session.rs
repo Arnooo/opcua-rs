@@ -443,7 +443,7 @@ pub trait PseudoSession: Send + Sync {
         &self,
         node: &NodeId,
     ) -> impl Future<Output = ClientResult<Vec<(AttributeId, DataValue)>>> + Send {
-        let ids: Vec<AttributeId> = (1..=64).filter_map(|n| AttributeId::try_from(n).ok()).collect();
+        let ids = AttributeId::ALL;
         let nodes: Vec<ReadValueId> = ids.iter().map(|a| ReadValueId::new(node.clone(), *a)).collect();
         async move {
             let values = self.read(&nodes).await?;
@@ -454,7 +454,8 @@ pub trait PseudoSession: Send + Sync {
                 return Err(bad(StatusCode::BAD_NODE_ID_UNKNOWN));
             }
             Ok(ids
-                .into_iter()
+                .iter()
+                .copied()
                 .zip(values)
                 .filter(|(_, v)| v.status().code() != StatusCode::BAD_ATTRIBUTE_ID_INVALID)
                 .collect())
