@@ -23,7 +23,8 @@ opcua-rs (facade)
 | `opcua-rs-transport` | transport, chunkmanager, packet-assembler |
 | `opcua-rs-secure-channel` | secure-channel, service-secure-channel |
 | `opcua-rs-address-space` | address-space, address-space-base, nodesets, model |
-| `opcua-rs-server` | server, server-configuration, service-browse/read/write/call/subscription/session/discovery/translate-browse-path |
+| `opcua-rs-history` | aggregates, history-sql, history stores of address-space |
+| `opcua-rs-server` | service-history, server, server-configuration, service-browse/read/write/call/subscription/session/discovery/translate-browse-path |
 | `opcua-rs-client` | client, pseudo-session, client-proxy (later) |
 | `opcua-rs` | node-opcua (meta package) |
 
@@ -51,5 +52,7 @@ Call, CreateSubscription, ModifySubscription, DeleteSubscriptions, SetPublishing
 CreateMonitoredItems, ModifyMonitoredItems, DeleteMonitoredItems, SetMonitoringMode, Publish,
 Republish; client library with subscriptions and reconnection.
 
-Later: alarms & conditions, historical access, local discovery server, companion nodesets,
+Added since: historical access ([API-history](API-history.md)).
+
+Later: alarms & conditions, local discovery server, companion nodesets,
 JSON encoding, PubSub, ECC policies.

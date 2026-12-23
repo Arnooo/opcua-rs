@@ -48,6 +48,8 @@ pub struct AddressSpace {
     /// Enforce the RolePermissions of namespace 0 nodes (off by default, see
     /// [`set_enforce_standard_role_permissions`](Self::set_enforce_standard_role_permissions)).
     pub(crate) enforce_ns0_role_permissions: bool,
+    /// Observers of every value change (history).
+    pub(crate) observers: NodeMap<crate::history::ValueObserver>,
     /// Incremented when the configuration of a role changes.
     pub(crate) role_revision: u64,
     /// Event receivers and field index.
@@ -84,6 +86,7 @@ impl AddressSpace {
             security: NodeMap::default(),
             default_role_permissions: HashMap::new(),
             enforce_ns0_role_permissions: false,
+            observers: NodeMap::default(),
             role_revision: 0,
             events: crate::events::EventHub::default(),
             alarms: crate::alarms::AlarmRegistry::default(),
@@ -334,6 +337,7 @@ impl AddressSpace {
         self.security.remove(id);
         self.alarms.forget(id);
         self.events.structure_changed();
+        self.observers.remove(id);
         Ok(())
     }
 
@@ -531,6 +535,9 @@ impl AddressSpace {
     }
 
     pub(crate) fn notify(&mut self, id: &NodeId, value: &DataValue) {
+        if let Some(observer) = self.observers.get(id) {
+            observer(value);
+        }
         let watchers = self.watchers.get_mut();
         if let Some(tx) = watchers.get(id) {
             if tx.receiver_count() == 0 {

@@ -26,6 +26,9 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - run: cargo test -p opcua-rs-nodesets --features all
+      # SQLite history: optional, needs a newer Rust than the MSRV
+      - run: cargo clippy -p opcua-rs-history -p opcua-rs --all-targets --features opcua-rs-history/sqlite,opcua-rs/history-sqlite -- -D warnings
+      - run: cargo test -p opcua-rs-history -p opcua-rs --features opcua-rs-history/sqlite,opcua-rs/history-sqlite
 
   msrv:
     name: MSRV (1.88)
@@ -58,7 +61,7 @@ jobs:
   interop:
     name: interop (node-opcua)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -71,7 +74,10 @@ jobs:
       - name: Build the opcua-rs server example and the client interop tests
         run: |
           cargo build --release -p opcua-rs-server --example simple_server
-          cargo test -p opcua-rs-client --test interop_node --no-run
+          cargo test -p opcua-rs-client --test interop_node --test interop_model --no-run
+          cargo build -p opcua-rs-server --example model_server --example history_server
+          cargo build -p opcua-rs-client --example history_client
+          cargo build -p opcua-rs --example alarms_server --example alarms_client
       - name: Install node-opcua
         working-directory: tests/interop
         run: npm ci --no-audit --no-fund
@@ -80,3 +86,6 @@ jobs:
         env:
           INTEROP_TIMEOUT_MINUTES: "12"
         run: npm test
+      - name: Run the scenarios (model and roles, events and alarms, history)
+        working-directory: tests/interop
+        run: npm run test:scenarios

@@ -124,6 +124,14 @@ secret comparisons, denial of service by bandwidth alone.
 | B-07 | Medium | server | **Events of another user.** Events queued, waiting in the subscription or being checked when the user or the roles of a session change must not reach the new user; audit events reveal user names and written values. | By design: permissions and AccessRestrictions checked at delivery and again on a role change, everything dropped on a change of user; audit events for SecurityAdmin over SignAndEncrypt only (`events.rs::events_of_the_previous_user_are_dropped`, `revoked_role_stops_the_events`, `restricted_sources_need_an_encrypted_channel`, `audit_events`). |
 | B-06 | Low | client | A hostile server could answer BrowseNext with empty pages and a continuation point forever. | Fixed: the point is released after an empty page. |
 
+Historical access (0.2): requests, responses, stored values, continuation points and the queue of
+the recorder are bounded (`HistoryLimits`, see [API-history](API-history.md)); a continuation point
+is a cursor tied to the user, roles and channel protection that opened it (B-03 applies:
+`history_access.rs`), and the rights are checked again at every page; SQL statements only take bound
+parameters. An operator accepting HistoryUpdate (`writable`) opens it to every user unless role
+permissions restrict it. Fuzz target `history_read`: 7 min, 1 834 779 executions, 9 396 edges /
+25 287 features, then 3 min and 1 292 070 executions with the session access context, no crash.
+
 Other points checked: ephemeral keys are given for the policy of the channel only, signed, used for
 one successful activation, and bound to the session; the secret is verified (client signature
 first) before it is decrypted; the claims used for roles are authenticated facts; concurrent

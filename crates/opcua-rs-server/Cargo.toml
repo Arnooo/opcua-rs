@@ -13,12 +13,18 @@ categories.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = []
+# SQLite history storage (`opcua_rs_server::history::SqliteHistory`). Needs Rust 1.89.
+history-sqlite = ["opcua-rs-history/sqlite"]
+
 [dependencies]
 opcua-rs-types = { workspace = true }
 opcua-rs-crypto = { workspace = true }
 opcua-rs-transport = { workspace = true }
 opcua-rs-secure-channel = { workspace = true }
 opcua-rs-address-space = { workspace = true }
+opcua-rs-history = { workspace = true }
 tokio = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }
 futures = { workspace = true }

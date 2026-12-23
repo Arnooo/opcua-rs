@@ -238,8 +238,9 @@ Plus the transport / decoding limits of the secure channel (`docs/API-secure-cha
 | CreateSubscription, ModifySubscription, SetPublishingMode, DeleteSubscriptions, Publish, Republish | see Subscriptions |
 | TransferSubscriptions | from another session of the **same identity**, and for anonymous sessions of the same application (URI and certificate), else `BadUserAccessDenied`; the old session gets `StatusChangeNotification(GoodSubscriptionTransferred)`; `sendInitialValues` re-queues the last values |
 | Create/Modify/Delete MonitoredItems, SetMonitoringMode, SetTriggering | see Subscriptions |
+| HistoryRead, HistoryUpdate | see [API-history](API-history.md) (`Server::history()`) |
 | AddNodes, AddReferences, DeleteNodes, DeleteReferences | see Node management |
-| everything else (History*, Query*, RegisterServer...) | `ServiceFault BadServiceUnsupported`, channel and session stay usable |
+| everything else (Query*, RegisterServer...) | `ServiceFault BadServiceUnsupported`, channel and session stay usable |
 
 Diagnostics are not returned (`diagnosticInfos` null). Per-operation results carry the
 status codes of the address space.
@@ -361,8 +362,8 @@ crawl from RootFolder (≈1 700 nodes, 11 000 references in both directions with
 
 ## Limitations (0.1)
 
-* Audit events cover sessions, writes and method calls only (not node management). No history, no RegisterServer / discovery server, no
-  diagnostics infos in the responses.
+* Audit events cover sessions, writes and method calls only (not node management). No RegisterServer / discovery
+  server, no diagnostics infos in the responses.
 * Diagnostics: the array variables have no child node per element; counters that the server does
   not keep (discarded messages, queue overflows, `ServerViewCount`) read 0.
 * ECC: NIST P-256 and P-384 with CBC only; no ECC user tokens over a `None` or RSA channel.

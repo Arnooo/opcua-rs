@@ -33,6 +33,7 @@ opcua-rs-crypto = { path = "crates/opcua-rs-crypto", version = "0.1.0" }
 opcua-rs-transport = { path = "crates/opcua-rs-transport", version = "0.1.0" }
 opcua-rs-secure-channel = { path = "crates/opcua-rs-secure-channel", version = "0.1.0" }
 opcua-rs-address-space = { path = "crates/opcua-rs-address-space", version = "0.1.0" }
+opcua-rs-history = { path = "crates/opcua-rs-history", version = "0.1.0" }
 opcua-rs-server = { path = "crates/opcua-rs-server", version = "0.1.0" }
 opcua-rs-client = { path = "crates/opcua-rs-client", version = "0.1.0" }
 opcua-rs-nodesets = { path = "crates/opcua-rs-nodesets", version = "0.1.0" }
@@ -56,6 +57,10 @@ parking_lot = "0.12"
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 foldhash = { version = "0.1", default-features = false, features = ["std"] }
 proptest = "1"
+# history back end of opcua-rs-history (feature `sqlite`), SQLite compiled in. At least 0.41 (SQLite
+# 3.54, RUSTSEC-2026-0459), which needs Rust 1.89: the feature is off by default, the rest of the
+# workspace keeps the 1.88 MSRV.
+rusqlite = { version = "0.41.1", default-features = false, features = ["bundled", "cache"] }
 criterion = "0.5"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 

@@ -53,6 +53,7 @@ mod builder;
 pub mod dynamic;
 mod error;
 pub mod events;
+mod history;
 mod ids;
 mod instantiate;
 mod node;
@@ -77,6 +78,7 @@ pub use events::{
     CompiledEventFilter, Event, EventDelivery, EventFields, EventFilterLimits, EventReceiver,
     FilterCompilation, FilterTarget, parse_field_path,
 };
+pub use history::ValueObserver;
 pub use ids::OPC_UA_NAMESPACE;
 pub use instantiate::{
     InstantiateOptions, MAX_INSTANTIATE_DEPTH, MAX_INSTANTIATE_NODES, ModellingRule, NodeIdStrategy,

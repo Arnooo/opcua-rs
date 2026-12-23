@@ -773,4 +773,105 @@ fn main() {
         c.add(&[&[0u8][..], &enc(r)].concat());
     }
     println!("server_requests: {} seeds", c.count);
+
+    // (i) history: page count + request
+    let mut c = Corpus::new(&fuzz, "history_read");
+    for r in history_requests() {
+        c.add(&[&[2u8][..], &enc(&r)].concat());
+    }
+    println!("history_read: {} seeds", c.count);
+}
+
+/// One HistoryRead or HistoryUpdate request per kind of details, on the nodes of the
+/// `history_read` target.
+fn history_requests() -> Vec<ServiceRequest> {
+    let t = |s: i64| DateTime::from_unix_millis(s * 1000);
+    let node = |i| NodeId::numeric(1, i);
+    let mut reads = Vec::new();
+    for (start, end, n, bounds, modified) in [
+        (0, 200, 0, true, false),
+        (150, 10, 20, false, false),
+        (0, 200, 5, false, true),
+        (50, 50, 0, true, false),
+    ] {
+        reads.push(ExtensionObject::from_message(&ReadRawModifiedDetails {
+            is_read_modified: modified,
+            start_time: t(start),
+            end_time: t(end),
+            num_values_per_node: n,
+            return_bounds: bounds,
+        }));
+    }
+    reads.push(ExtensionObject::from_message(&ReadAtTimeDetails {
+        req_times: Some(vec![t(5), t(-5), t(1000), DateTime::from_unix_millis(7_500)]),
+        use_simple_bounds: true,
+    }));
+    reads.push(ExtensionObject::from_message(&ReadAnnotationDataDetails {
+        req_times: Some(vec![t(5)]),
+    }));
+    for id in (2341..=2364)
+        .chain(11285..=11308)
+        .chain(11426..=11429)
+        .chain(11505..=11507)
+    {
+        reads.push(ExtensionObject::from_message(&ReadProcessedDetails {
+            start_time: t(if id % 2 == 0 { -10 } else { 250 }),
+            end_time: t(if id % 2 == 0 { 250 } else { 0 }),
+            processing_interval: 7_000.0,
+            aggregate_type: Some(vec![NodeId::numeric(0, id)]),
+            aggregate_configuration: AggregateConfiguration {
+                use_server_capabilities_defaults: id % 3 == 0,
+                percent_data_bad: 50,
+                percent_data_good: 60,
+                ..Default::default()
+            },
+        }));
+    }
+    let mut out = Vec::new();
+    for d in reads {
+        for i in 1..=3 {
+            out.push(
+                HistoryReadRequest {
+                    history_read_details: d.clone(),
+                    timestamps_to_return: TimestampsToReturn::Both,
+                    nodes_to_read: Some(vec![HistoryReadValueId {
+                        node_id: node(i),
+                        ..Default::default()
+                    }]),
+                    ..Default::default()
+                }
+                .into(),
+            );
+        }
+    }
+    let values = Some(vec![DataValue::new(1.5).with_source_timestamp(t(500))]);
+    out.push(
+        HistoryUpdateRequest {
+            history_update_details: Some(vec![
+                ExtensionObject::from_message(&UpdateDataDetails {
+                    node_id: node(1),
+                    perform_insert_replace: PerformUpdateType::Update,
+                    update_values: values.clone(),
+                }),
+                ExtensionObject::from_message(&UpdateStructureDataDetails {
+                    node_id: node(1),
+                    perform_insert_replace: PerformUpdateType::Remove,
+                    update_values: values,
+                }),
+                ExtensionObject::from_message(&DeleteRawModifiedDetails {
+                    node_id: node(1),
+                    is_delete_modified: true,
+                    start_time: t(0),
+                    end_time: t(3),
+                }),
+                ExtensionObject::from_message(&DeleteAtTimeDetails {
+                    node_id: node(1),
+                    req_times: Some(vec![t(500)]),
+                }),
+            ]),
+            ..Default::default()
+        }
+        .into(),
+    );
+    out
 }

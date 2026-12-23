@@ -155,6 +155,11 @@ Every request gets the authentication token, a request handle, the current times
 `err.status_code()`, `err.is_connection_error()`, `err.is_session_error()`. Multi-operation
 services (`read`, `write`, `call_raw`, `browse_raw`) return the per-operation results.
 
+## Historical access
+
+`history_read_raw` / `history_stream_raw`, `history_read_modified`, `history_read_at_time`,
+`history_read_processed`, `history_update_data`...: see [API-history](API-history.md#client).
+
 ## Reconnection
 
 A supervisor task per session detects connection losses (failed requests, closed channel,
@@ -249,7 +254,6 @@ subscription recreated). Checked with node-opcua 2.197.
 
 ## Limitations (0.1)
 
-* No history.
 * No reverse connect, no discovery server registration.
 * Reference type names in relative paths resolve against namespace 0 only (others by NodeId,
   `<ns=2;i=4001>`).

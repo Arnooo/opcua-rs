@@ -428,6 +428,16 @@ alarm groups or suppression groups, no CertificateExpiration or Discrepancy logi
 instantiated with `instantiate_condition` and driven by the application). Conditions
 created by the nodeset loader or the AddNodes service are plain nodes, not registered conditions.
 
+## Hooks for historical access
+
+* `set_value_observer(&id, Some(observer))`: called, under the write lock, with **every** value set by
+  Write or `set_value` (`watch_value` only keeps the latest one). One observer per variable.
+* `set_historizing`, `set_access_levels`: attributes of an existing variable.
+* `check_history_access(&id, &ctx, update)`: access level bits and permissions of HistoryRead
+  (`None`) or HistoryUpdate (`Some(permissions)`).
+
+History itself is in `opcua-rs-server`, see [API-history](API-history.md).
+
 ## Dynamic structures
 
 `opcua_rs_address_space::dynamic` (port of node-opcua
@@ -523,7 +533,7 @@ invalid values become warnings (`summary.warnings`) unless `strict_values` is se
 
 * Views are not filtered (any existing View is accepted as the whole address space).
 * DefaultAccessRestrictions of a namespace are not supported (per node only).
-* `max_age` is ignored; no history. Event fields: only the Value attribute (and the ConditionId).
+* `max_age` is ignored. Event fields: only the Value attribute (and the ConditionId).
 * XML values: `XmlElement` values keep their text only, `DiagnosticInfo` values are empty,
   `DataValue` values keep only their value.
 * The builders (`add_object`...) create the node and its `HasTypeDefinition` reference only;

@@ -35,6 +35,7 @@ jobs:
           - nodeset_xml
           - event_filter
           - server_requests
+          - history_read
           - json_decode
           - ecc_open
           - ecc_secret

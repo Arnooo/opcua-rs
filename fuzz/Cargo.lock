@@ -504,8 +504,18 @@ dependencies = [
  "opcua-rs-server",
  "opcua-rs-transport",
  "opcua-rs-types",
+ "parking_lot",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "opcua-rs-history"
+version = "0.1.0"
+dependencies = [
+ "opcua-rs-types",
+ "parking_lot",
+ "thiserror",
 ]
 
 [[package]]
@@ -531,6 +541,7 @@ dependencies = [
  "futures",
  "opcua-rs-address-space",
  "opcua-rs-crypto",
+ "opcua-rs-history",
  "opcua-rs-secure-channel",
  "opcua-rs-transport",
  "opcua-rs-types",

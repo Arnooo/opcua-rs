@@ -647,6 +647,7 @@ pub(crate) async fn activate_session(
     if user_changed {
         // browse results computed for the previous user
         session.continuation_points.lock().clear();
+        session.history.clear();
     }
     // values read for another user, or for a better protected channel, are not delivered
     session.propagate_access(&inner.env, user_changed || weaker);

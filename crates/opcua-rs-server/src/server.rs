@@ -46,6 +46,7 @@ const MODEL_CHANGE_QUEUE: usize = 64;
 pub(crate) struct ServerInner {
     pub config: ServerConfig,
     pub address_space: Arc<RwLock<AddressSpace>>,
+    pub history: Arc<crate::history::HistoryManager>,
     pub identities: OwnIdentities,
     pub pki: Option<Arc<CertificateManager>>,
     pub endpoints: RwLock<Vec<EndpointDescription>>,
@@ -114,6 +115,7 @@ impl ServerInner {
     pub async fn session_closed(&self, session: &Session, status: StatusCode) {
         session.subscriptions.close(&self.env, status).await;
         session.continuation_points.lock().clear();
+        session.history.clear();
         let channel_id = {
             let mut st = session.state.lock();
             st.activated = false;
@@ -428,6 +430,8 @@ impl Server {
         let metrics = Arc::new(Metrics::new(config.diagnostics_enabled));
         let mut space = AddressSpace::new_standard()?;
         let status = server_object::install(&mut space, &config, &metrics)?;
+        let history = Arc::new(crate::history::HistoryManager::default());
+        history.publish_capabilities(&mut space);
         let address_space = Arc::new(RwLock::new(space));
         AddressSpace::bind_condition_methods(&address_space)?;
         let url = format!("opc.tcp://{advertised}:{port}{path}");
@@ -447,6 +451,7 @@ impl Server {
         });
         let inner = Arc::new(ServerInner {
             address_space,
+            history,
             identities,
             pki,
             endpoints: RwLock::new(endpoints),
@@ -483,6 +488,11 @@ impl Server {
     /// The address space (populate it before or after `start`; keep write sections short).
     pub fn address_space(&self) -> &Arc<RwLock<AddressSpace>> {
         &self.inner.address_space
+    }
+
+    /// Historical access (see [`history`](crate::history)).
+    pub fn history(&self) -> &Arc<crate::history::HistoryManager> {
+        &self.inner.history
     }
 
     /// The configuration.
@@ -598,6 +608,11 @@ impl ServerHandle {
         &self.inner.address_space
     }
 
+    /// Historical access (see [`history`](crate::history)).
+    pub fn history(&self) -> &Arc<crate::history::HistoryManager> {
+        &self.inner.history
+    }
+
     /// Advertised endpoints.
     pub fn endpoints(&self) -> Vec<EndpointDescription> {
         self.inner.endpoints()
@@ -670,6 +685,8 @@ impl ServerHandle {
         for c in channels {
             c.close(StatusCode::BAD_SHUTDOWN).await;
         }
+        let history = inner.history.clone();
+        let _ = tokio::task::spawn_blocking(move || history.flush()).await;
         tracker.close();
         if tokio::time::timeout(Duration::from_secs(5), tracker.wait())
             .await

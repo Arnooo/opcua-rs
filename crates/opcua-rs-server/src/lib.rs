@@ -50,6 +50,7 @@ mod config;
 mod diagnostics;
 mod endpoints;
 mod error;
+pub mod history;
 mod identities;
 mod metrics;
 mod server;
@@ -63,6 +64,7 @@ pub use auth::{Authenticator, SessionIdentity, UserIdentity, UserStore, X509Auth
 pub use config::{BuildInfo, ServerConfig, ServerLimits};
 pub use endpoints::{ANONYMOUS_POLICY_ID, TRANSPORT_PROFILE_URI};
 pub use error::ServerError;
+pub use history::{HistoryManager, HistoryOptions};
 pub use metrics::ServerMetrics;
 pub use server::{Server, ServerBuilder, ServerHandle};
 

@@ -8,6 +8,13 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- **Historical access** ([docs/API-history.md](docs/API-history.md)): new crate
+  `opcua-rs-history` (storage trait, bounded memory back end, SQLite back end behind the
+  feature `sqlite`, the 37 aggregates of OPC 10000-13); HistoryRead (raw, modified, at time,
+  processed, annotations; events through a `HistoryEventSource`) and HistoryUpdate in the server
+  (`Server::history()`, feature `history-sqlite`); client helpers (`Session::history_*`).
+- Address space: `set_value_observer`, `set_historizing`, `set_access_levels`,
+  `check_history_access`.
 - **ECC sessions** (ECC_nistP256, ECC_nistP384) in the server and the client: one own certificate per
   key type, `ECDHPolicyUri` / `ECDHKey` additional headers, `EccEncryptedSecret` passwords.
 - **Server**: roles (`role_mapping`, `Authenticator::roles`, `UserStore::set_user_roles`, opt-in RoleSet
