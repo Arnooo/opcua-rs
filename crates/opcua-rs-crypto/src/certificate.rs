@@ -77,6 +77,7 @@ pub struct Certificate {
     spki: Vec<u8>,
     serial: Vec<u8>,
     is_ca: bool,
+    path_length: Option<u32>,
     key_usage: Option<KeyUsage>,
     extended_key_usage: Option<ExtendedKeyUsage>,
     signature_algorithm: String,
@@ -213,10 +214,11 @@ impl Certificate {
                 client_auth: eku.value.client_auth,
                 any: eku.value.any,
             });
-        let is_ca = x509
+        let constraints = x509
             .basic_constraints()
-            .map_err(|_| invalid("malformed basicConstraints"))?
-            .is_some_and(|bc| bc.value.ca);
+            .map_err(|_| invalid("malformed basicConstraints"))?;
+        let is_ca = constraints.as_ref().is_some_and(|bc| bc.value.ca);
+        let path_length = constraints.and_then(|bc| bc.value.path_len_constraint);
         let spki = x509.public_key();
         let (key_bits, is_rsa, ecc_curve, ec_point) = match spki.parsed() {
             Ok(X509PublicKey::RSA(rsa)) => (rsa.key_size(), true, None, Vec::new()),
@@ -268,6 +270,7 @@ impl Certificate {
             spki: spki.raw.to_vec(),
             serial: x509.raw_serial().to_vec(),
             is_ca,
+            path_length,
             key_usage,
             extended_key_usage,
             signature_algorithm: x509.signature_algorithm.algorithm.to_id_string(),
@@ -428,6 +431,20 @@ impl Certificate {
     /// True when the basicConstraints extension marks this certificate as a CA.
     pub fn is_ca(&self) -> bool {
         self.is_ca
+    }
+
+    /// Number of CA certificates that may follow this one in a chain (pathLenConstraint).
+    pub(crate) fn path_length(&self) -> Option<u32> {
+        self.path_length
+    }
+
+    /// True for the certificate of an application: application URI and extKeyUsage of a client or
+    /// of a server.
+    pub(crate) fn is_application(&self) -> bool {
+        self.application_uri.is_some()
+            && self
+                .extended_key_usage
+                .is_some_and(|e| e.server_auth || e.client_auth)
     }
 
     /// Key usage extension, if present.

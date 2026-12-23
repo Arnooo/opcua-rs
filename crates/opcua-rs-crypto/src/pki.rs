@@ -841,9 +841,19 @@ fn check_usage(chain: &[Certificate], ctx: &VerifyContext) -> Result<(), CryptoE
             ));
         }
     }
-    for ca in issuers {
-        if !ca.is_ca() {
+    for (below, ca) in issuers.iter().enumerate() {
+        // self-signed application certificates have cA and keyCertSign, for their own signature:
+        // trusting one does not trust what its owner would sign for other applications
+        if !ca.is_ca() || ca.is_application() {
             return Err(CryptoError::CertificateIssuerUseNotAllowed("issuer is not a CA"));
+        }
+        if ca
+            .path_length()
+            .is_some_and(|max| usize::try_from(max).is_ok_and(|max| below > max))
+        {
+            return Err(CryptoError::CertificateIssuerUseNotAllowed(
+                "chain longer than the pathLenConstraint of a CA",
+            ));
         }
         if ca.key_usage().is_some_and(|ku| !ku.key_cert_sign) {
             return Err(CryptoError::CertificateIssuerUseNotAllowed("keyCertSign missing"));

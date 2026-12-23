@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime};
 
 use opcua_rs_crypto::{
     Certificate, CertificateManager, CertificateUsage, CryptoError, OwnCertificateParams, PkiOptions,
-    PrivateKey, SecurityPolicy, VerifyContext,
+    PrivateKey, SecurityPolicy, VerifyContext, create_self_signed_certificate,
 };
 use rcgen::{
     BasicConstraints, CertificateParams, CertificateRevocationListParams, DistinguishedName, DnType,
@@ -626,4 +626,80 @@ fn concurrent_verification() {
     for h in handles {
         h.join().unwrap();
     }
+}
+
+/// The self-signed certificate of an application is made with `cA` and `keyCertSign`: trusting it
+/// must not let its owner make certificates for other applications.
+#[test]
+fn application_certificate_is_not_a_ca() {
+    let dir = tempfile::tempdir().unwrap();
+    let m = CertificateManager::new(
+        dir.path(),
+        PkiOptions {
+            ignore_missing_crl: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let (app, key) =
+        create_self_signed_certificate(&OwnCertificateParams::new("urn:test:pump", "pump")).unwrap();
+    m.trust(&app).unwrap();
+    m.verify(&app, &VerifyContext::default()).unwrap();
+    // same name, same key
+    let mut p = CertificateParams::default();
+    p.distinguished_name = dn("pump");
+    let key = rcgen_key(&key);
+    let issuer = Ca {
+        cert: p.self_signed(&key).unwrap(),
+        key,
+        ours: app,
+    };
+    let forged = LeafSpec {
+        uri: "urn:test:control-room",
+        ..Default::default()
+    };
+    let (forged, _) = make_leaf(Some(&issuer), &forged);
+    forged.is_signed_by(&issuer.ours).unwrap();
+    assert_eq!(
+        status(m.verify(&forged, &VerifyContext::default())),
+        "BadCertificateIssuerUseNotAllowed"
+    );
+}
+
+/// pathLenConstraint: a CA restricted to end certificates cannot make another CA.
+#[test]
+fn path_length_is_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let m = CertificateManager::new(
+        dir.path(),
+        PkiOptions {
+            ignore_missing_crl: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let root = make_ca("root");
+    let restricted = |is_ca, cn: &str, issuer: &Ca| {
+        let key = rcgen_key(&PrivateKey::generate(2048).unwrap());
+        let mut p = CertificateParams::default();
+        p.distinguished_name = dn(cn);
+        p.is_ca = IsCa::Ca(is_ca);
+        p.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+        p.not_before = (SystemTime::now() - DAY).into();
+        p.not_after = (SystemTime::now() + 365 * DAY).into();
+        let cert = p.signed_by(&key, &issuer.cert, &issuer.key).unwrap();
+        let ours = Certificate::from_der(cert.der()).unwrap();
+        Ca { cert, key, ours }
+    };
+    let workshop = restricted(BasicConstraints::Constrained(0), "workshop", &root);
+    let rogue = restricted(BasicConstraints::Unconstrained, "rogue", &workshop);
+    m.trust(&root.ours).unwrap();
+    let ctx = VerifyContext {
+        chain: vec![workshop.ours.clone(), rogue.ours.clone()],
+        ..Default::default()
+    };
+    let (good, _) = make_leaf(Some(&workshop), &LeafSpec::default());
+    m.verify(&good, &ctx).unwrap();
+    let (bad, _) = make_leaf(Some(&rogue), &LeafSpec::default());
+    assert_eq!(status(m.verify(&bad, &ctx)), "BadCertificateIssuerUseNotAllowed");
 }
