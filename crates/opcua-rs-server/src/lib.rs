@@ -50,6 +50,7 @@ mod config;
 mod diagnostics;
 mod endpoints;
 mod error;
+pub mod files;
 pub mod history;
 mod identities;
 mod metrics;

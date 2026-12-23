@@ -116,12 +116,13 @@ impl ServerInner {
         session.subscriptions.close(&self.env, status).await;
         session.continuation_points.lock().clear();
         session.history.clear();
-        let channel_id = {
+        let (channel_id, scope) = {
             let mut st = session.state.lock();
             st.activated = false;
             st.user_token_key = None;
-            st.channel_id
+            (st.channel_id, st.scope.clone())
         };
+        scope.end();
         crate::diagnostics::remove_session(self, session);
         self.update_channel_binding(channel_id);
     }

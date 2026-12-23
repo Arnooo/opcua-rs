@@ -10,11 +10,18 @@ use opcua_rs_types::{
     StatusCode, Variant,
 };
 
+use crate::session_scope::SessionScope;
+
 /// Read-through value binding (node-opcua `value: { get: () => new Variant(...) }`).
 ///
 /// Called while the caller holds the address space lock: keep it fast, never block and
 /// never try to lock the address space from inside it.
 pub type ValueGetter = Arc<dyn Fn() -> DataValue + Send + Sync>;
+
+/// Value computed for the user reading it (`UserWritable`...), see
+/// [`AddressSpace::bind_user_value`](crate::AddressSpace::bind_user_value). Same constraints as
+/// [`ValueGetter`].
+pub type UserValueGetter = Arc<dyn Fn(&AccessContext) -> DataValue + Send + Sync>;
 
 /// Write-through value binding (node-opcua `value: { set: (variant) => StatusCodes.Good }`).
 ///
@@ -99,6 +106,8 @@ pub struct MethodContext {
     pub roles: Option<Arc<[NodeId]>>,
     /// Protection of the channel of the caller (see [`AccessContext::channel`]).
     pub channel: Option<ChannelProtection>,
+    /// The calling session; `None` for calls made by the server application itself.
+    pub session: Option<SessionScope>,
 }
 
 impl MethodContext {
@@ -111,7 +120,14 @@ impl MethodContext {
             user_name: ctx.user_name.clone(),
             roles: ctx.roles.clone(),
             channel: ctx.channel,
+            session: None,
         }
+    }
+
+    /// This context for a call made by `session`.
+    pub fn with_session(mut self, session: SessionScope) -> Self {
+        self.session = Some(session);
+        self
     }
 
     /// The access context of the caller, for permission checks made by a method handler.

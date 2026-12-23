@@ -347,6 +347,11 @@ impl AddressSpace {
                     return DataValue::from_status(s);
                 }
                 match &v.value {
+                    _ if self.user_values.contains_key(id) => {
+                        let mut dv = self.user_values.get(id).map(|get| get(ctx)).unwrap_or_default();
+                        dv.source_timestamp.get_or_insert_with(DateTime::now);
+                        dv
+                    }
                     VariableValue::Static(dv) => dv.clone(),
                     VariableValue::Bound { get, .. } => {
                         let mut dv = get();

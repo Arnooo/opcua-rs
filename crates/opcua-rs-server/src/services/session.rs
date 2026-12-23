@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use opcua_rs_address_space::SessionScope;
 use opcua_rs_crypto::{
     Certificate, decrypt_ecc_user_secret, decrypt_user_secret, random_bytes, zeroize::Zeroizing,
 };
@@ -168,6 +169,7 @@ pub(crate) fn create_session(
             identity: None,
             server_nonce: server_nonce.clone(),
             access: opcua_rs_address_space::AccessContext::anonymous().with_roles(Vec::new()),
+            scope: SessionScope::new(session_id.clone()),
             role_claims: Default::default(),
             extra_roles: Vec::new(),
             user_token_key,
@@ -594,7 +596,7 @@ pub(crate) async fn activate_session(
     let role_claims = access::role_claims(inner, &identity, subject, info);
     let requested_policy = read_ecdh_policy_uri(&h.additional_header, &inner.decoding);
     let user_changed = previous.as_ref().is_some_and(|p| *p != identity);
-    let (weaker, key_header) = {
+    let (previous_scope, key_header) = {
         // the roles are resolved and stored under the address space lock: a concurrent change
         // of the role configuration is seen either here or by `access::refresh_roles`
         let space = inner.address_space.read();
@@ -615,6 +617,9 @@ pub(crate) async fn activate_session(
         st.identity = Some(identity.clone());
         st.server_nonce = new_nonce.clone();
         st.access = access;
+        // what the previous user opened, or opened on a better protected channel, is closed
+        let previous_scope = (user_changed || weaker)
+            .then(|| std::mem::replace(&mut st.scope, SessionScope::new(session.session_id.clone())));
         st.role_claims = role_claims;
         st.extra_roles = extra_roles;
         if let Some(l) = r.locale_ids.filter(|l| !l.is_empty()) {
@@ -633,11 +638,18 @@ pub(crate) async fn activate_session(
             inner.identities.for_policy(info.policy),
             requested_policy.as_ref(),
         );
-        (weaker, key_header)
+        (previous_scope, key_header)
     };
     if inner.sessions.get(&h.authentication_token).is_none() {
         // closed or evicted while the user token was being checked
-        session.state.lock().activated = false;
+        let scope = {
+            let mut st = session.state.lock();
+            st.activated = false;
+            st.scope.clone()
+        };
+        for scope in previous_scope.iter().chain(Some(&scope)) {
+            scope.end();
+        }
         return fault(h, StatusCode::BAD_SESSION_ID_INVALID);
     }
     inner.update_channel_binding(info.channel_id);
@@ -650,7 +662,10 @@ pub(crate) async fn activate_session(
         session.history.clear();
     }
     // values read for another user, or for a better protected channel, are not delivered
-    session.propagate_access(&inner.env, user_changed || weaker);
+    session.propagate_access(&inner.env, previous_scope.is_some());
+    if let Some(scope) = previous_scope {
+        scope.end();
+    }
     crate::diagnostics::add_session(inner, &session);
     session.touch();
     tracing::info!(
