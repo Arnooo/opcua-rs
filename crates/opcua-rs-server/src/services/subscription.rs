@@ -983,7 +983,7 @@ pub(crate) fn set_monitoring_mode(
         opcua_rs_types::UaString,
         QualifiedName,
     )> = Vec::new();
-    let (results, ctx) = {
+    let (results, ctx, access_epoch) = {
         let mut st = sub.state.lock();
         let results: Vec<StatusCode> = ids
             .iter()
@@ -1010,7 +1010,7 @@ pub(crate) fn set_monitoring_mode(
             })
             .collect();
         st.sampling_dirty = true;
-        (results, st.access.clone())
+        (results, st.access.clone(), st.access_epoch)
     };
     if !reenabled.is_empty() {
         let values: Vec<(u32, u64, DataValue)> = {
@@ -1032,7 +1032,9 @@ pub(crate) fn set_monitoring_mode(
                 .collect()
         };
         let mut st = sub.state.lock();
-        for (id, generation, dv) in values {
+        // read for the previous user: `Subscription::set_access` samples the items again
+        let current = st.access_epoch == access_epoch;
+        for (id, generation, dv) in values.into_iter().filter(|_| current) {
             if let Some(item) = st.items.get_mut(&id)
                 && item.generation == generation
             {

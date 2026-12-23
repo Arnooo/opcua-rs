@@ -281,3 +281,119 @@ async fn browse_continuation_points_do_not_survive_a_downgrade() {
         StatusCode::BAD_CONTINUATION_POINT_INVALID
     );
 }
+
+fn bound_double(s: &TestServer, name: &str, get: impl Fn() -> f64 + Send + Sync + 'static) -> NodeId {
+    let mut space = s.handle.address_space().write();
+    let mut ns = space.namespace(s.nodes.ns);
+    ns.add_variable(opcua_rs_address_space::VariableOptions {
+        browse_name: name.into(),
+        organized_by: Some(ObjectId::ObjectsFolder.into()),
+        data_type: DataTypeId::Double.into(),
+        value: opcua_rs_address_space::VariableValue::Bound {
+            get: Arc::new(move || DataValue::new(get())),
+            set: None,
+        },
+        ..Default::default()
+    })
+    .unwrap()
+}
+
+/// SetMonitoringMode reads the value of the items it enables: a value read for the previous user is
+/// not given to the next one, even when both requests overlap.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn enabling_an_item_during_a_change_of_user() {
+    let s = start().await;
+    let (reading, activated) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+    let armed = Arc::new(AtomicBool::new(false));
+    let secret = {
+        let (reading, activated, armed) = (reading.clone(), activated.clone(), armed.clone());
+        bound_double(&s, "Secret", move || {
+            if armed.swap(false, Ordering::SeqCst) {
+                reading.store(true, Ordering::SeqCst);
+                for _ in 0..100 {
+                    if activated.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+            42.0
+        })
+    };
+    s.handle
+        .address_space()
+        .write()
+        .set_role_permissions(
+            &secret,
+            Some(vec![RolePermissionType {
+                role_id: opcua_rs_address_space::WellKnownRole::SecurityAdmin.node_id(),
+                permissions: PermissionType::BROWSE | PermissionType::READ,
+            }]),
+        )
+        .unwrap();
+    let mut c = Client::user(&s, "admin", ADMIN_PASSWORD).await;
+    let sub = c.create_subscription(3_600_000.0, 1000, 10).await.subscription_id;
+    let item = c
+        .monitor(sub, &secret, 1, 3_600_000.0, 10, ExtensionObject::null())
+        .await;
+    let mode = |c: &Client, monitoring_mode| SetMonitoringModeRequest {
+        request_header: c.header(),
+        subscription_id: sub,
+        monitoring_mode,
+        monitored_item_ids: Some(vec![item.monitored_item_id]),
+    };
+    c.send(mode(&c, MonitoringMode::Disabled)).await;
+    armed.store(true, Ordering::SeqCst);
+    let enable = mode(&c, MonitoringMode::Reporting);
+    let channel = c.channel.clone();
+    let enabling = tokio::spawn(async move { channel.send(enable.into()).await });
+    while !reading.load(Ordering::SeqCst) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let done = activated.clone();
+    let activation = async {
+        c.activate_user("user1", PASSWORD).await.unwrap();
+    };
+    // the activation waits for the lock of the address space at its end
+    let release = async {
+        tokio::time::sleep(Duration::from_millis(1000)).await;
+        done.store(true, Ordering::SeqCst);
+    };
+    tokio::join!(activation, release);
+    enabling.await.unwrap().unwrap();
+    c.send(ModifySubscriptionRequest {
+        request_header: c.header(),
+        subscription_id: sub,
+        requested_publishing_interval: 50.0,
+        requested_lifetime_count: 1000,
+        requested_max_keep_alive_count: 5,
+        ..Default::default()
+    })
+    .await;
+    let values = c.collect(1, 2, Duration::from_secs(1)).await;
+    assert!(!values.is_empty());
+    assert!(values.iter().all(|v| v.value.is_none()), "{values:?}");
+}
+
+#[tokio::test]
+async fn triggering_links_are_bounded() {
+    let s = start().await;
+    let c = Client::anonymous(&s).await;
+    let sub = c.create_subscription(1000.0, 1000, 10).await.subscription_id;
+    let mut ids = Vec::new();
+    for i in 0..2 {
+        let item = c.monitor(sub, &s.nodes.double, i, 1000.0, 1, ExtensionObject::null());
+        ids.push(item.await.monitored_item_id);
+    }
+    let r = SetTriggeringRequest {
+        request_header: c.header(),
+        subscription_id: sub,
+        triggering_item_id: ids[0],
+        links_to_add: Some(vec![ids[1]; 2_000]),
+        links_to_remove: None,
+    };
+    assert_eq!(
+        c.send(r).await.service_result(),
+        StatusCode::BAD_TOO_MANY_OPERATIONS
+    );
+}
