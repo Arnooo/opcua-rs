@@ -162,20 +162,24 @@ async function scenario(name, startLds, ldsPki, self) {
         await line(nodeServer, /READY/);
         await line(rustServer, /READY/);
     });
-    await check(name, "opcua-rs server registers once trusted", () => until("registration", () => {
+    const trustServers = () => {
+        if (name === "node-lds") discovery.stdin.write("trust\n");
+        else trustRejected(ldsPki);
+    };
+    await check(name, "opcua-rs server registers once trusted", () => until("registration", async () => {
         trustRejected(rustPki);
-        trustRejected(ldsPki);
+        trustServers();
+        await sleep(400);
         return /STATE Registered/.test(rustServer.lines);
     }));
     await check(name, "node-opcua server registers once trusted", async () => {
         // node-opcua announces "registered" although it was refused, and tries again 8 minutes
-        // later: it is started again after its certificate was trusted. The discovery servers
-        // take a few seconds to notice the change, and node-opcua's one may miss it when a
-        // refused connection comes at the same time.
+        // later: it is started again after its certificate was trusted. opcua-rs-lds takes a
+        // few seconds to notice the change of the folder.
         await line(nodeServer, /STATE registered/);
         for (let attempt = 0; ; attempt++) {
             await stop(nodeServer);
-            trustRejected(ldsPki);
+            trustServers();
             await sleep(6000);
             nodeServer = node("node-server", "node_server.mjs", [], nodeEnv);
             await line(nodeServer, /STATE registered/);
