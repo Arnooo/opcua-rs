@@ -33,6 +33,7 @@ jobs:
           - asymmetric_open
           - text_parsing
           - nodeset_xml
+          - event_filter
           - server_requests
           - json_decode
           - ecc_open

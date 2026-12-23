@@ -13,8 +13,9 @@ use opcua_rs_types::{
     SetPublishingModeRequest, StatusCode, TimestampsToReturn,
 };
 
-use super::{MonitoredItemRequest, Revised, Subscription, SubscriptionOptions};
+use super::{MonitoredItemRequest, Revised, Sink, Subscription, SubscriptionOptions};
 use crate::error::{ClientError, ClientResult};
+use crate::events::field_names;
 use crate::stream::MonitoredItemHandle;
 
 /// Items per request, below the usual server operation limits.
@@ -114,7 +115,8 @@ impl Subscription {
 
     /// ModifyMonitoredItems: `change` edits the sampling interval, queue size, discard policy
     /// and filter of each item (changes of the node, attribute, range and mode are ignored).
-    /// One result per handle, in order.
+    /// One result per handle, in order. For event items, prefer changing the where clause only:
+    /// events published while the select clauses change may be read with the wrong names.
     ///
     /// ```no_run
     /// # async fn demo(sub: opcua_rs_client::Subscription, items: opcua_rs_client::MonitoredItems)
@@ -136,6 +138,9 @@ impl Subscription {
             request.queue_size = edited.queue_size;
             request.discard_oldest = edited.discard_oldest;
             request.filter = edited.filter;
+            if request.event_filter.is_some() && edited.event_filter.is_some() {
+                request.event_filter = edited.event_filter;
+            }
         }
         let mut results = Vec::with_capacity(items.len());
         for chunk in items.chunks(ITEMS_PER_CALL) {
@@ -164,6 +169,9 @@ impl Subscription {
                     && let Some(e) = entries.get_mut(&h.0)
                 {
                     e.request = request.clone();
+                    if let (Sink::Events(_, names), Some(f)) = (&mut e.sink, &request.event_filter) {
+                        *names = field_names(f);
+                    }
                 }
             }
             results.extend(rs);

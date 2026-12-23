@@ -316,6 +316,108 @@ fn all_service_messages() -> (Vec<ServiceRequest>, Vec<ServiceResponse>) {
     (requests, responses)
 }
 
+/// One filter per operator, plus a nested one with typical select clauses.
+fn event_filters() -> Vec<EventFilter> {
+    let clause = |path: &str| SimpleAttributeOperand {
+        type_definition_id: ObjectTypeId::BaseEventType.into(),
+        browse_path: Some(path.split('.').map(QualifiedName::from).collect()),
+        attribute_id: AttributeId::Value.as_u32(),
+        index_range: UaString::null(),
+    };
+    let field = |path: &str| ExtensionObject::from_value(clause(path));
+    let lit = |v: Variant| ExtensionObject::from_value(LiteralOperand { value: v });
+    let elem = |index: u32| ExtensionObject::from_value(ElementOperand { index });
+    let element = |op: FilterOperator, operands: Vec<ExtensionObject>| ContentFilterElement {
+        filter_operator: op,
+        filter_operands: Some(operands),
+    };
+    let string_type = Variant::from(NodeId::from(DataTypeId::String));
+    let alarm_type = Variant::from(NodeId::from(ObjectTypeId::AlarmConditionType));
+    use FilterOperator as O;
+    let wheres = vec![
+        vec![],
+        vec![element(
+            O::Equals,
+            vec![field("Severity"), lit(Variant::Int32(500))],
+        )],
+        vec![element(O::IsNull, vec![field("AckedState.Id")])],
+        vec![element(
+            O::GreaterThan,
+            vec![field("Severity"), lit(Variant::Double(1.5))],
+        )],
+        vec![element(
+            O::LessThan,
+            vec![field("Time"), lit(Variant::DateTime(DateTime::now()))],
+        )],
+        vec![element(
+            O::Like,
+            vec![field("Message"), lit(Variant::from("%[a-f]_\\[%"))],
+        )],
+        vec![element(O::Like, vec![field("Message"), field("SourceName")])],
+        vec![element(
+            O::Between,
+            vec![
+                field("Severity"),
+                lit(Variant::Byte(1)),
+                lit(Variant::from("900")),
+            ],
+        )],
+        vec![element(
+            O::InList,
+            vec![
+                field("Severity"),
+                lit(Variant::UInt16(1)),
+                lit(Variant::UInt16(500)),
+            ],
+        )],
+        vec![element(O::OfType, vec![lit(alarm_type.clone())])],
+        vec![
+            element(O::Like, vec![elem(1), lit(Variant::from("5%"))]),
+            element(O::Cast, vec![field("Severity"), lit(string_type)]),
+        ],
+        vec![
+            element(O::Equals, vec![elem(1), elem(2)]),
+            element(O::BitwiseAnd, vec![field("Severity"), lit(Variant::UInt16(4))]),
+            element(O::BitwiseOr, vec![field("AttributeId"), lit(Variant::UInt16(4))]),
+        ],
+        vec![
+            element(O::Or, vec![elem(1), elem(2)]),
+            element(O::And, vec![elem(3), elem(4)]),
+            element(O::Not, vec![elem(3)]),
+            element(O::OfType, vec![lit(alarm_type)]),
+            element(
+                O::GreaterThanOrEqual,
+                vec![field("Severity"), lit(Variant::UInt16(500))],
+            ),
+        ],
+    ];
+    let condition_id = SimpleAttributeOperand {
+        type_definition_id: ObjectTypeId::ConditionType.into(),
+        browse_path: None,
+        attribute_id: AttributeId::NodeId.as_u32(),
+        index_range: UaString::null(),
+    };
+    let range = SimpleAttributeOperand {
+        index_range: "0:1".into(),
+        ..clause("OldValue")
+    };
+    wheres
+        .into_iter()
+        .map(|elements| EventFilter {
+            select_clauses: Some(vec![
+                clause("EventId"),
+                clause("Message"),
+                clause("ActiveState.Id"),
+                condition_id.clone(),
+                range.clone(),
+            ]),
+            where_clause: ContentFilter {
+                elements: Some(elements),
+            },
+        })
+        .collect()
+}
+
 fn symmetric_chunk(
     message_type: MessageType,
     chunk_type: ChunkType,
@@ -374,6 +476,15 @@ fn main() {
     .into();
     c.add(&enc(&read_response));
     println!("service_messages: {} seeds", c.count);
+
+    // event filters: limits selector byte + EventFilter
+    let mut c = Corpus::new(&fuzz, "event_filter");
+    for f in event_filters() {
+        for selector in [0u8, 1] {
+            c.add(&[&[selector][..], &enc(&f)].concat());
+        }
+    }
+    println!("event_filter: {} seeds", c.count);
 
     // (b) built-in types: selector byte + value
     let mut c = Corpus::new(&fuzz, "builtin_types");

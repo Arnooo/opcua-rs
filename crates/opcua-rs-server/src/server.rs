@@ -37,6 +37,7 @@ use crate::server_object::{self, StatusShared};
 use crate::services;
 use crate::session::{Session, SessionManager};
 use crate::subscription::SubscriptionEnv;
+use crate::system_events;
 
 /// Messages kept for the slowest receiver of [`ServerHandle::model_changes`].
 const MODEL_CHANGE_QUEUE: usize = 64;
@@ -316,6 +317,14 @@ impl ServerBuilder {
         self
     }
 
+    /// Raises audit events (AuditCreateSessionEventType, AuditActivateSessionEventType,
+    /// AuditSessionEventType, AuditWriteUpdateEventType, AuditUpdateMethodEventType), received by
+    /// SecurityAdmin over an encrypted channel only (default `false`).
+    pub fn audit_events(mut self, enabled: bool) -> Self {
+        self.config.audit_events = enabled;
+        self
+    }
+
     /// Validates the configuration, loads or creates the certificate, builds the standard
     /// address space and installs the Server object.
     pub fn build(self) -> Result<Server, ServerError> {
@@ -420,6 +429,7 @@ impl Server {
         let mut space = AddressSpace::new_standard()?;
         let status = server_object::install(&mut space, &config, &metrics)?;
         let address_space = Arc::new(RwLock::new(space));
+        AddressSpace::bind_condition_methods(&address_space)?;
         let url = format!("opc.tcp://{advertised}:{port}{path}");
         let endpoints = endpoints::endpoint_descriptions(&config, &url, &identities);
         let application = endpoints::application_description(&config, &url);
@@ -544,6 +554,11 @@ impl Server {
             tracker.clone(),
         ));
         let housekeeping = tokio::spawn(housekeeping(inner.clone()));
+        tracker.spawn(system_events::alarm_timer(inner.clone()));
+        tracker.spawn(system_events::model_change_events(
+            inner.clone(),
+            inner.model_changes.subscribe(),
+        ));
         tracing::info!(%local_addr, endpoints = inner.config.security.len(), "OPC UA server listening");
         Ok(ServerHandle {
             inner,

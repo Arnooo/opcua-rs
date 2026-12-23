@@ -116,3 +116,10 @@ path = "fuzz_targets/json_decode.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "event_filter"
+path = "fuzz_targets/event_filter.rs"
+test = false
+doc = false
+bench = false

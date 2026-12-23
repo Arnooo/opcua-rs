@@ -5,9 +5,11 @@ use std::collections::VecDeque;
 use opcua_rs_address_space::IndexRange;
 use opcua_rs_types::{
     ArrayValues, AttributeId, DataChangeFilter, DataChangeTrigger, DataValue, DateTime, DecodingOptions,
-    ExtensionObject, MonitoredItemNotification, MonitoringMode, NodeId, QualifiedName, Range, StatusCode,
-    TimestampsToReturn, UaString, UaStructure, Variant,
+    EventFieldList, ExtensionObject, MonitoredItemNotification, MonitoringMode, NodeId, QualifiedName, Range,
+    StatusCode, TimestampsToReturn, UaString, UaStructure, Variant,
 };
+
+use super::events::{EventItem, MAX_FIELDS_PER_MESSAGE};
 
 /// Info bits of a queued value that replaced a discarded one: InfoType = DataValue (0x400)
 /// + Overflow (0x80) (OPC 10000-4 §7.39.1 / §5.12.1.5).
@@ -20,6 +22,8 @@ pub(crate) enum ItemSource {
     Watch,
     /// Periodic read at the sampling interval (bound getters, non-Value attributes).
     Sampled,
+    /// Events of an EventNotifier attribute (`MonitoredItem::event`).
+    Events,
 }
 
 /// Effective data change filter.
@@ -204,6 +208,24 @@ pub(crate) struct MonitoredItem {
     pub generation: u64,
     /// Items reported when this item reports (SetTriggering).
     pub links: Vec<u32>,
+    /// Filter and queue of an event item.
+    pub event: Option<Box<EventItem>>,
+}
+
+/// Notifications of one message.
+#[derive(Debug, Default)]
+pub(crate) struct Notifications {
+    pub data: Vec<MonitoredItemNotification>,
+    pub events: Vec<EventFieldList>,
+    /// Number of event fields.
+    fields: usize,
+}
+
+impl Notifications {
+    /// `true` when nothing can be added to a message of `max` notifications.
+    pub fn is_full(&self, max: usize) -> bool {
+        self.data.len() + self.events.len() >= max || self.fields >= MAX_FIELDS_PER_MESSAGE
+    }
 }
 
 impl MonitoredItem {
@@ -271,6 +293,9 @@ impl MonitoredItem {
     /// Changes the queue size, keeping the newest (discardOldest) or oldest values.
     pub fn resize_queue(&mut self, size: usize) {
         self.queue_size = size.max(1);
+        if let Some(e) = &mut self.event {
+            e.truncate(self.queue_size, self.discard_oldest);
+        }
         while self.queue.len() > self.queue_size {
             if self.discard_oldest {
                 self.queue.pop_front();
@@ -280,14 +305,37 @@ impl MonitoredItem {
         }
     }
 
-    /// Moves up to `max` queued values into `out`.
-    pub fn drain_into(&mut self, out: &mut Vec<MonitoredItemNotification>, max: usize) -> usize {
+    /// `true` when values or events are waiting.
+    pub fn has_queued(&self) -> bool {
+        !self.queue.is_empty() || self.event.as_ref().is_some_and(|e| !e.is_empty())
+    }
+
+    /// Drops the queued values and events (disabled item).
+    pub fn clear_queue(&mut self) {
+        self.queue.clear();
+        if let Some(e) = &mut self.event {
+            e.clear();
+        }
+    }
+
+    /// Moves queued values or events into `out`, up to `max` notifications per message.
+    pub fn drain_into(&mut self, out: &mut Notifications, max: usize) -> usize {
         let mut n = 0;
-        while out.len() < max {
+        while let Some(e) = &mut self.event
+            && !out.is_full(max)
+        {
+            let Some(fields) = e.next_fields(self.client_handle) else {
+                break;
+            };
+            out.fields += fields.event_fields.as_ref().map_or(0, Vec::len);
+            out.events.push(fields);
+            n += 1;
+        }
+        while !out.is_full(max) {
             let Some(value) = self.queue.pop_front() else {
                 break;
             };
-            out.push(MonitoredItemNotification {
+            out.data.push(MonitoredItemNotification {
                 client_handle: self.client_handle,
                 value,
             });
@@ -345,6 +393,7 @@ mod tests {
             last_value: None,
             generation: 0,
             links: Vec::new(),
+            event: None,
         }
     }
 

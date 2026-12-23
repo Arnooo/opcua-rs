@@ -87,6 +87,7 @@ roles (see [Roles and permissions](#roles-and-permissions)).
 | `makeBrowsePath(root, "/Objects/Server.ServerStatus")` | `space.resolve_path(&root, "/Objects/Server.ServerStatus")?` / `parse_relative_path(&space, s)?` |
 | `dataType.isSubtypeOf(base)` | `space.is_subtype_of(&ty, &base)` |
 | `engine.bindServerStatus / ServerCapabilities` | `space.install_server_object(ServerObjectInfo { .. })?` |
+| `object.raiseEvent(...)`, alarms | see [Events](#events), [Conditions and alarms](#conditions-and-alarms) |
 | `variable.on("value_changed", ...)` | `space.watch_value(&id)` → `tokio::sync::watch::Receiver<DataValue>` |
 
 ## Example
@@ -309,6 +310,124 @@ Port of node-opcua `node-opcua-role-set-*`, `SessionContext.checkPermission` and
   `space.set_enforce_standard_role_permissions(true)`. RolePermissions and AccessRestrictions set
   at run time on a namespace 0 node are always enforced.
 
+## Events
+
+```rust
+// a custom event type and its source (node-opcua namespace.addEventType, eventSourceOf, notifierOf)
+let pump_event = space.add_event_type(ns, "PumpEventType", &ObjectTypeId::BaseEventType.into(),
+    &[("PumpId", DataTypeId::UInt32.into())])?;
+space.add_event_source(&pump, &speed)?;                 // HasEventSource + SubscribeToEvents bit
+space.add_notifier(&ObjectId::Server.into(), &pump)?;   // HasNotifier
+
+// raise: only needs &self, i.e. the read lock of a shared address space
+let event = space.raise_event(&speed, &pump_event,
+    EventFields::new().message("too fast").severity(700).set("1:PumpId", 7u32))?;
+
+// receive
+let rx = space.subscribe_events(1000);                  // bounded queue
+if let EventDelivery::Event(e) = rx.recv().await { println!("{}", e.message().text); }
+```
+
+* `EventId` (16 bytes, unique), `EventType`, `SourceNode`, `SourceName`, `Time`, `ReceiveTime`,
+  `Severity` (1, clamped to 1..=1000) and `Message` (display name of the type) are filled in when absent.
+  Fields are named by browse path (`"1:PumpId"`, `"ActiveState.Id"`); fields a type does
+  not declare are accepted but clients cannot select them.
+* Propagation: `Event::notifiers()` = the source, the nodes reached by inverse `HasEventSource` /
+  `HasNotifier` references (subtypes included, cycles tolerated), and always the Server object.
+* `raise_event` never blocks and calls no user code: it pushes an `Arc<Event>` into the queue of
+  every `EventReceiver`. A full queue loses its oldest event (`rx.dropped()`).
+
+### Event filters
+
+`CompiledEventFilter` (module `events::filter`) is independent of the server; a historian can use
+it for HistoryRead of events:
+
+```rust
+let c = CompiledEventFilter::compile(&space, &event_filter, &EventFilterLimits::default(), &decoding_options);
+c.result;                       // EventFilterResult to return to the client
+let filter = c.filter?;         // or BadEventFilterInvalid / BadTooManyOperations
+if filter.matches(&*event) { fields.push(filter.select(&*event)); }   // no address space needed
+```
+
+`matches` / `select` take any `FilterTarget` (`is_of_type`, `field`); `Event` implements it.
+
+* **Select clauses**: checked against the fields declared by the event types (index rebuilt when
+  the nodes change): `BadTypeDefinitionInvalid`, `BadNodeIdUnknown` (no event type has the path),
+  `BadBrowseNameInvalid`, `BadAttributeIdInvalid` (only Value, and NodeId for the ConditionId),
+  `BadIndexRangeInvalid`. An invalid clause gives null fields; a filter without any valid clause
+  is refused. With `typeDefinitionId = BaseEventType` the path applies to every event; with
+  another type it is null for the events of other types.
+* **Where clause**: Equals, IsNull, GreaterThan(OrEqual), LessThan(OrEqual), Like, Not, Between,
+  InList, And, Or, Cast, BitwiseAnd, BitwiseOr, OfType with element, literal and
+  simple attribute operands. InView, RelatedTo (`BadFilterOperatorUnsupported`) and
+  AttributeOperand are only for queries. Implicit and explicit conversions and type precedence follow
+  the tables of Part 4 §7.7; NULL operands give NULL (three-valued And / Or / Not), operands without
+  common type give FALSE; an event passes only when the first element is TRUE.
+* **Limits** (`EventFilterLimits`): clauses, elements, operands, path length, literal bytes, and a
+  budget of work units per evaluation (elements are evaluated once each, `Like` backtracks to the last
+  `%` only). Loops are refused; elements that cannot be reached from the first are ignored.
+
+## Conditions and alarms
+
+```rust
+let alarm = space.instantiate_exclusive_limit_alarm(LimitAlarmKind::Level, LimitAlarmOptions {
+    condition: ConditionOptions {
+        browse_name: QualifiedName::new(ns, "LevelAlarm"),
+        condition_source: level.clone(),          // SourceNode, HasCondition reference
+        component_of: Some(tank),
+        confirmable: true, shelvable: true, suppressible: true,
+        ..Default::default()
+    },
+    input_node: level.clone(),
+    high_high_limit: Some(90.0), high_limit: Some(80.0),
+    severities: LimitSeverities { high_high: Some(900), ..Default::default() },
+    deadband: 1.0,
+    ..Default::default()
+})?;
+space.set_value(&level, DataValue::new(85.0));    // (or a client Write) raises the event
+```
+
+| node-opcua | opcua-rs |
+|---|---|
+| `object.raiseEvent(type, data)` | `space.raise_event(&source, &type, EventFields)` |
+| `namespace.addEventType` | `space.add_event_type(ns, name, &supertype, &properties)` |
+| `eventSourceOf`, `notifierOf` | `space.add_event_source(&notifier, &source)`, `space.add_notifier(&parent, &notifier)` |
+| `instantiateExclusiveLimitAlarm`, `...DeviationAlarm` | `instantiate_exclusive_limit_alarm(LimitAlarmKind::{Limit, Level, Deviation, RateOfChange}, ..)` |
+| `instantiateNonExclusiveLimitAlarm`, `...DeviationAlarm` | `instantiate_non_exclusive_limit_alarm(kind, ..)` |
+| `instantiateOffNormalAlarm`, `instantiateDiscreteAlarm` | `instantiate_off_normal_alarm(..)`, `instantiate_discrete_alarm(..)` |
+| `instantiateCondition` | `instantiate_condition(ConditionOptions { type_definition, .. })`, `instantiate_dialog(..)` |
+| `alarm.activateAlarm()`, `signalNewCondition` | `set_alarm_active(&id, active, message, severity)` |
+| `condition.raiseNewCondition({ message, severity })` | `raise_condition_event(&id, message, severity, needs_acknowledge)` |
+| `installAlarmsAndConditionsService()` | `AddressSpace::bind_condition_methods(&shared)` (done by the server) |
+
+* The **state** is in the variables of the instance; `condition_state(&id)` reads it at once. Each
+  transition raises an event with a snapshot of all the variables of the instance.
+* **Inputs**: Write or `set_value` on the input, a limit, the setpoint or the normal value evaluates
+  the alarm at once, in the same call. Inputs bound to a getter are sampled by
+  `AddressSpace::poll_alarms(&lock)`, which calls the getters **without** holding the lock and also
+  ends the timed shelvings; the server calls it every 200 ms. A bad input value keeps the
+  state and updates `Quality`.
+* **Acknowledgement**: becoming active or reaching a more severe limit starts a new state to
+  acknowledge. Only the EventIds raised since then are accepted (`BadEventIdUnknown` otherwise).
+  `ConfirmedState` becomes false when the state is acknowledged. `Retain` = enabled and (active or
+  dialog active or not acknowledged or not confirmed).
+* **Methods**, with their status codes: Enable / Disable (`BadConditionAlreadyEnabled` / `Disabled`),
+  AddComment, Acknowledge (`BadConditionBranchAlreadyAcked`), Confirm
+  (`BadConditionBranchAlreadyConfirmed`), TimedShelve / OneShotShelve / Unshelve
+  (`BadConditionAlreadyShelved`, `BadConditionNotShelved`, `BadShelvingTimeOutOfRange`), Suppress,
+  Unsuppress, RemoveFromService, PlaceInService, Respond (`BadDialogNotActive`,
+  `BadDialogResponseInvalid`) and their `2` variants with a comment. On a disabled condition:
+  `BadConditionDisabled`; called on a type: `BadNodeIdInvalid`. The same operations exist as Rust
+  functions (`acknowledge_condition`, `timed_shelve`...).
+* `condition_refresh(&receiver, tag)` queues RefreshStart, the last event of the retained
+  conditions (same EventId) and RefreshEnd for one receiver.
+
+Limitations: no branches (`BranchId` is always null: when an unacknowledged alarm becomes active
+again, only the last state can be acknowledged), no OnDelay / OffDelay, latching, re-alarming, silencing,
+alarm groups or suppression groups, no CertificateExpiration or Discrepancy logic (the types can be
+instantiated with `instantiate_condition` and driven by the application). Conditions
+created by the nodeset loader or the AddNodes service are plain nodes, not registered conditions.
+
 ## Dynamic structures
 
 `opcua_rs_address_space::dynamic` (port of node-opcua
@@ -404,7 +523,7 @@ invalid values become warnings (`summary.warnings`) unless `strict_values` is se
 
 * Views are not filtered (any existing View is accepted as the whole address space).
 * DefaultAccessRestrictions of a namespace are not supported (per node only).
-* `max_age` is ignored; no history.
+* `max_age` is ignored; no history. Event fields: only the Value attribute (and the ConditionId).
 * XML values: `XmlElement` values keep their text only, `DiagnosticInfo` values are empty,
   `DataValue` values keep only their value.
 * The builders (`add_object`...) create the node and its `HasTypeDefinition` reference only;

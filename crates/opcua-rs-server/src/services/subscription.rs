@@ -1,10 +1,10 @@
 //! Subscription and MonitoredItem service sets.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use opcua_rs_address_space::{AccessContext, AddressSpace, IndexRange};
+use opcua_rs_address_space::{AccessContext, AddressSpace, CompiledEventFilter, IndexRange};
 use opcua_rs_crypto::Certificate;
 use opcua_rs_types::{
     AttributeId, CreateMonitoredItemsRequest, CreateMonitoredItemsResponse, CreateSubscriptionRequest,
@@ -26,6 +26,7 @@ use super::{check_count, fault};
 use crate::auth::SessionIdentity;
 use crate::server::{Connection, ServerInner};
 use crate::session::Session;
+use crate::subscription::events::{self, EventItem};
 use crate::subscription::item::{ItemFilter, ItemSource, MonitoredItem, parse_filter};
 use crate::subscription::{
     PendingPublish, Subscription, SubscriptionParams, WatchRegistration, next_generation,
@@ -443,6 +444,17 @@ struct NewItem {
     source: ItemSource,
     watch: Option<watch::Receiver<DataValue>>,
     sampling: f64,
+    event: Option<Box<EventItem>>,
+    filter_result: ExtensionObject,
+}
+
+/// A refused create request, with the EventFilterResult if any.
+struct Refused(StatusCode, ExtensionObject);
+
+impl From<StatusCode> for Refused {
+    fn from(s: StatusCode) -> Self {
+        Self(s, ExtensionObject::null())
+    }
 }
 
 fn prepare_item(
@@ -451,14 +463,28 @@ fn prepare_item(
     ctx: &AccessContext,
     r: &MonitoredItemCreateRequest,
     publishing_ms: f64,
-) -> Result<NewItem, StatusCode> {
+) -> Result<NewItem, Refused> {
     let rv = &r.item_to_monitor;
     let attribute =
         AttributeId::try_from(rv.attribute_id).map_err(|_| StatusCode::BAD_ATTRIBUTE_ID_INVALID)?;
     let info = node_info(space, &rv.node_id, inner).ok_or(StatusCode::BAD_NODE_ID_UNKNOWN)?;
     if attribute == AttributeId::EventNotifier {
-        // events are not supported in 0.1
-        return Err(StatusCode::BAD_MONITORED_ITEM_FILTER_UNSUPPORTED);
+        events::check_notifier(space, &rv.node_id, ctx)?;
+        let (filter, filter_result) =
+            events::compile_filter(space, &r.requested_parameters.filter, &inner.decoding)
+                .map_err(|(s, result)| Refused(s, result))?;
+        return Ok(NewItem {
+            attribute,
+            range: None,
+            initial: DataValue::default(),
+            filter: ItemFilter::default(),
+            source: ItemSource::Events,
+            watch: None,
+            // events are not sampled
+            sampling: 0.0,
+            event: Some(Box::new(EventItem::new(filter, space.last_event_sequence()))),
+            filter_result,
+        });
     }
     let range_str = index_range(&rv.index_range);
     let range = IndexRange::from_option(range_str)?;
@@ -480,7 +506,7 @@ fn prepare_item(
             | StatusCode::BAD_DATA_ENCODING_UNSUPPORTED
             | StatusCode::BAD_SECURITY_MODE_INSUFFICIENT
     ) {
-        return Err(status);
+        return Err(status.into());
     }
     let filter = parse_filter(
         &r.requested_parameters.filter,
@@ -510,6 +536,8 @@ fn prepare_item(
             publishing_ms,
             info.min_sampling,
         ),
+        event: None,
+        filter_result: ExtensionObject::null(),
     })
 }
 
@@ -542,7 +570,12 @@ pub(crate) fn create_monitored_items(
         let st = sub.state.lock();
         (st.params.interval_ms(), st.access.clone(), st.access_epoch)
     };
-    let prepared: Vec<Result<NewItem, StatusCode>> = {
+    // events raised from now on are kept until the items exist
+    let receiver = items
+        .iter()
+        .any(|i| i.item_to_monitor.attribute_id == AttributeId::EventNotifier.as_u32())
+        .then(|| events::subscribe(&sub, &inner.env));
+    let prepared: Vec<Result<NewItem, Refused>> = {
         let space = inner.address_space.read();
         items
             .iter()
@@ -556,15 +589,27 @@ pub(crate) fn create_monitored_items(
     let mut used = 0usize;
     let results: Vec<MonitoredItemCreateResult> = {
         let mut st = sub.state.lock();
+        if st.events.is_none() {
+            st.events = receiver;
+        }
+        let mut event_items = st.items.values().filter(|i| i.event.is_some()).count();
         let mut results = Vec::with_capacity(items.len());
         for (req, p) in items.iter().zip(prepared) {
             let new = match p {
                 Ok(n) => n,
-                Err(s) => {
-                    results.push(failed(s));
+                Err(Refused(s, filter_result)) => {
+                    results.push(MonitoredItemCreateResult {
+                        filter_result,
+                        ..failed(s)
+                    });
                     continue;
                 }
             };
+            let is_event = new.event.is_some();
+            if is_event && event_items >= l.max_event_items_per_subscription {
+                results.push(failed(StatusCode::BAD_TOO_MANY_MONITORED_ITEMS));
+                continue;
+            }
             if reserved == 0 || st.items.len() >= l.max_monitored_items_per_subscription {
                 results.push(failed(StatusCode::BAD_TOO_MANY_MONITORED_ITEMS));
                 continue;
@@ -575,7 +620,12 @@ pub(crate) fn create_monitored_items(
             let id = st.next_item_id;
             st.next_item_id = st.next_item_id.wrapping_add(1).max(1);
             let generation = next_generation();
-            let queue_size = revise_queue_size(inner, params.queue_size);
+            let queue_size = if is_event {
+                event_items += 1;
+                events::revise_event_queue(l, params.queue_size)
+            } else {
+                revise_queue_size(inner, params.queue_size)
+            };
             let mut item = MonitoredItem {
                 id,
                 client_handle: params.client_handle,
@@ -595,8 +645,11 @@ pub(crate) fn create_monitored_items(
                 last_value: None,
                 generation,
                 links: Vec::new(),
+                event: new.event,
             };
-            item.on_sample(new.initial);
+            if !is_event {
+                item.on_sample(new.initial);
+            }
             if let Some(mut rx) = new.watch {
                 rx.borrow_and_update();
                 st.new_watchers.push(WatchRegistration {
@@ -613,10 +666,11 @@ pub(crate) fn create_monitored_items(
                 monitored_item_id: id,
                 revised_sampling_interval: item.sampling_interval,
                 revised_queue_size: u32::try_from(queue_size).unwrap_or(u32::MAX),
-                filter_result: ExtensionObject::null(),
+                filter_result: new.filter_result,
             });
             st.items.insert(id, item);
         }
+        st.release_events();
         results
     };
     // the user changed while the initial values were read for the previous one
@@ -634,6 +688,40 @@ pub(crate) fn create_monitored_items(
         diagnostic_infos: None,
     }
     .into()
+}
+
+/// Applies new parameters to an event item; the events already queued are kept.
+fn modify_event_item(
+    inner: &ServerInner,
+    item: Option<&mut MonitoredItem>,
+    p: &MonitoringParameters,
+    compiled: Result<(CompiledEventFilter, ExtensionObject), (StatusCode, ExtensionObject)>,
+) -> MonitoredItemModifyResult {
+    let refused = |status_code, filter_result| MonitoredItemModifyResult {
+        status_code,
+        filter_result,
+        ..Default::default()
+    };
+    let (filter, filter_result) = match compiled {
+        Ok(c) => c,
+        Err((s, result)) => return refused(s, result),
+    };
+    let Some((item, event)) = item.and_then(|i| i.event.take().map(|e| (i, e))) else {
+        return refused(StatusCode::BAD_MONITORED_ITEM_ID_INVALID, ExtensionObject::null());
+    };
+    let mut event = event;
+    event.filter = filter;
+    item.event = Some(event);
+    item.client_handle = p.client_handle;
+    item.discard_oldest = p.discard_oldest;
+    let queue_size = events::revise_event_queue(&inner.config.limits, p.queue_size);
+    item.resize_queue(queue_size);
+    MonitoredItemModifyResult {
+        status_code: StatusCode::GOOD,
+        revised_sampling_interval: 0.0,
+        revised_queue_size: u32::try_from(queue_size).unwrap_or(u32::MAX),
+        filter_result,
+    }
 }
 
 /// ModifyMonitoredItems.
@@ -668,8 +756,15 @@ pub(crate) fn modify_monitored_items(
             st.params.interval_ms(),
         )
     };
+    let mut event_filters: HashMap<usize, _> = HashMap::new();
     let infos: Vec<Option<(AttributeId, NodeInfo)>> = {
         let space = inner.address_space.read();
+        for (i, (t, m)) in targets.iter().zip(items).enumerate() {
+            if matches!(t, Some((_, AttributeId::EventNotifier))) {
+                let filter = &m.requested_parameters.filter;
+                event_filters.insert(i, events::compile_filter(&space, filter, &inner.decoding));
+            }
+        }
         targets
             .into_iter()
             .map(|t| t.and_then(|(id, a)| node_info(&space, &id, inner).map(|i| (a, i))))
@@ -680,7 +775,8 @@ pub(crate) fn modify_monitored_items(
         items
             .iter()
             .zip(infos)
-            .map(|(m, info)| {
+            .enumerate()
+            .map(|(index, (m, info))| {
                 let bad = |status_code| MonitoredItemModifyResult {
                     status_code,
                     ..Default::default()
@@ -689,6 +785,10 @@ pub(crate) fn modify_monitored_items(
                     return bad(StatusCode::BAD_MONITORED_ITEM_ID_INVALID);
                 };
                 let p = &m.requested_parameters;
+                if let Some(compiled) = event_filters.remove(&index) {
+                    let item = st.items.get_mut(&m.monitored_item_id);
+                    return modify_event_item(inner, item, p, compiled);
+                }
                 let filter = match parse_filter(
                     &p.filter,
                     attribute,
@@ -765,6 +865,7 @@ pub(crate) fn delete_monitored_items(
         for item in st.items.values_mut() {
             item.links.retain(|l| !ids.contains(l));
         }
+        st.release_events();
         results
     };
     inner.metrics.monitored_items_removed(removed);
@@ -809,9 +910,9 @@ pub(crate) fn set_monitoring_mode(
                     let was_disabled = item.mode == MonitoringMode::Disabled;
                     item.mode = mode;
                     if mode == MonitoringMode::Disabled {
-                        item.queue.clear();
+                        item.clear_queue();
                         item.last_value = None;
-                    } else if was_disabled {
+                    } else if was_disabled && item.event.is_none() {
                         reenabled.push((
                             item.id,
                             item.generation,

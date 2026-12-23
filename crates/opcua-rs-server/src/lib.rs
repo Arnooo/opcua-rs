@@ -44,6 +44,7 @@
 #![warn(missing_docs)]
 
 mod access;
+mod audit;
 mod auth;
 mod config;
 mod diagnostics;
@@ -56,6 +57,7 @@ mod server_object;
 mod services;
 mod session;
 mod subscription;
+mod system_events;
 
 pub use auth::{Authenticator, SessionIdentity, UserIdentity, UserStore, X509Authenticator, X509UserStore};
 pub use config::{BuildInfo, ServerConfig, ServerLimits};

@@ -58,6 +58,8 @@ pub struct ServerLimits {
     pub max_monitored_items: usize,
     /// Monitored items per subscription.
     pub max_monitored_items_per_subscription: usize,
+    /// Event monitored items per subscription (each one evaluates its filter on every event).
+    pub max_event_items_per_subscription: usize,
     /// Operations per Create/Modify/Delete/SetMonitoringMode MonitoredItems call.
     pub max_monitored_items_per_call: usize,
     /// Queued Publish requests per session (the oldest is answered `BadTooManyPublishRequests`).
@@ -124,6 +126,7 @@ impl Default for ServerLimits {
             max_subscriptions_per_session: 50,
             max_monitored_items: 100_000,
             max_monitored_items_per_subscription: 10_000,
+            max_event_items_per_subscription: 1_000,
             max_monitored_items_per_call: 1_000,
             max_pending_publish_per_session: 20,
             max_retransmission_queue: 100,
@@ -229,6 +232,8 @@ pub struct ServerConfig {
     pub shutdown_delay: Duration,
     /// Server locale ids.
     pub locale_ids: Vec<String>,
+    /// Raise audit events for sessions, writes and method calls (default `false`).
+    pub audit_events: bool,
 }
 
 impl std::fmt::Debug for ServerConfig {
@@ -280,6 +285,7 @@ impl Default for ServerConfig {
             public_session_diagnostics: false,
             shutdown_delay: Duration::ZERO,
             locale_ids: vec!["en".into()],
+            audit_events: false,
         }
     }
 }

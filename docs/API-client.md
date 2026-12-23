@@ -193,7 +193,49 @@ Each `monitor` call has its own bounded stream (`.data_change_queue_size(n)`, de
 The publish loop **never blocks**: when a consumer lags, the oldest value is dropped,
 `stream.dropped()` counts it and the oldest value still buffered has `overflow = true`.
 Streams end when their items are removed, the subscription deleted or the session closed.
-Event notifications (alarms & conditions) are not supported yet and are ignored.
+Events have their own streams, see [Events and alarms](#events-and-alarms).
+
+## Events and alarms
+
+```rust
+use opcua_rs_client::{events::{field, of_type}, EventFilterBuilder, MonitoredItemRequest};
+
+let filter = EventFilterBuilder::conditions()            // basic fields + state of the conditions
+    .select("2:PumpId")                                  // browse path, "ConditionId" is special
+    .filter(field("Severity").ge(500u16) & !field("SourceName").like("Test%"));
+let mut events = sub.monitor_events(vec![
+    MonitoredItemRequest::events(filter.clone()),        // Server object
+    MonitoredItemRequest::events_of(tank, filter),       // events notified by a node
+]).await?;
+events.filter_results;                                   // Option<EventFilterResult> per item
+sub.condition_refresh().await?;
+while let Some(n) = events.recv().await {                // EventNotification { item, event, overflow }
+    let e = n.event;                                     // EventData
+    if e.boolean("AckedState.Id") == Some(false) && let Some(id) = e.condition_id() {
+        session.acknowledge(&id, &e.event_id(), "seen").await?;
+    }
+}
+```
+
+| node-opcua | opcua-rs |
+|---|---|
+| `constructEventFilter(fields, whereClause)` | `EventFilterBuilder` (`new`, `basic`, `conditions`, `select`, `select_of`, `filter`, `of_type`) |
+| `ofType`, `and`, `or`, `lessThan`... | `events::of_type`, `field(..).lt(..)`, `&`, `\|`, `!`, `between`, `in_list`, `like`, `is_null`, `cast`, `bit_and`, `bit_or` |
+| `subscription.monitor({ attributeId: EventNotifier }, { filter })` | `sub.monitor_events(vec![MonitoredItemRequest::events(filter)])` → `EventItems` (a `Stream`) |
+| `acknowledgeCondition`, `confirmCondition`, `addCommentCondition` | `session.acknowledge`, `confirm`, `add_comment` |
+| `callConditionRefresh(session, subscriptionId)` | `sub.condition_refresh()`, `sub.condition_refresh_item(handle)` |
+| (call of the methods) | `session.timed_shelve`, `one_shot_shelve`, `unshelve`, `suppress`, `enable_condition`, `disable_condition`, `respond` |
+
+* A bad operation status is an error: `ClientError::Status(BadConditionBranchAlreadyAcked)`... Some
+  servers (node-opcua) only accept the EventId of the **last** event of a condition: a comment or an
+  acknowledgement replaces it.
+* `EventItems` is bounded by `data_change_queue_size`: a slow consumer loses the oldest events
+  (`dropped()`, `overflow`). Events lost by the server are announced by an event with
+  `is_queue_overflow()`.
+* The stream survives reconnections. Nothing is lost while the subscription is kept; after
+  `Reconnected { session_recreated: true, subscriptions_transferred: false }` the items have been
+  recreated: call `condition_refresh()` to get the current alarms.
+* `monitor` refuses event requests and `monitor_events` value requests (`ClientError::Config`).
 
 ## Interoperability
 
@@ -207,7 +249,7 @@ subscription recreated). Checked with node-opcua 2.197.
 
 ## Limitations (0.1)
 
-* No event monitored items / filters (alarms & conditions), no history.
+* No history.
 * No reverse connect, no discovery server registration.
 * Reference type names in relative paths resolve against namespace 0 only (others by NodeId,
   `<ns=2;i=4001>`).

@@ -32,16 +32,17 @@ use futures::{Stream, StreamExt};
 use opcua_rs_types::{
     AttributeId, CreateMonitoredItemsRequest, CreateSubscriptionRequest, DataChangeFilter,
     DataChangeNotification, DataChangeTrigger, DeadbandType, DeleteMonitoredItemsRequest,
-    DeleteSubscriptionsRequest, ExtensionObject, MonitoredItemCreateRequest, MonitoredItemCreateResult,
-    MonitoringMode, MonitoringParameters, NodeId, PublishRequest, PublishResponse, ReadValueId,
-    RepublishRequest, RequestHeader, ServiceResponse, StatusChangeNotification, StatusCode,
-    SubscriptionAcknowledgement, TimestampsToReturn, UaString,
+    DeleteSubscriptionsRequest, EventFilter, EventNotificationList, ExtensionObject,
+    MonitoredItemCreateRequest, MonitoredItemCreateResult, MonitoringMode, MonitoringParameters, NodeId,
+    ObjectId, PublishRequest, PublishResponse, ReadValueId, RepublishRequest, RequestHeader, ServiceResponse,
+    StatusChangeNotification, StatusCode, SubscriptionAcknowledgement, TimestampsToReturn, UaString, Variant,
 };
 use parking_lot::Mutex;
 use tokio::time::Instant;
 
 use crate::config::server_millis;
 use crate::error::{ClientError, ClientResult};
+use crate::events::{EventItems, EventQueue, field_names};
 use crate::sequence::{Received, SequenceTracker};
 use crate::session::{Session, SessionEvent, SessionInner};
 use crate::stream::{ChangeQueue, DataChangeStream, MonitoredItemHandle};
@@ -83,6 +84,8 @@ pub struct SubscriptionStats {
     pub notification_messages: u64,
     /// Data change notifications delivered to streams.
     pub data_changes: u64,
+    /// Events delivered to streams.
+    pub events: u64,
     /// Keep-alive messages received.
     pub keep_alives: u64,
     /// Messages recovered with Republish.
@@ -109,7 +112,8 @@ pub struct PublishEngineStats {
 }
 
 /// Description of a monitored item to create (node-opcua `ClientMonitoredItem.create`
-/// arguments). Data change filters only (events are not supported yet).
+/// arguments): data changes with [`Subscription::monitor`], events with
+/// [`Subscription::monitor_events`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct MonitoredItemRequest {
     /// Node to monitor.
@@ -127,6 +131,8 @@ pub struct MonitoredItemRequest {
     pub discard_oldest: bool,
     /// Data change filter.
     pub filter: Option<DataChangeFilter>,
+    /// Event filter (EventNotifier attribute only).
+    pub event_filter: Option<EventFilter>,
     /// Monitoring mode (default Reporting).
     pub monitoring_mode: MonitoringMode,
 }
@@ -147,7 +153,24 @@ impl MonitoredItemRequest {
             queue_size: 1,
             discard_oldest: true,
             filter: None,
+            event_filter: None,
             monitoring_mode: MonitoringMode::Reporting,
+        }
+    }
+
+    /// Monitors all the events of the server (the `Server` object). The filter comes from an
+    /// [`EventFilterBuilder`](crate::EventFilterBuilder).
+    pub fn events(filter: impl Into<EventFilter>) -> Self {
+        Self::events_of(ObjectId::Server, filter)
+    }
+
+    /// Monitors the events notified by `node`. Default queue size: 1000.
+    pub fn events_of(node: impl Into<NodeId>, filter: impl Into<EventFilter>) -> Self {
+        Self {
+            event_filter: Some(filter.into()),
+            sampling_interval: Some(Duration::ZERO),
+            queue_size: 1000,
+            ..Self::attribute(node, AttributeId::EventNotifier)
         }
     }
 
@@ -226,10 +249,11 @@ impl MonitoredItemRequest {
             requested_parameters: MonitoringParameters {
                 client_handle,
                 sampling_interval: self.sampling_interval.map_or(-1.0, |d| d.as_secs_f64() * 1000.0),
-                filter: self
-                    .filter
-                    .as_ref()
-                    .map_or_else(ExtensionObject::null, ExtensionObject::from_message),
+                filter: match (&self.event_filter, &self.filter) {
+                    (Some(f), _) => ExtensionObject::from_message(f),
+                    (None, Some(f)) => ExtensionObject::from_message(f),
+                    (None, None) => ExtensionObject::null(),
+                },
                 queue_size: self.queue_size,
                 discard_oldest: self.discard_oldest,
             },
@@ -310,7 +334,31 @@ struct ItemEntry {
     request: MonitoredItemRequest,
     server_id: u32,
     status: StatusCode,
-    queue: Arc<ChangeQueue>,
+    sink: Sink,
+}
+
+/// Where the notifications of an item go.
+#[derive(Debug, Clone)]
+enum Sink {
+    Data(Arc<ChangeQueue>),
+    Events(Arc<EventQueue>, Arc<[String]>),
+}
+
+impl Sink {
+    fn close(&self) {
+        match self {
+            Self::Data(q) => q.close(),
+            Self::Events(q, _) => q.close(),
+        }
+    }
+
+    fn same_stream(&self, other: &Sink) -> bool {
+        match (self, other) {
+            (Self::Data(a), Self::Data(b)) => Arc::ptr_eq(a, b),
+            (Self::Events(a, _), Self::Events(b, _)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
 }
 
 /// Shared state of a subscription (publish engine + handles).
@@ -366,7 +414,7 @@ impl SubscriptionState {
         self.deleted.store(true, Ordering::SeqCst);
         let items = std::mem::take(&mut *self.items.lock());
         for e in items.values() {
-            e.queue.close();
+            e.sink.close();
         }
     }
 
@@ -382,12 +430,23 @@ impl SubscriptionState {
 
     fn route(&self, client_handle: u32, value: opcua_rs_types::DataValue) -> bool {
         let items = self.items.lock();
-        match items.get(&client_handle) {
-            Some(e) => {
-                e.queue.push(MonitoredItemHandle(client_handle), value);
+        match items.get(&client_handle).map(|e| &e.sink) {
+            Some(Sink::Data(q)) => {
+                q.push(MonitoredItemHandle(client_handle), value);
                 true
             }
-            None => false,
+            _ => false,
+        }
+    }
+
+    fn route_event(&self, client_handle: u32, values: Vec<Variant>) -> bool {
+        let items = self.items.lock();
+        match items.get(&client_handle).map(|e| &e.sink) {
+            Some(Sink::Events(q, names)) => {
+                q.push(MonitoredItemHandle(client_handle), names, values);
+                true
+            }
+            _ => false,
         }
     }
 
@@ -395,6 +454,7 @@ impl SubscriptionState {
     fn deliver(&self, data: Vec<ExtensionObject>) -> Vec<StatusCode> {
         let mut status_changes = Vec::new();
         let mut delivered = 0u64;
+        let mut events = 0u64;
         for eo in data {
             let eo = match eo.into_inner::<DataChangeNotification>() {
                 Ok(dcn) => {
@@ -412,16 +472,30 @@ impl SubscriptionState {
                 }
                 Err(eo) => eo,
             };
+            let eo = match eo.into_inner::<EventNotificationList>() {
+                Ok(list) => {
+                    for e in list.events.unwrap_or_default() {
+                        if self.route_event(e.client_handle, e.event_fields.unwrap_or_default()) {
+                            events += 1;
+                        } else {
+                            tracing::debug!(client_handle = e.client_handle, "event for an unknown item");
+                        }
+                    }
+                    continue;
+                }
+                Err(eo) => eo,
+            };
             match eo.into_inner::<StatusChangeNotification>() {
                 Ok(scn) => status_changes.push(scn.status),
                 Err(eo) => {
-                    tracing::debug!(type_id = %eo.type_id, "notification ignored (events are not supported)")
+                    tracing::debug!(type_id = %eo.type_id, "unknown notification ignored")
                 }
             }
         }
         let mut stats = self.stats.lock();
         stats.notification_messages += 1;
         stats.data_changes += delivered;
+        stats.events += events;
         status_changes
     }
 
@@ -612,15 +686,62 @@ impl Subscription {
     /// `ClientMonitoredItemGroup.create`). Returns the items (with their creation status) and
     /// one stream receiving the data changes of all of them.
     pub async fn monitor(&self, requests: Vec<MonitoredItemRequest>) -> ClientResult<MonitoredItems> {
+        if requests.iter().any(|r| r.event_filter.is_some()) {
+            return Err(ClientError::Config("use monitor_events for event items".into()));
+        }
+        let queue = ChangeQueue::new(self.session.inner().client.config.data_change_queue_size);
+        let sinks = requests.iter().map(|_| Sink::Data(queue.clone())).collect();
+        let (items, _) = self.create_items(requests, sinks).await?;
+        Ok(MonitoredItems {
+            items,
+            stream: DataChangeStream::new(queue),
+        })
+    }
+
+    /// Creates event monitored items ([`MonitoredItemRequest::events`]). Returns the items
+    /// (with their creation status and the validation of their filter) and the stream of their
+    /// events, bounded by
+    /// [`data_change_queue_size`](crate::ClientBuilder::data_change_queue_size).
+    pub async fn monitor_events(&self, requests: Vec<MonitoredItemRequest>) -> ClientResult<EventItems> {
+        let queue = EventQueue::new(self.session.inner().client.config.data_change_queue_size);
+        let sinks = requests
+            .iter()
+            .map(|r| {
+                let f = r.event_filter.as_ref()?;
+                Some(Sink::Events(queue.clone(), field_names(f)))
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| ClientError::Config("monitor_events needs event filters".into()))?;
+        let (items, results) = self.create_items(requests, sinks).await?;
+        let options = &self.session.inner().decoding;
+        Ok(EventItems {
+            items,
+            filter_results: results
+                .iter()
+                .map(|r| r.filter_result.decode_inner(options).ok())
+                .collect(),
+            queue,
+        })
+    }
+
+    /// Server id of an item (it changes when the subscription is recreated).
+    pub(crate) fn server_item_id(&self, item: MonitoredItemHandle) -> Option<u32> {
+        self.state.items.lock().get(&item.0).map(|e| e.server_id)
+    }
+
+    async fn create_items(
+        &self,
+        requests: Vec<MonitoredItemRequest>,
+        sinks: Vec<Sink>,
+    ) -> ClientResult<(Vec<MonitoredItem>, Vec<MonitoredItemCreateResult>)> {
         if self.state.deleted.load(Ordering::SeqCst) {
             return Err(ClientError::Closed);
         }
         let inner = self.session.inner();
-        let queue = ChangeQueue::new(inner.client.config.data_change_queue_size);
         let mut handles = Vec::with_capacity(requests.len());
         {
             let mut items = self.state.items.lock();
-            for request in &requests {
+            for (request, sink) in requests.iter().zip(sinks) {
                 let h = new_client_handle(&inner.client_handles);
                 handles.push(h);
                 items.insert(
@@ -629,7 +750,7 @@ impl Subscription {
                         request: request.clone(),
                         server_id: 0,
                         status: StatusCode::BAD_WAITING_FOR_INITIAL_DATA,
-                        queue: queue.clone(),
+                        sink,
                     },
                 );
             }
@@ -647,7 +768,7 @@ impl Subscription {
         let mut out = Vec::with_capacity(handles.len());
         {
             let mut items = self.state.items.lock();
-            for ((h, r), req) in handles.iter().zip(results).zip(requests) {
+            for ((h, r), req) in handles.iter().zip(&results).zip(requests) {
                 if r.status_code.is_bad() {
                     items.remove(h);
                 }
@@ -661,10 +782,7 @@ impl Subscription {
                 });
             }
         }
-        Ok(MonitoredItems {
-            items: out,
-            stream: DataChangeStream::new(queue),
-        })
+        Ok((out, results))
     }
 
     /// Deletes monitored items. Their stream ends once all its items are removed.
@@ -682,9 +800,9 @@ impl Subscription {
                 .items
                 .lock()
                 .values()
-                .any(|o| Arc::ptr_eq(&o.queue, &e.queue));
+                .any(|o| o.sink.same_stream(&e.sink));
             if !still_used {
-                e.queue.close();
+                e.sink.close();
             }
         }
         let ids: Vec<u32> = removed

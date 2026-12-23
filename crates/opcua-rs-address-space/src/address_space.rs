@@ -50,6 +50,10 @@ pub struct AddressSpace {
     pub(crate) enforce_ns0_role_permissions: bool,
     /// Incremented when the configuration of a role changes.
     pub(crate) role_revision: u64,
+    /// Event receivers and field index.
+    pub(crate) events: crate::events::EventHub,
+    /// Conditions and alarms.
+    pub(crate) alarms: crate::alarms::AlarmRegistry,
 }
 
 impl fmt::Debug for AddressSpace {
@@ -81,6 +85,8 @@ impl AddressSpace {
             default_role_permissions: HashMap::new(),
             enforce_ns0_role_permissions: false,
             role_revision: 0,
+            events: crate::events::EventHub::default(),
+            alarms: crate::alarms::AlarmRegistry::default(),
         }
     }
 
@@ -242,6 +248,7 @@ impl AddressSpace {
         if exists {
             return Ok(());
         }
+        self.events.structure_changed();
         if let Some(n) = self.nodes.get_mut(src) {
             n.references.push(Reference {
                 reference_type: reference_type.clone(),
@@ -286,6 +293,7 @@ impl AddressSpace {
             (target, source)
         };
         let mut found = false;
+        self.events.structure_changed();
         if let Some(n) = self.nodes.get_mut(src) {
             let before = n.references.len();
             n.references
@@ -324,6 +332,8 @@ impl AddressSpace {
         self.supertypes.retain(|_, parent| parent != id);
         self.watchers.get_mut().remove(id);
         self.security.remove(id);
+        self.alarms.forget(id);
+        self.events.structure_changed();
         Ok(())
     }
 
@@ -528,6 +538,9 @@ impl AddressSpace {
             } else {
                 tx.send_replace(value.clone());
             }
+        }
+        if self.alarms.is_input(id) {
+            self.on_alarm_input(id, value);
         }
     }
 

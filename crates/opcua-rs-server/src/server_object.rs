@@ -180,6 +180,11 @@ pub(crate) fn install(
         getter(move || Variant::DateTime(start)),
     );
 
+    let _ = space.set_value(
+        &VariableId::Server_Auditing.node_id(),
+        DataValue::new_now(Variant::Boolean(config.audit_events)),
+    );
+
     // diagnostics summary
     let m = metrics.clone();
     bind(

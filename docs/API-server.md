@@ -201,6 +201,7 @@ space lock. Server code must never take the address space lock while holding one
 | `max_sessions` | 100 | CreateSession `BadTooManySessions` |
 | `max_subscriptions` / `_per_session` | 1000 / 50 | `BadTooManySubscriptions` |
 | `max_monitored_items` / `_per_subscription` | 100 000 / 10 000 | per item `BadTooManyMonitoredItems` |
+| `max_event_items_per_subscription` | 1000 | per item `BadTooManyMonitoredItems` |
 | `max_monitored_items_per_call` | 1000 | `BadTooManyOperations` |
 | `max_pending_publish_per_session` | 20 | oldest Publish answered `BadTooManyPublishRequests` |
 | `max_retransmission_queue` | 100 messages / subscription | oldest dropped |
@@ -233,7 +234,7 @@ Plus the transport / decoding limits of the secure channel (`docs/API-secure-cha
 | Write | batch; access with the session identity (`AccessLevel & UserAccessLevel` for non-admins) |
 | Browse, BrowseNext | continuation points per session (released by BrowseNext with release, CloseSession, exhaustion) |
 | TranslateBrowsePathsToNodeIds, RegisterNodes, UnregisterNodes | RegisterNodes returns the ids unchanged |
-| Call | see Methods; `Server.GetMonitoredItems` and `Server.ResendData` are bound |
+| Call | see Methods; `Server.GetMonitoredItems`, `Server.ResendData`, `ConditionRefresh` and the condition methods are bound |
 | CreateSubscription, ModifySubscription, SetPublishingMode, DeleteSubscriptions, Publish, Republish | see Subscriptions |
 | TransferSubscriptions | from another session of the **same identity**, and for anonymous sessions of the same application (URI and certificate), else `BadUserAccessDenied`; the old session gets `StatusChangeNotification(GoodSubscriptionTransferred)`; `sendInitialValues` re-queues the last values |
 | Create/Modify/Delete MonitoredItems, SetMonitoringMode, SetTriggering | see Subscriptions |
@@ -276,8 +277,8 @@ the method and the user (`user_is_admin`, `user_name`).
 * Filters: `DataChangeFilter` trigger Status / StatusValue / StatusValueTimestamp,
   deadband Absolute (numeric types, ≥ 0) or Percent (needs an `EURange` property, else
   `BadMonitoredItemFilterUnsupported`); deadbands apply per element to arrays.
-  Event filters (and EventNotifier items) → `BadMonitoredItemFilterUnsupported` (no events
-  in 0.1). A filter on a non-Value attribute → `BadFilterNotAllowed`.
+  An `EventFilter` on a Value → `BadMonitoredItemFilterUnsupported`; a data change filter on another
+  attribute → `BadFilterNotAllowed`. EventNotifier: see [Events](#events-alarms-and-audit).
 * Queues: `queueSize` (≥ 1, ≤ `max_queue_size`), `discardOldest`, overflow bit
   (InfoType DataValue + Overflow, `0x480`) on the value next to the discarded one.
 * Monitoring modes: Disabled clears the queue; Sampling queues without reporting (reported
@@ -293,6 +294,36 @@ the method and the user (`user_is_admin`, `user_name`).
   queued requests expire with `BadTimeout` after their `timeoutHint`.
 * Session close / timeout / shutdown answer the queued Publish requests with
   `BadSessionClosed` / `BadShutdown`.
+
+## Events, alarms and audit
+
+* **Event items**: a MonitoredItem on the EventNotifier attribute of the Server object, or of any
+  Object / View with the `SubscribeToEvents` bit, with an `EventFilter`. Results:
+  `BadAttributeIdInvalid` (node without EventNotifier), `BadNotSupported` (bit not set),
+  `BadUserAccessDenied`, `BadFilterNotAllowed` (missing or other filter), `BadEventFilterInvalid`.
+  The `EventFilterResult` is always returned, also with a refused item. ModifyMonitoredItems replaces
+  the filter and keeps the queue.
+* **Permissions**: the user needs `ReceiveEvents` (and the AccessRestrictions must be met) on the
+  monitored node, and, for each event, on its source, its event type and its condition; other
+  events are silently skipped. When the roles of the session change, the queued events are checked
+  again; when its user changes (or it moves to a less protected channel), every event received for
+  the previous one is dropped, as are the messages kept for Republish.
+* **Queues**: `queueSize` 0 or 1 → 1000 (at most `max_queue_size`). The first event discarded adds an
+  `EventQueueOverflowEventType` event, before (`discardOldest`) or after the queue. Each subscription
+  buffers at most 4096 events before evaluating them; events lost there also give the overflow
+  event. A NotificationMessage carries at most 100 000 event fields.
+* **ConditionRefresh / ConditionRefresh2** answer the requesting subscription (or item) only;
+  RefreshStart and RefreshEnd ignore the where clause, the conditions do not.
+  `BadSubscriptionIdInvalid`, `BadMonitoredItemIdInvalid`, `BadRefreshInProgress`.
+* The server binds the condition methods at `build()` and runs `AddressSpace::poll_alarms` every
+  200 ms (shelving timers, inputs bound to getters).
+* **Model changes**: the NodeManagement services raise a `GeneralModelChangeEventType` with the
+  `Changes`. The NodeIds and types in it are not filtered by the Browse permission of the receivers.
+* **Audit events** (`.audit_events(true)`, default off, published in `Server.Auditing`):
+  AuditCreateSession, AuditActivateSession, AuditSession (close), AuditWriteUpdate (old and new
+  value), AuditUpdateMethod, with the result of the service. Only SecurityAdmin receives them, over a
+  SignAndEncrypt channel. User identity tokens are left null. Written values and method arguments are included: do not enable them
+  when these can hold secrets.
 
 ## Architecture
 
@@ -330,7 +361,7 @@ crawl from RootFolder (≈1 700 nodes, 11 000 references in both directions with
 
 ## Limitations (0.1)
 
-* No events / alarms & conditions, no history, no RegisterServer / discovery server, no
+* Audit events cover sessions, writes and method calls only (not node management). No history, no RegisterServer / discovery server, no
   diagnostics infos in the responses.
 * Diagnostics: the array variables have no child node per element; counters that the server does
   not keep (discarded messages, queue overflows, `ServerViewCount`) read 0.

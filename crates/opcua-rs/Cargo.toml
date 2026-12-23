@@ -46,6 +46,14 @@ required-features = ["server"]
 name = "client"
 required-features = ["client"]
 
+[[example]]
+name = "alarms_server"
+required-features = ["server"]
+
+[[example]]
+name = "alarms_client"
+required-features = ["client"]
+
 [[test]]
 name = "end_to_end"
 required-features = ["server", "client"]
