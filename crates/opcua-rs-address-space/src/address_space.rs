@@ -50,6 +50,8 @@ pub struct AddressSpace {
     pub(crate) enforce_ns0_role_permissions: bool,
     /// Observers of every value change (history).
     pub(crate) observers: NodeMap<crate::history::ValueObserver>,
+    /// Values computed for each user.
+    pub(crate) user_values: NodeMap<crate::node::UserValueGetter>,
     /// Incremented when the configuration of a role changes.
     pub(crate) role_revision: u64,
     /// Event receivers and field index.
@@ -87,6 +89,7 @@ impl AddressSpace {
             default_role_permissions: HashMap::new(),
             enforce_ns0_role_permissions: false,
             observers: NodeMap::default(),
+            user_values: NodeMap::default(),
             role_revision: 0,
             events: crate::events::EventHub::default(),
             alarms: crate::alarms::AlarmRegistry::default(),
@@ -338,6 +341,7 @@ impl AddressSpace {
         self.alarms.forget(id);
         self.events.structure_changed();
         self.observers.remove(id);
+        self.user_values.remove(id);
         Ok(())
     }
 
@@ -491,6 +495,24 @@ impl AddressSpace {
         match self.nodes.get_mut(id).map(|n| &mut n.kind) {
             Some(NodeKind::Variable(v)) => {
                 v.value = VariableValue::Bound { get, set };
+                Ok(())
+            }
+            Some(_) => Err(AddressSpaceError::InvalidNodeClass(id.clone())),
+            None => Err(AddressSpaceError::NodeNotFound(id.clone())),
+        }
+    }
+
+    /// Computes the value of a variable for the user reading it. It replaces the stored or bound
+    /// value in [`read`](Self::read) only: [`current_value`](Self::current_value) still gives the
+    /// other one.
+    pub fn bind_user_value(
+        &mut self,
+        id: &NodeId,
+        get: crate::node::UserValueGetter,
+    ) -> Result<(), AddressSpaceError> {
+        match self.nodes.get(id) {
+            Some(n) if n.node_class() == NodeClass::Variable => {
+                self.user_values.insert(id.clone(), get);
                 Ok(())
             }
             Some(_) => Err(AddressSpaceError::InvalidNodeClass(id.clone())),

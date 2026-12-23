@@ -120,7 +120,10 @@ pub(crate) async fn call(inner: &Arc<ServerInner>, session: &Session, r: CallReq
     if let Err(s) = check_count(methods.len(), inner.config.limits.max_nodes_per_method_call) {
         return fault(&h, s);
     }
-    let ctx = session.access();
+    let (ctx, scope) = {
+        let st = session.state.lock();
+        (st.access.clone(), st.scope.clone())
+    };
     let mut results = Vec::with_capacity(methods.len());
     for m in methods {
         if let Some(r) = server_method(session, &m).or_else(|| condition_refresh(inner, session, &m)) {
@@ -132,7 +135,7 @@ pub(crate) async fn call(inner: &Arc<ServerInner>, session: &Session, r: CallReq
             prepare(&space, &ctx, m)
         };
         let (handler, mctx, args) = match prepared {
-            Ok(p) => p,
+            Ok((handler, mctx, args)) => (handler, mctx.with_session(scope.clone()), args),
             Err(r) => {
                 results.push(r);
                 continue;

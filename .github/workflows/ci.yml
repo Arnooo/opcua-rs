@@ -81,7 +81,7 @@ jobs:
           cargo test -p opcua-rs-client --test interop_node --test interop_model --no-run
           cargo build -p opcua-rs-server --example model_server --example history_server
           cargo build -p opcua-rs-client --example history_client
-          cargo build -p opcua-rs --example alarms_server --example alarms_client --example tools_server --example tools_client
+          cargo build -p opcua-rs --example alarms_server --example alarms_client --example tools_server --example tools_client --example files_server --example files_client
           cargo build -p opcua-rs-cli
           cargo build -p opcua-rs-discovery --features mdns --bins --examples
       - name: Install node-opcua
@@ -94,6 +94,6 @@ jobs:
         run: npm test
       - name: Allow network namespaces (discovery scenario)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-      - name: Run the scenarios (model and roles, events and alarms, history, discovery, tools)
+      - name: Run the scenarios (model and roles, events and alarms, history, discovery, tools, files and push management)
         working-directory: tests/interop
         run: npm run test:scenarios

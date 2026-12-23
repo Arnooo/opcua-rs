@@ -4,7 +4,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use opcua_rs_address_space::{AccessContext, RoleClaims};
+use opcua_rs_address_space::{AccessContext, RoleClaims, SessionScope};
 use opcua_rs_crypto::Certificate;
 use opcua_rs_secure_channel::{MessageSecurityMode, SecurityPolicy};
 use opcua_rs_types::{ApplicationDescription, DateTime, NodeId, ReferenceDescription, StatusCode, UaString};
@@ -26,6 +26,8 @@ pub(crate) struct SessionState {
     /// Last nonce sent to the client (CreateSession / ActivateSession).
     pub server_nonce: Vec<u8>,
     pub access: AccessContext,
+    /// Lifetime of what the current user opened with methods (file handles).
+    pub scope: SessionScope,
     /// Facts the roles were resolved from (resolved again when the RoleSet changes).
     pub role_claims: RoleClaims,
     /// Roles given by the authenticator.

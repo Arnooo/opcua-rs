@@ -93,6 +93,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "trust_list"
+path = "fuzz_targets/trust_list.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "text_parsing"
 path = "fuzz_targets/text_parsing.rs"
 test = false

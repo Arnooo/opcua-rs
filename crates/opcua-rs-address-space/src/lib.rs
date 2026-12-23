@@ -65,6 +65,7 @@ mod roles;
 mod security;
 mod server_object;
 mod services;
+mod session_scope;
 mod snapshot;
 mod xml;
 
@@ -86,13 +87,15 @@ pub use instantiate::{
 };
 pub use node::{
     AccessContext, ChannelProtection, DataTypeAttributes, MethodAttributes, MethodContext, MethodHandler,
-    Node, NodeKind, ObjectAttributes, ObjectTypeAttributes, Reference, ReferenceTypeAttributes, ValueGetter,
-    ValueSetter, VariableAttributes, VariableTypeAttributes, VariableValue, ViewAttributes,
+    Node, NodeKind, ObjectAttributes, ObjectTypeAttributes, Reference, ReferenceTypeAttributes,
+    UserValueGetter, ValueGetter, ValueSetter, VariableAttributes, VariableTypeAttributes, VariableValue,
+    ViewAttributes,
 };
 pub use range::IndexRange;
 pub use relative_path::parse_relative_path;
 pub use roles::{IdentityCriteria, MAX_ROLE_ENTRIES, MAX_ROLES, RoleClaims, RoleInfo, WellKnownRole};
 pub use security::{ADMIN_ONLY_PERMISSIONS, ALL_PERMISSIONS};
 pub use server_object::{ServerLimits, ServerObjectInfo};
+pub use session_scope::{SessionListener, SessionScope};
 pub use snapshot::NamespaceSnapshotInfo;
 pub use xml::{NodesetLoadSummary, XmlLoadOptions, load_nodeset_xml, load_nodeset_xml_with_options};

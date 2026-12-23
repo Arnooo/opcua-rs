@@ -906,7 +906,9 @@ dependencies = [
  "opcua-rs-transport",
  "opcua-rs-types",
  "parking_lot",
+ "rcgen",
  "tempfile",
+ "time",
  "tokio",
 ]
 

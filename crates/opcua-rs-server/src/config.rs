@@ -250,6 +250,9 @@ pub struct ServerConfig {
     pub discovery_service: Option<Arc<dyn DiscoveryService>>,
     /// Registration with a discovery server (default: none).
     pub registration: Option<Registration>,
+    /// Push certificate management by the clients (default `None`: not available). See
+    /// [`push`](crate::push).
+    pub push_certificate_management: Option<crate::push::PushCertificateOptions>,
 }
 
 impl std::fmt::Debug for ServerConfig {
@@ -305,6 +308,7 @@ impl Default for ServerConfig {
             application_type: ApplicationType::Server,
             discovery_service: None,
             registration: None,
+            push_certificate_management: None,
         }
     }
 }

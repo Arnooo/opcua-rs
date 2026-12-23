@@ -173,6 +173,7 @@ impl Registrar<'_> {
         let ServiceResponse::GetEndpoints(r) = response? else {
             return Err(failure(StatusCode::BAD_UNKNOWN_RESPONSE, "GetEndpoints"));
         };
+        let live = self.inner.live();
         r.endpoints
             .unwrap_or_default()
             .into_iter()
@@ -184,7 +185,7 @@ impl Registrar<'_> {
             .filter_map(|e| {
                 let policy = SecurityPolicy::from_uri(e.security_policy_uri.as_str())?;
                 let mode = security_mode_from_wire(e.security_mode)?;
-                self.inner.identities.for_policy(policy)?;
+                live.identities.for_policy(policy)?;
                 (mode != MessageSecurityMode::None).then(|| {
                     let certificate = e.server_certificate.as_bytes().to_vec();
                     (security_level(policy, mode), (policy, mode, certificate))
@@ -202,8 +203,9 @@ impl Registrar<'_> {
 
     async fn connect(&self) -> Result<ClientChannel, ChannelError> {
         let (policy, mode, certificate) = self.select_endpoint().await?;
-        let own = self
-            .inner
+        // the certificate in use now: push management may have replaced the one of the start
+        let live = self.inner.live();
+        let own = live
             .identities
             .for_policy(policy)
             .ok_or_else(|| failure(StatusCode::BAD_CERTIFICATE_INVALID, "no certificate"))?;

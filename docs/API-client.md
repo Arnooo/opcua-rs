@@ -168,6 +168,12 @@ services (`read`, `write`, `call_raw`, `browse_raw`) return the per-operation re
 `history_read_raw` / `history_stream_raw`, `history_read_modified`, `history_read_at_time`,
 `history_read_processed`, `history_update_data`...: see [API-history](API-history.md#client).
 
+## Files and push certificate management
+
+`ClientFile` reads and writes FileType objects; `PushCertificateManagement` and `TrustListFile` manage the
+certificate and the trust list of a server. See [API-files](API-files.md). When a server replaces its
+certificate, the sessions reconnect if the new one is trusted (`BadCertificateUntrusted` otherwise).
+
 ## Reconnection
 
 A supervisor task per session detects connection losses (failed requests, closed channel,

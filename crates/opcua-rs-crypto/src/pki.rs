@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use aws_lc_rs::signature::UnparsedPublicKey;
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use rcgen::{
     BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, Ia5String, IsCa,
     KeyUsagePurpose, SanType, SerialNumber,
@@ -33,7 +33,7 @@ use crate::certificate::{MAX_CERTIFICATE_SIZE, check_signature_algorithm, signat
 use crate::{Certificate, CryptoError, EccCurve, KeyType, PrivateKey, SecurityPolicy, random_bytes};
 
 /// Maximum size of a CRL file loaded from the PKI (4 MiB).
-const MAX_CRL_SIZE: usize = 4 * 1024 * 1024;
+pub(crate) const MAX_CRL_SIZE: usize = 4 * 1024 * 1024;
 /// Maximum number of files loaded from one PKI folder.
 const MAX_FILES_PER_FOLDER: usize = 10_000;
 const OWN_CERT_FILE: &str = "certificate.der";
@@ -129,8 +129,8 @@ pub struct VerifyContext {
 }
 
 #[derive(Debug)]
-struct Crl {
-    issuer_raw: Vec<u8>,
+pub(crate) struct Crl {
+    pub(crate) issuer_raw: Vec<u8>,
     revoked_serials: Vec<Vec<u8>>,
     signature_algorithm: String,
     tbs: Vec<u8>,
@@ -138,7 +138,7 @@ struct Crl {
 }
 
 impl Crl {
-    fn from_der(der: &[u8]) -> Result<Self, CryptoError> {
+    pub(crate) fn from_der(der: &[u8]) -> Result<Self, CryptoError> {
         if der.len() > MAX_CRL_SIZE {
             return Err(CryptoError::CertificateInvalid("CRL too large".into()));
         }
@@ -159,7 +159,7 @@ impl Crl {
         })
     }
 
-    fn is_signed_by(&self, issuer: &Certificate) -> bool {
+    pub(crate) fn is_signed_by(&self, issuer: &Certificate) -> bool {
         signature_algorithm_for(&self.signature_algorithm, issuer).is_ok_and(|alg| {
             UnparsedPublicKey::new(alg, issuer.public_key_der())
                 .verify(&self.tbs, &self.signature)
@@ -169,16 +169,20 @@ impl Crl {
 }
 
 #[derive(Debug, Default)]
-struct Store {
-    trusted: Vec<Certificate>,
-    issuers: Vec<Certificate>,
-    crls: Vec<Crl>,
+pub(crate) struct Store {
+    pub(crate) trusted: Vec<Certificate>,
+    pub(crate) issuers: Vec<Certificate>,
+    pub(crate) crls: Vec<Crl>,
 }
 
 impl Store {
     fn is_trusted(&self, cert: &Certificate) -> bool {
         let t = cert.thumbprint();
         self.trusted.iter().any(|c| c.thumbprint() == t)
+    }
+
+    fn trusts_one_of(&self, chain: &[Certificate]) -> bool {
+        chain.iter().any(|c| self.is_trusted(c))
     }
 }
 
@@ -191,9 +195,11 @@ pub struct CertificateManager {
     root: PathBuf,
     options: PkiOptions,
     store: RwLock<Store>,
+    /// Serializes the replacements of the whole trust list.
+    pub(crate) update: Mutex<()>,
 }
 
-fn create_dir(path: &Path, private: bool) -> Result<(), CryptoError> {
+pub(crate) fn create_dir(path: &Path, private: bool) -> Result<(), CryptoError> {
     fs::create_dir_all(path).map_err(|e| CryptoError::io(path, e))?;
     #[cfg(unix)]
     {
@@ -208,7 +214,7 @@ fn create_dir(path: &Path, private: bool) -> Result<(), CryptoError> {
     Ok(())
 }
 
-fn read_bounded(path: &Path, max: usize) -> Result<Vec<u8>, CryptoError> {
+pub(crate) fn read_bounded(path: &Path, max: usize) -> Result<Vec<u8>, CryptoError> {
     let file = fs::File::open(path).map_err(|e| CryptoError::io(path, e))?;
     let mut buf = Vec::new();
     let limit = u64::try_from(max).unwrap_or(u64::MAX).saturating_add(1);
@@ -225,7 +231,7 @@ fn read_bounded(path: &Path, max: usize) -> Result<Vec<u8>, CryptoError> {
 }
 
 /// Writes a file atomically (temporary file + rename). `private` files get mode 0600.
-fn write_file(path: &Path, data: &[u8], private: bool) -> Result<(), CryptoError> {
+pub(crate) fn write_file(path: &Path, data: &[u8], private: bool) -> Result<(), CryptoError> {
     let tmp = path.with_extension("tmp");
     let mut opts = fs::OpenOptions::new();
     opts.write(true).create(true).truncate(true);
@@ -243,14 +249,14 @@ fn write_file(path: &Path, data: &[u8], private: bool) -> Result<(), CryptoError
     fs::rename(&tmp, path).map_err(|e| CryptoError::io(path, e))
 }
 
-fn parse_certificates(data: &[u8]) -> Vec<Certificate> {
+pub(crate) fn parse_certificates(data: &[u8]) -> Vec<Certificate> {
     if let Ok(c) = Certificate::from_der(data) {
         return vec![c];
     }
     Certificate::chain_from_pem(data).unwrap_or_default()
 }
 
-fn list_files(dir: &Path) -> Result<Vec<PathBuf>, CryptoError> {
+pub(crate) fn list_files(dir: &Path) -> Result<Vec<PathBuf>, CryptoError> {
     let entries = match fs::read_dir(dir) {
         Ok(e) => e,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -286,7 +292,8 @@ fn load_certificates(dir: &Path) -> Result<Vec<Certificate>, CryptoError> {
     Ok(out)
 }
 
-fn load_crls(dir: &Path) -> Result<Vec<Crl>, CryptoError> {
+/// The CRLs of a folder: path, DER encoding, parsed CRL.
+pub(crate) fn read_crls(dir: &Path) -> Result<Vec<(PathBuf, Vec<u8>, Crl)>, CryptoError> {
     let mut out = Vec::new();
     for path in list_files(dir)? {
         let data = match read_bounded(&path, MAX_CRL_SIZE) {
@@ -296,17 +303,15 @@ fn load_crls(dir: &Path) -> Result<Vec<Crl>, CryptoError> {
                 continue;
             }
         };
-        let parsed = Crl::from_der(&data).or_else(|_| {
-            let blocks = crate::encoding::pem_decode_all(&data)
-                .map_err(|e| CryptoError::CertificateInvalid(e.into()))?;
-            blocks
+        let der = match crate::encoding::pem_decode_all(&data) {
+            Ok(blocks) => blocks
                 .iter()
                 .find(|b| b.label == "X509 CRL")
-                .ok_or_else(|| CryptoError::CertificateInvalid("no CRL in PEM".into()))
-                .and_then(|b| Crl::from_der(&b.contents))
-        });
-        match parsed {
-            Ok(crl) => out.push(crl),
+                .map_or(data, |b| b.contents.to_vec()),
+            Err(_) => data,
+        };
+        match Crl::from_der(&der) {
+            Ok(crl) => out.push((path, der, crl)),
             Err(_) => tracing::warn!(path = %path.display(), "ignoring unparsable CRL file"),
         }
     }
@@ -347,6 +352,7 @@ impl CertificateManager {
             root,
             options,
             store: RwLock::new(Store::default()),
+            update: Mutex::new(()),
         };
         manager.reload()?;
         Ok(manager)
@@ -362,16 +368,23 @@ impl CertificateManager {
         &self.options
     }
 
-    fn trusted_certs_dir(&self) -> PathBuf {
+    pub(crate) fn trusted_certs_dir(&self) -> PathBuf {
         self.root.join("trusted").join("certs")
     }
 
-    fn issuers_certs_dir(&self) -> PathBuf {
+    pub(crate) fn issuers_certs_dir(&self) -> PathBuf {
         self.root.join("issuers").join("certs")
     }
 
-    fn rejected_dir(&self) -> PathBuf {
+    pub(crate) fn rejected_dir(&self) -> PathBuf {
         self.root.join("rejected")
+    }
+
+    /// Folder of the CRLs of the trusted CAs, or of the issuers.
+    pub(crate) fn crl_dir(&self, trusted: bool) -> PathBuf {
+        self.root
+            .join(if trusted { "trusted" } else { "issuers" })
+            .join("crl")
     }
 
     /// Path of the own certificate (`own/certs/certificate.der`).
@@ -407,8 +420,9 @@ impl CertificateManager {
     pub fn reload(&self) -> Result<(), CryptoError> {
         let trusted = load_certificates(&self.trusted_certs_dir())?;
         let issuers = load_certificates(&self.issuers_certs_dir())?;
-        let mut crls = load_crls(&self.root.join("trusted").join("crl"))?;
-        crls.extend(load_crls(&self.root.join("issuers").join("crl"))?);
+        let mut crls = read_crls(&self.crl_dir(true))?;
+        crls.extend(read_crls(&self.crl_dir(false))?);
+        let crls = crls.into_iter().map(|(_, _, crl)| crl).collect();
         *self.store.write() = Store {
             trusted,
             issuers,
@@ -447,6 +461,7 @@ impl CertificateManager {
             create_dir(&folder.join("certs"), false)?;
             create_dir(&folder.join("private"), true)?;
         }
+        self.recover_own_certificate(key_type)?;
         match (cert_path.exists(), key_path.exists()) {
             (true, true) => {
                 let cert_data = read_bounded(&cert_path, MAX_CERTIFICATE_SIZE * 4)?;
@@ -521,16 +536,21 @@ impl CertificateManager {
     /// Untrusted certificates are copied to `rejected/<thumbprint>.der` unless
     /// [`PkiOptions::auto_accept_unknown`] is set, in which case they are trusted.
     pub fn verify(&self, cert: &Certificate, ctx: &VerifyContext) -> Result<(), CryptoError> {
-        let now = ctx.now.unwrap_or_else(SystemTime::now);
-        let chain = {
+        let built = {
             let store = self.store.read();
-            self.build_chain(&store, cert, ctx)?
+            self.build_chain(&store, cert, ctx)
+                .map(|chain| (store.trusts_one_of(&chain), chain))
         };
-        let leaf_untrusted = {
-            let store = self.store.read();
-            !chain.iter().any(|c| store.is_trusted(c))
+        let (trusted, chain) = match built {
+            Ok(r) => r,
+            Err(e) => {
+                if matches!(e, CryptoError::CertificateChainIncomplete) {
+                    self.store_rejected(cert);
+                }
+                return Err(e);
+            }
         };
-        if leaf_untrusted {
+        if !trusted {
             if self.options.auto_accept_unknown && chain.last().is_some_and(Certificate::is_self_signed) {
                 tracing::warn!(thumbprint = %cert.thumbprint_hex(), "auto-accepting unknown certificate");
                 self.trust(cert)?;
@@ -539,6 +559,32 @@ impl CertificateManager {
                 return Err(CryptoError::CertificateUntrusted);
             }
         }
+        self.check_chain(&self.store.read(), cert, &chain, ctx)
+    }
+
+    /// [`verify`](Self::verify) against another trust list, without side effect.
+    pub(crate) fn verify_in(
+        &self,
+        store: &Store,
+        cert: &Certificate,
+        ctx: &VerifyContext,
+    ) -> Result<(), CryptoError> {
+        let chain = self.build_chain(store, cert, ctx)?;
+        if !store.trusts_one_of(&chain) {
+            return Err(CryptoError::CertificateUntrusted);
+        }
+        self.check_chain(store, cert, &chain, ctx)
+    }
+
+    /// Everything but the construction of the chain and the trust list.
+    fn check_chain(
+        &self,
+        store: &Store,
+        cert: &Certificate,
+        chain: &[Certificate],
+        ctx: &VerifyContext,
+    ) -> Result<(), CryptoError> {
+        let now = ctx.now.unwrap_or_else(SystemTime::now);
         // validity period
         for (i, c) in chain.iter().enumerate() {
             if !c.is_valid_at(now) {
@@ -559,12 +605,11 @@ impl CertificateManager {
         {
             return Err(CryptoError::CertificateUriInvalid);
         }
-        check_usage(&chain, ctx)?;
-        let store = self.store.read();
-        self.check_revocation(&store, &chain)
+        check_usage(chain, ctx)?;
+        self.check_revocation(store, chain)
     }
 
-    fn build_chain(
+    pub(crate) fn build_chain(
         &self,
         store: &Store,
         cert: &Certificate,
@@ -632,10 +677,7 @@ impl CertificateManager {
                         "certificate signature does not verify with its issuer".into(),
                     ));
                 }
-                None => {
-                    self.store_rejected(cert);
-                    return Err(CryptoError::CertificateChainIncomplete);
-                }
+                None => return Err(CryptoError::CertificateChainIncomplete),
             }
         }
         Ok(chain)
@@ -754,11 +796,7 @@ impl CertificateManager {
             "{}.crl",
             crate::certificate::hex(aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, der).as_ref())
         );
-        let dir = self
-            .root
-            .join(if trusted { "trusted" } else { "issuers" })
-            .join("crl");
-        write_file(&dir.join(name), der, false)?;
+        write_file(&self.crl_dir(trusted).join(name), der, false)?;
         store.crls.push(crl);
         Ok(())
     }
@@ -814,9 +852,58 @@ fn check_usage(chain: &[Certificate], ctx: &VerifyContext) -> Result<(), CryptoE
     Ok(())
 }
 
-fn rcgen_err(e: rcgen::Error) -> CryptoError {
+/// The key for `rcgen`, with the signature algorithm of its type.
+pub(crate) fn rcgen_key_pair(key: &PrivateKey) -> Result<rcgen::KeyPair, CryptoError> {
+    let pkcs8 = key.to_pkcs8_der();
+    let der = rustls_pki_types::PrivatePkcs8KeyDer::from(pkcs8.as_slice());
+    let sign_algo = match key.key_type() {
+        KeyType::Rsa => &rcgen::PKCS_RSA_SHA256,
+        KeyType::Ecc(EccCurve::NistP256) => &rcgen::PKCS_ECDSA_P256_SHA256,
+        KeyType::Ecc(EccCurve::NistP384) => &rcgen::PKCS_ECDSA_P384_SHA384,
+    };
+    rcgen::KeyPair::from_pkcs8_der_and_sign_algo(&der, sign_algo).map_err(rcgen_err)
+}
+
+pub(crate) fn rcgen_err(e: rcgen::Error) -> CryptoError {
     CryptoError::CertificateGeneration(e.to_string())
 }
+
+/// The SAN of an application instance certificate.
+pub(crate) fn subject_alt_names(
+    application_uri: &str,
+    dns_names: &[String],
+    ip_addresses: &[IpAddr],
+) -> Result<Vec<SanType>, CryptoError> {
+    let ia5 = |s: &str| Ia5String::try_from(s.to_owned()).map_err(rcgen_err);
+    let mut sans = vec![SanType::URI(ia5(application_uri)?)];
+    for dns in dns_names {
+        sans.push(SanType::DnsName(ia5(dns)?));
+    }
+    sans.extend(ip_addresses.iter().map(|ip| SanType::IpAddress(*ip)));
+    Ok(sans)
+}
+
+/// keyUsage of an application instance certificate (OPC 10000-6 §6.2.2), without keyCertSign.
+pub(crate) fn key_usages(key_type: KeyType) -> Vec<KeyUsagePurpose> {
+    let mut usages = vec![
+        KeyUsagePurpose::DigitalSignature,
+        KeyUsagePurpose::ContentCommitment,
+    ];
+    match key_type {
+        KeyType::Rsa => usages.extend([
+            KeyUsagePurpose::KeyEncipherment,
+            KeyUsagePurpose::DataEncipherment,
+        ]),
+        KeyType::Ecc(_) => usages.push(KeyUsagePurpose::KeyAgreement),
+    }
+    usages
+}
+
+/// extKeyUsage of an application instance certificate.
+pub(crate) const EXTENDED_KEY_USAGES: [ExtendedKeyUsagePurpose; 2] = [
+    ExtendedKeyUsagePurpose::ServerAuth,
+    ExtendedKeyUsagePurpose::ClientAuth,
+];
 
 /// Creates a self-signed application instance certificate and its RSA private key
 /// (OPC 10000-6 §6.2.2).
@@ -846,14 +933,7 @@ pub fn create_self_signed_certificate_for(
         return Err(CryptoError::InvalidArgument("application URI is empty"));
     }
     let key = PrivateKey::generate_for(key_type, params.key_bits)?;
-    let pkcs8 = key.to_pkcs8_der();
-    let der = rustls_pki_types::PrivatePkcs8KeyDer::from(pkcs8.as_slice());
-    let sign_algo = match key_type {
-        KeyType::Rsa => &rcgen::PKCS_RSA_SHA256,
-        KeyType::Ecc(EccCurve::NistP256) => &rcgen::PKCS_ECDSA_P256_SHA256,
-        KeyType::Ecc(EccCurve::NistP384) => &rcgen::PKCS_ECDSA_P384_SHA384,
-    };
-    let key_pair = rcgen::KeyPair::from_pkcs8_der_and_sign_algo(&der, sign_algo).map_err(rcgen_err)?;
+    let key_pair = rcgen_key_pair(&key)?;
 
     let mut cp = CertificateParams::default();
     let mut dn = DistinguishedName::new();
@@ -862,15 +942,8 @@ pub fn create_self_signed_certificate_for(
         dn.push(DnType::OrganizationName, org.as_str());
     }
     cp.distinguished_name = dn;
-    let ia5 = |s: &str| Ia5String::try_from(s.to_owned()).map_err(rcgen_err);
-    let mut sans = vec![SanType::URI(ia5(&params.application_uri)?)];
-    for dns in &params.dns_names {
-        sans.push(SanType::DnsName(ia5(dns)?));
-    }
-    for ip in &params.ip_addresses {
-        sans.push(SanType::IpAddress(*ip));
-    }
-    cp.subject_alt_names = sans;
+    cp.subject_alt_names =
+        subject_alt_names(&params.application_uri, &params.dns_names, &params.ip_addresses)?;
     let now = SystemTime::now();
     let start = now.checked_sub(Duration::from_secs(3600)).unwrap_or(now);
     let end = now
@@ -885,25 +958,9 @@ pub fn create_self_signed_certificate_for(
     }
     cp.serial_number = Some(SerialNumber::from_slice(&serial));
     cp.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
-    cp.key_usages = match key_type {
-        KeyType::Rsa => vec![
-            KeyUsagePurpose::DigitalSignature,
-            KeyUsagePurpose::ContentCommitment,
-            KeyUsagePurpose::KeyEncipherment,
-            KeyUsagePurpose::DataEncipherment,
-            KeyUsagePurpose::KeyCertSign,
-        ],
-        KeyType::Ecc(_) => vec![
-            KeyUsagePurpose::DigitalSignature,
-            KeyUsagePurpose::ContentCommitment,
-            KeyUsagePurpose::KeyAgreement,
-            KeyUsagePurpose::KeyCertSign,
-        ],
-    };
-    cp.extended_key_usages = vec![
-        ExtendedKeyUsagePurpose::ServerAuth,
-        ExtendedKeyUsagePurpose::ClientAuth,
-    ];
+    cp.key_usages = key_usages(key_type);
+    cp.key_usages.push(KeyUsagePurpose::KeyCertSign);
+    cp.extended_key_usages = EXTENDED_KEY_USAGES.to_vec();
     let generated = cp.self_signed(&key_pair).map_err(rcgen_err)?;
     let cert = Certificate::from_der(generated.der())?;
     if !key.matches_certificate(&cert) {

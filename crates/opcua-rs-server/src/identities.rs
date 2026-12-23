@@ -86,6 +86,30 @@ impl OwnIdentities {
         Ok(identities)
     }
 
+    /// These identities with another one for its key type. `None` when an endpoint would be left
+    /// without usable certificate.
+    pub fn replaced(&self, config: &ServerConfig, new: Identity) -> Option<Self> {
+        let mut all = self.all.clone();
+        let old = all.iter_mut().find(|i| i.key.key_type() == new.key.key_type())?;
+        *old = new;
+        let identities = Self { all };
+        config
+            .security
+            .iter()
+            .all(|(p, _)| p.is_none() || identities.for_policy(*p).is_some())
+            .then_some(identities)
+    }
+
+    /// The identity of a key type.
+    pub fn of_type(&self, key_type: KeyType) -> Option<&Identity> {
+        self.all.iter().find(|i| i.key.key_type() == key_type)
+    }
+
+    /// The key types, the primary one first.
+    pub fn key_types(&self) -> Vec<KeyType> {
+        self.all.iter().map(|i| i.key.key_type()).collect()
+    }
+
     /// The identity presented by default (None endpoints).
     pub fn primary(&self) -> Option<&Identity> {
         self.all.first()

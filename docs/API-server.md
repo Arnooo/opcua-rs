@@ -177,6 +177,16 @@ its roles and their properties. `handle.model_changes()` receives the
 `ModelChangeStructureDataType`s of each request that changed something: the hook for model change
 events.
 
+## Files and push certificate management
+
+`files::install_file` serves a file chosen by the application as a FileType object;
+`.push_certificate_management(PushCertificateOptions::default())` (default off) lets SecurityAdmin, over
+SignAndEncrypt, replace the trust list and the certificate of the running server. See
+[API-files](API-files.md).
+
+`handle.current_certificate()` gives the certificate in use, `certificate()` the one at startup. A channel
+keeps the certificate it was opened with, until ApplyChanges closes it.
+
 ## Diagnostics
 
 `Server.ServerDiagnostics`: `ServerDiagnosticsSummary`, `SessionDiagnosticsArray`,
@@ -267,7 +277,9 @@ method, Executable / UserExecutable), validates the input arguments (`BadArgumen
 `inputArgumentResults`), **releases the lock**, then runs the handler on the blocking thread
 pool (`spawn_blocking`): handlers may be slow, may block and may lock the address space
 (`set_value`). The methods of one request run in order. `MethodContext` carries the object,
-the method and the user (`user_is_admin`, `user_name`).
+the method, the user (`user_is_admin`, `user_name`, `roles`), the protection of the channel, and the
+`SessionScope` of the calling session, which ends with the session or its user. The method of a type
+called on an instance is the one of the instance (handler, permissions) when it has its own.
 
 ## How subscriptions work
 
@@ -369,7 +381,9 @@ aliases). `Aliases.LastChange` follows the changes. Not implemented: `FindAliasV
   AuditCreateSession, AuditActivateSession, AuditSession (close), AuditWriteUpdate (old and new
   value), AuditUpdateMethod, with the result of the service. Only SecurityAdmin receives them, over a
   SignAndEncrypt channel. User identity tokens are left null. Written values and method arguments are included: do not enable them
-  when these can hold secrets.
+  when these can hold secrets. The private key given to UpdateCertificate and the ByteString arguments above
+  4 KiB (content of files) are left out. TrustListUpdated and CertificateUpdated events: see
+  [API-files](API-files.md).
 
 ## Architecture
 
