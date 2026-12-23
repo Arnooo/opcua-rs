@@ -304,6 +304,26 @@ async fn run(shared: Arc<Shared>, socket: UdpSocket) {
     send(&socket, last).await;
 }
 
+/// Input of [`fuzz_packets`]: the packets of two machines.
+#[doc(hidden)]
+pub fn fuzz_seed() -> Vec<u8> {
+    let now = Instant::now();
+    let mut out = Vec::new();
+    for (host, name) in [("other", "c"), ("another", "a")] {
+        let mut engine = Engine::new(host, Ipv4Addr::new(10, 0, 0, 2), 8, Duration::from_secs(60));
+        let s = ServiceAnnouncement::new(name, "opc.tcp://10.0.0.2:4841/UA", ["DA", "HD"]);
+        engine.set(name, s.into_iter().collect());
+        let mut packets = engine.tick(now).send;
+        engine.clear();
+        packets.extend(engine.goodbye());
+        for p in packets {
+            out.extend(u16::try_from(p.len()).unwrap_or(0).to_be_bytes());
+            out.extend(p);
+        }
+    }
+    out
+}
+
 /// Entry point of the fuzz target: `data` as successive packets (length on two bytes) received
 /// by a machine announcing two services.
 #[doc(hidden)]

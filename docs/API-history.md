@@ -82,7 +82,7 @@ The rights of a variable also apply to its `Annotations` property.
 | At time | the raw value if any, else interpolated (interpolated or simple bounds) |
 | Processed | see [Aggregates](#aggregates); several per request (one per node) |
 | Annotations | ReadAnnotationDataDetails, or raw reads of the `Annotations` property |
-| Events | delegated to a `HistoryEventSource`, see below |
+| Events | in memory with `install_events`, or your own `HistoryEventSource`, see below |
 | Update | insert, replace, update; values checked against DataType / ValueRank; `UpdateStructureData` also removes |
 | Delete | raw or modified values of a range (end excluded), values at given times |
 
@@ -112,14 +112,46 @@ session, node, kind of read, and to the user, roles and channel protection that 
 of any of them invalidates it. The requests run on the blocking thread pool, without holding
 the address space lock during storage accesses.
 
-### Event history (integration point)
+### Event history
 
-The history services do not evaluate event filters. A `HistoryEventSource` registered with
+```rust
+// every event of the server; or only those of some objects
+let history = server.history().install_events(
+    &mut space,
+    &[ObjectId::Server.into()],
+    MemoryEventHistoryOptions { max_events: 50_000, ..Default::default() },
+)?;
+history.len();
+history.lost_events();   // raised faster than recorded
+```
+
+`MemoryEventHistory` records the events from now on. Bounds: 10 000 events, 32 MiB, optional age;
+the oldest ones (by `Time`) are forgotten. A read examines at most 2 000 events per page, then
+returns a continuation point, possibly with an empty page when the filter accepts few events.
+Start included, end excluded, latest first when the start is after the end;
+`NumValuesPerNode` is a total with one time only, a page size with both.
+
+The reader gets the events it could receive with a monitored item: `ReceiveEvents` permission
+on the source, the type and the condition of **each event**, SecurityAdmin over an encrypted
+channel for audit events, besides `ReadHistory` on the notifier. The permissions are those at the
+time of the read; the events of a source deleted since are not returned.
+
+DeleteEventDetails is accepted with `deletable: true` (`BadNoEntryExists` for the ids not found)
+from the users with `DeleteHistory` on the notifier — everybody without RolePermissions. The
+events cannot be inserted nor modified.
+
+Client: `session.history_read_events(&notifier, &range, &filter, limit)` and
+`history_delete_events(&notifier, &ids)`.
+
+#### Another storage
+
+A `HistoryEventSource` registered with
 `set_event_source(&mut space, &notifier, source)` receives the `EventFilter` untouched, a page
-limit and an opaque position, and returns `HistoryEventFieldList`s; limits, permission checks
-(`ReadHistory`, `InsertHistory`...) and continuation points are done by the server. Its
+limit and an opaque position. `query.compile_filter()` gives a `CompiledEventFilter`;
+**`query.may_receive(&event)` must be checked for each event**. It returns `HistoryEventFieldList`s; the limits, the permissions on the notifier
+(`ReadHistory`, `InsertHistory`...) and the continuation points are done by the server. Its
 `update` and `delete` answer `BadHistoryOperationUnsupported` by default. The caller sets the
-`EVENT_NOTIFIER_HISTORY_READ` bit of the EventNotifier. Without source, event reads answer
+`EVENT_NOTIFIER_HISTORY_READ` bit with `space.add_event_notifier_bits`. Without source, event reads answer
 `BadHistoryOperationUnsupported`.
 
 ## Storage
@@ -272,7 +304,7 @@ VPS (orders of magnitude):
 ## Limitations
 
 * AggregateFilter of monitored items is not implemented (subscriptions).
-* Event history needs a `HistoryEventSource`; ReadEventDetails2 and ReadEventDetailsSorted are
+* The event history is in memory only (no SQLite), without insertion; ReadEventDetails2 and ReadEventDetailsSorted are
   not supported.
 * No audit event for HistoryUpdate.
 * `StartOfArchive`, `MaxTimeInterval`, `ExceptionDeviation` and the other optional properties of

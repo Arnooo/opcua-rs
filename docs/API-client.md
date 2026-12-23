@@ -50,6 +50,8 @@ session.close().await?;
 | `OPCUAClient.create({ applicationName, securityMode, securityPolicy, connectionStrategy, ... })` | `Client::builder()...build()?` |
 | `client.getEndpoints()` | `client.get_endpoints(url)` |
 | `client.findServers()` | `client.find_servers(url, &[])` |
+| `findServersOnNetwork(url)` | `client.find_servers_on_network(url, 0, &[], limit)` |
+| — | `client.connect_with_discovery(discovery_url, server_uri)`, see [API-discovery](API-discovery.md) |
 | `client.connect(url)` + `client.createSession(userIdentity)` | `client.connect(url)` → `Session` (identity from the builder) |
 | `{ type: UserTokenType.UserName, userName, password }` | `IdentityToken::user_name(user, password)` (`Zeroizing<String>`) |
 | `{ type: UserTokenType.Certificate, certificateData, privateKey }` | `IdentityToken::X509 { cert, key }` |
@@ -254,7 +256,7 @@ subscription recreated). Checked with node-opcua 2.197.
 
 ## Limitations (0.1)
 
-* No reverse connect, no discovery server registration.
+* No reverse connect.
 * Reference type names in relative paths resolve against namespace 0 only (others by NodeId,
   `<ns=2;i=4001>`).
 * Server certificate verification and PKI writes run on the async thread.

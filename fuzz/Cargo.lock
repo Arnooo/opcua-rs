@@ -493,6 +493,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "opcua-rs-discovery"
+version = "0.1.0"
+dependencies = [
+ "opcua-rs-crypto",
+ "opcua-rs-secure-channel",
+ "opcua-rs-server",
+ "opcua-rs-transport",
+ "opcua-rs-types",
+ "parking_lot",
+ "simple-dns",
+ "socket2",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "opcua-rs-fuzz"
 version = "0.0.0"
 dependencies = [
@@ -500,6 +518,7 @@ dependencies = [
  "libfuzzer-sys",
  "opcua-rs-address-space",
  "opcua-rs-crypto",
+ "opcua-rs-discovery",
  "opcua-rs-secure-channel",
  "opcua-rs-server",
  "opcua-rs-transport",
@@ -733,6 +752,15 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "simple-dns"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8aea2b78df6bbe38fb98d2c8140ada65fb63a314246a0c38626140dd21c69ff7"
+dependencies = [
+ "bitflags",
+]
 
 [[package]]
 name = "slab"

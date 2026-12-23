@@ -457,6 +457,8 @@ fn main() {
     requests.extend(sample_requests());
     let recorded_bodies: Vec<Vec<u8>> = packets.iter().filter_map(|p| service_body(p)).collect();
 
+    Corpus::new(&fuzz, "mdns_packets").add(&opcua_rs_discovery::mdns::fuzz_seed());
+
     // (a) service messages
     let mut c = Corpus::new(&fuzz, "service_messages");
     for b in &recorded_bodies {

@@ -240,7 +240,8 @@ Plus the transport / decoding limits of the secure channel (`docs/API-secure-cha
 | Create/Modify/Delete MonitoredItems, SetMonitoringMode, SetTriggering | see Subscriptions |
 | HistoryRead, HistoryUpdate | see [API-history](API-history.md) (`Server::history()`) |
 | AddNodes, AddReferences, DeleteNodes, DeleteReferences | see Node management |
-| everything else (Query*, RegisterServer...) | `ServiceFault BadServiceUnsupported`, channel and session stay usable |
+| FindServersOnNetwork, RegisterServer, RegisterServer2 | discovery servers only (`discovery_service`, [API-discovery](API-discovery.md)), otherwise `BadServiceUnsupported` |
+| everything else (Query*...) | `ServiceFault BadServiceUnsupported`, channel and session stay usable |
 
 Diagnostics are not returned (`diagnosticInfos` null). Per-operation results carry the
 status codes of the address space.

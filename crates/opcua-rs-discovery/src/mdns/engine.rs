@@ -923,13 +923,7 @@ mod tests {
 
     #[test]
     fn fuzz_entry_point_smoke() {
-        let mut a = engine("a", A);
-        a.set("x", service("X", "opc.tcp://a:4841", &["DA"]));
-        let mut data = Vec::new();
-        for p in a.tick(Instant::now()).send {
-            data.extend(u16::try_from(p.len()).unwrap().to_be_bytes());
-            data.extend(p);
-        }
+        let data = crate::mdns::fuzz_seed();
         for i in 0..data.len() {
             for v in [0, 0xc0, 0xff] {
                 let mut d = data.clone();

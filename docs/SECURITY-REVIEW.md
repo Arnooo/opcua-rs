@@ -132,6 +132,20 @@ parameters. An operator accepting HistoryUpdate (`writable`) opens it to every u
 permissions restrict it. Fuzz target `history_read`: 7 min, 1 834 779 executions, 9 396 edges /
 25 287 features, then 3 min and 1 292 070 executions with the session access context, no crash.
 
+Discovery (0.2, `opcua-rs-discovery`, [API-discovery](API-discovery.md)):
+
+| id | severity | component | description | status |
+|---|---|---|---|---|
+| C-01 | High | discovery | **Registration in the name of another server**, to divert its clients. | By design: signed channel, trusted certificate, ServerUri equal to its application URI, for the removals too (`lds.rs::only_authenticated_servers_register_themselves`). A trusted server can still register any URL for itself. |
+| C-02 | Medium | client | **Lying discovery server.** Its answers are not authenticated (FindServers needs no security). | `connect_with_discovery` pins the application URI, reconnections included (`old_or_lying_discovery_server`). It makes the client open TCP connections to the hosts it names (at most 10). |
+| C-03 | Medium | discovery | **SemaphoreFilePath** is a path chosen by the registering server: existence of files, network paths. | Ignored by default; otherwise only below configured folders, symbolic links resolved, same answer in every other case (`semaphore_files`). |
+| C-04 | Medium | discovery | **Exhaustion** by anonymous queries or by registrations. | 1000 registrations of 4 KiB at most (known servers can always renew), token buckets per address (4096 addresses followed, IPv6 by /64), small requests, no session. The largest answer to FindServers is about 4 MB. |
+| C-05 | Medium | discovery (`mdns`) | **Forged mDNS packets.** Anything on the local network can announce false servers, fill the cache, withdraw a service, or force ours to change its name and finally stop being announced. | Inherent to mDNS. Off by default; one interface; socket bound to the multicast group (packets from other networks are not received); 500 services, 200 packets/s, 4 KiB per packet; names, hosts, paths and capabilities checked; an answer at most once per second, never unicast (no reflection). FindServers never uses it. |
+| C-06 | Low | server | A registering server connects to the configured discovery server only; a hostile one can refuse it or delay the shutdown by 3 s. | Accepted. Answers limited to 1 MiB, 64 endpoints. |
+| C-07 | Medium | server | **Event history**: events recorded for everybody, read by users without the right to receive them. | `ReceiveEvents` checked for each event at each read, audit events for SecurityAdmin over an encrypted channel (`event_history.rs::only_receivable_events_are_returned`). Memory, page size and events examined per page are bounded. |
+
+Fuzz target `mdns_packets`: FUZZ_RESULT.
+
 Other points checked: ephemeral keys are given for the policy of the channel only, signed, used for
 one successful activation, and bound to the session; the secret is verified (client signature
 first) before it is decrypted; the claims used for roles are authenticated facts; concurrent
