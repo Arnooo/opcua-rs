@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/) (0.x: minor versions may break the API).
 
-## [Unreleased]
+## [0.2.1] — 2026-12-24
 
 ### Security
 
@@ -188,4 +188,5 @@ First release: an OPC UA server and client in safe, async Rust, ported from node
 - Interoperability suite `tests/interop` against node-opcua 2.197.1, both directions, run
   in CI; rustdoc job with `-D warnings`.
 
+[0.2.1]: https://github.com/Arnooo/opcua-rs/releases/tag/v0.2.1
 [0.2.0]: https://github.com/Arnooo/opcua-rs/releases/tag/v0.2.0

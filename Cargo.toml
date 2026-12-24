@@ -4,7 +4,7 @@ members = ["crates/*"]
 default-members = ["crates/*"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -28,16 +28,16 @@ indexing_slicing = "warn"
 cast_possible_truncation = "warn"
 
 [workspace.dependencies]
-opcua-rs-types = { path = "crates/opcua-rs-types", version = "0.2.0" }
-opcua-rs-crypto = { path = "crates/opcua-rs-crypto", version = "0.2.0" }
-opcua-rs-transport = { path = "crates/opcua-rs-transport", version = "0.2.0" }
-opcua-rs-secure-channel = { path = "crates/opcua-rs-secure-channel", version = "0.2.0" }
-opcua-rs-address-space = { path = "crates/opcua-rs-address-space", version = "0.2.0" }
-opcua-rs-history = { path = "crates/opcua-rs-history", version = "0.2.0" }
-opcua-rs-server = { path = "crates/opcua-rs-server", version = "0.2.0" }
-opcua-rs-client = { path = "crates/opcua-rs-client", version = "0.2.0" }
-opcua-rs-discovery = { path = "crates/opcua-rs-discovery", version = "0.2.0" }
-opcua-rs-nodesets = { path = "crates/opcua-rs-nodesets", version = "0.2.0" }
+opcua-rs-types = { path = "crates/opcua-rs-types", version = "0.2.1" }
+opcua-rs-crypto = { path = "crates/opcua-rs-crypto", version = "0.2.1" }
+opcua-rs-transport = { path = "crates/opcua-rs-transport", version = "0.2.1" }
+opcua-rs-secure-channel = { path = "crates/opcua-rs-secure-channel", version = "0.2.1" }
+opcua-rs-address-space = { path = "crates/opcua-rs-address-space", version = "0.2.1" }
+opcua-rs-history = { path = "crates/opcua-rs-history", version = "0.2.1" }
+opcua-rs-server = { path = "crates/opcua-rs-server", version = "0.2.1" }
+opcua-rs-client = { path = "crates/opcua-rs-client", version = "0.2.1" }
+opcua-rs-discovery = { path = "crates/opcua-rs-discovery", version = "0.2.1" }
+opcua-rs-nodesets = { path = "crates/opcua-rs-nodesets", version = "0.2.1" }
 
 bytes = "1.7"
 thiserror = "2"
