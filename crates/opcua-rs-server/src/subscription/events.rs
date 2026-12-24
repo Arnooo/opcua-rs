@@ -28,6 +28,8 @@ use crate::session::Session;
 pub(crate) const EVENT_BACKLOG: usize = 4096;
 /// Deliveries handled per turn of the subscription task.
 const DELIVERIES_PER_TURN: usize = 64;
+/// Filters evaluated without interruption (each one costs at most about 30 µs).
+const EVALUATIONS_PER_STEP: usize = 256;
 /// Queue size when the client asks for 0 (default) or 1 (minimum supported for events).
 const DEFAULT_EVENT_QUEUE: u32 = 1000;
 /// Event fields in one NotificationMessage: the remaining events go in the next message.
@@ -37,7 +39,7 @@ pub(crate) const MAX_FIELDS_PER_MESSAGE: usize = 100_000;
 pub(crate) fn filter_limits() -> EventFilterLimits {
     EventFilterLimits {
         // evaluated on the runtime threads, for each event and item
-        max_evaluation_cost: 50_000,
+        max_evaluation_cost: 10_000,
         ..Default::default()
     }
 }
@@ -232,8 +234,11 @@ impl SubState {
 /// The permissions are checked without holding the subscription lock. When the access context
 /// changes meanwhile, they are checked again with the new one; when the user changed, the
 /// events are dropped.
-pub(crate) fn deliver(sub: &Subscription, env: &SubscriptionEnv) {
-    let (deliveries, lost, may_overflow, forget_epoch) = {
+///
+/// The filters are evaluated by steps of [`EVALUATIONS_PER_STEP`]: the other tasks run in between,
+/// and the lock of the subscription is released.
+pub(crate) async fn deliver(sub: &Subscription, env: &SubscriptionEnv) {
+    let (deliveries, mut lost, may_overflow, forget_epoch, items) = {
         let mut st = sub.state.lock();
         st.release_events();
         let Some(rx) = st.events.clone() else { return };
@@ -254,26 +259,48 @@ pub(crate) fn deliver(sub: &Subscription, env: &SubscriptionEnv) {
                     .as_ref()
                     .is_some_and(|e| e.queue.len() + incoming > i.queue_size)
             });
-        (deliveries, lost, may_overflow, st.events_epoch)
+        let items = st.items.values().filter(|i| i.event.is_some()).count();
+        (deliveries, lost, may_overflow, st.events_epoch, items)
     };
     if deliveries.is_empty() && !lost {
         return;
     }
+    // one event each
+    let deliveries: Vec<EventDelivery> = deliveries
+        .into_iter()
+        .flat_map(|d| match d {
+            EventDelivery::Refresh { tag, events } => events
+                .into_iter()
+                .map(|e| EventDelivery::Refresh { tag, events: vec![e] })
+                .collect(),
+            d => vec![d],
+        })
+        .collect();
+    let step = (EVALUATIONS_PER_STEP / items.max(1)).max(1);
+    let mut rest = deliveries.as_slice();
     loop {
+        let (now, later) = rest.split_at(step.min(rest.len()));
         let (ctx, epoch, nodes) = {
             let st = sub.state.lock();
             (st.access.clone(), st.access_epoch, st.event_nodes())
         };
-        let checked = check_deliveries(&env.address_space.read(), &ctx, &deliveries, nodes, may_overflow);
-        let mut st = sub.state.lock();
-        if st.events_epoch != forget_epoch {
+        let checked = check_deliveries(&env.address_space.read(), &ctx, now, nodes, may_overflow);
+        {
+            let mut st = sub.state.lock();
+            if st.events_epoch != forget_epoch {
+                return;
+            }
+            if st.access_epoch != epoch {
+                continue;
+            }
+            enqueue(&mut st, &checked, lost);
+        }
+        lost = false;
+        rest = later;
+        if rest.is_empty() {
             return;
         }
-        if st.access_epoch != epoch {
-            continue;
-        }
-        enqueue(&mut st, &checked, lost);
-        return;
+        tokio::task::yield_now().await;
     }
 }
 

@@ -447,13 +447,6 @@ impl SubState {
             .any(|i| i.mode == MonitoringMode::Reporting && i.has_queued())
     }
 
-    /// Queues the aggregates of the intervals that ended.
-    fn close_aggregate_intervals(&mut self, now: DateTime) {
-        for item in self.items.values_mut() {
-            item.close_intervals(now);
-        }
-    }
-
     /// Collects up to `max_notifications` notifications; `true` when more remain.
     fn collect(&mut self) -> (Notifications, bool) {
         let max = usize::try_from(self.params.max_notifications).unwrap_or(usize::MAX);
@@ -917,7 +910,7 @@ async fn run(sub: Arc<Subscription>, env: Arc<SubscriptionEnv>) {
             _ = sleep_until_opt(next_sample), if next_sample.is_some() => {
                 sample_due(&sub, &env, &mut groups);
             }
-            _ = events_ready(events.as_deref()), if events.is_some() => events::deliver(&sub, &env),
+            _ = events_ready(events.as_deref()), if events.is_some() => events::deliver(&sub, &env).await,
             Some((item_id, generation, rx, ok)) = watchers.next(), if !watchers.is_empty() => {
                 let keep = on_watch(&sub, &env, item_id, generation, &rx) && ok;
                 if keep {
@@ -1050,14 +1043,38 @@ fn sample_due(sub: &Subscription, env: &SubscriptionEnv, groups: &mut BTreeMap<u
     }
 }
 
+/// Items whose aggregates are computed without interruption (at most 1000 intervals each).
+const AGGREGATES_PER_STEP: usize = 32;
+
+/// Queues the aggregates of the intervals that ended, by steps: the other tasks run in between.
+async fn close_aggregate_intervals(sub: &Subscription) {
+    let now = DateTime::now();
+    let ids: Vec<u32> = {
+        let st = sub.state.lock();
+        let aggregates = st.items.values().filter(|i| i.aggregate.is_some());
+        aggregates.map(|i| i.id).collect()
+    };
+    for ids in ids.chunks(AGGREGATES_PER_STEP) {
+        {
+            let mut st = sub.state.lock();
+            for id in ids {
+                if let Some(item) = st.items.get_mut(id) {
+                    item.close_intervals(now);
+                }
+            }
+        }
+        tokio::task::yield_now().await;
+    }
+}
+
 /// One publishing cycle. `false` when the subscription expired.
 async fn publish_tick(sub: &Arc<Subscription>, env: &SubscriptionEnv) -> bool {
     let Some(owner) = sub.owner() else {
         return false;
     };
+    close_aggregate_intervals(sub).await;
     let (outgoing, expired) = {
         let mut st = sub.state.lock();
-        st.close_aggregate_intervals(DateTime::now());
         if owner.queue.has_requests() {
             st.lifetime_counter = 0;
         } else {

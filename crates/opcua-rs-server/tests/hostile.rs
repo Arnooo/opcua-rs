@@ -657,3 +657,72 @@ async fn memory_of_the_sessions_is_bounded() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(s.handle.session_memory().0, 0);
 }
+
+/// Costly event filters are evaluated by small steps: the other clients are served meanwhile, here
+/// with a single thread.
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn event_filters_do_not_monopolize_a_thread() {
+    let s = start().await;
+    let c = activated(&s).await;
+    let sub = c.create_subscription(1000.0, 1000, 10).await.subscription_id;
+    let message = SimpleAttributeOperand {
+        type_definition_id: ObjectTypeId::BaseEventType.into(),
+        browse_path: Some(vec!["Message".into()]),
+        attribute_id: 13,
+        index_range: UaString::null(),
+    };
+    let pattern = format!("{}b", "%a".repeat(200));
+    let filter = EventFilter {
+        select_clauses: Some(vec![message.clone()]),
+        where_clause: ContentFilter {
+            elements: Some(vec![ContentFilterElement {
+                filter_operator: FilterOperator::Like,
+                filter_operands: Some(vec![
+                    ExtensionObject::from_value(message),
+                    ExtensionObject::from_value(LiteralOperand {
+                        value: pattern.into(),
+                    }),
+                ]),
+            }]),
+        },
+    };
+    let mut to_monitor = ReadValueId::value_of(ObjectId::Server.node_id());
+    to_monitor.attribute_id = AttributeId::EventNotifier.as_u32();
+    let create = CreateMonitoredItemsRequest {
+        request_header: c.header(),
+        subscription_id: sub,
+        timestamps_to_return: TimestampsToReturn::Both,
+        items_to_create: Some(vec![
+            MonitoredItemCreateRequest {
+                item_to_monitor: to_monitor,
+                monitoring_mode: MonitoringMode::Reporting,
+                requested_parameters: MonitoringParameters {
+                    filter: ExtensionObject::from_value(filter),
+                    ..Default::default()
+                },
+            };
+            300
+        ]),
+    };
+    assert!(c.send(create).await.service_result().is_good());
+    let other = activated(&s).await;
+    let start = std::time::Instant::now();
+    {
+        let space = s.handle.address_space().read();
+        for _ in 0..64 {
+            let fields = opcua_rs_address_space::EventFields::new().message("a".repeat(2000).as_str());
+            space
+                .raise_event(
+                    &ObjectId::Server.into(),
+                    &ObjectTypeId::BaseEventType.into(),
+                    fields,
+                )
+                .unwrap();
+        }
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(other.read_value(&s.nodes.double).await.status().is_good());
+    let elapsed = start.elapsed();
+    println!("read after {elapsed:?}");
+    assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
+}
