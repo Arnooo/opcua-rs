@@ -245,6 +245,10 @@ pub struct ServerConfig {
     pub node_management: bool,
     /// Initial value of `Server.ServerDiagnostics.EnabledFlag` (default `true`).
     pub diagnostics_enabled: bool,
+    /// Create one `SessionDiagnosticsObjectType` object per session, as node-opcua does (default
+    /// `false`). The diagnostics arrays give the same data; these objects make a session several
+    /// times slower to open and larger in memory.
+    pub session_diagnostics_objects: bool,
     /// Let every session read the session and subscription diagnostics of the others, as
     /// node-opcua does (default `false`: ConfigureAdmin and SecurityAdmin only). The
     /// *security* diagnostics are always reserved to SecurityAdmin on an encrypted channel.
@@ -312,6 +316,7 @@ impl Default for ServerConfig {
             enforce_standard_role_permissions: false,
             node_management: false,
             diagnostics_enabled: true,
+            session_diagnostics_objects: false,
             public_session_diagnostics: false,
             shutdown_delay: Duration::ZERO,
             locale_ids: vec!["en".into()],

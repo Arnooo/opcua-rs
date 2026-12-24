@@ -16,9 +16,9 @@
 
 use opcua_rs_types::{AccessRestrictionType, NodeId, PermissionType, RolePermissionType};
 
-use crate::address_space::AddressSpace;
+use crate::address_space::{AddressSpace, NodeMap};
 use crate::error::AddressSpaceError;
-use crate::node::AccessContext;
+use crate::node::{AccessContext, ChannelProtection};
 use crate::roles::WellKnownRole;
 
 /// Every permission bit defined by Part 3 (`PermissionType`, 17 bits).
@@ -50,6 +50,60 @@ impl NodeSecurity {
     }
 }
 
+/// The security attributes by node. Remembers which namespaces ever had some: most servers set
+/// none on their own nodes, and each read of these nodes would otherwise search the map several
+/// times.
+#[derive(Debug, Default)]
+pub(crate) struct SecurityMap {
+    nodes: NodeMap<NodeSecurity>,
+    /// Never shrinks: a namespace absent from the list has no entry in `nodes`.
+    namespaces: Vec<u16>,
+}
+
+impl SecurityMap {
+    /// `false` when no node of this namespace has security attributes.
+    #[inline]
+    pub fn covers(&self, namespace: u16) -> bool {
+        self.namespaces.contains(&namespace)
+    }
+
+    pub fn get(&self, id: &NodeId) -> Option<&NodeSecurity> {
+        if self.covers(id.namespace) {
+            self.nodes.get(id)
+        } else {
+            None
+        }
+    }
+
+    pub fn get_or_default(&mut self, id: &NodeId) -> &mut NodeSecurity {
+        self.add_namespace(id.namespace);
+        self.nodes.entry(id.clone()).or_default()
+    }
+
+    pub fn insert(&mut self, id: NodeId, security: NodeSecurity) {
+        self.add_namespace(id.namespace);
+        self.nodes.insert(id, security);
+    }
+
+    pub fn remove(&mut self, id: &NodeId) {
+        self.nodes.remove(id);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&NodeId, &NodeSecurity)> {
+        self.nodes.iter()
+    }
+
+    fn add_namespace(&mut self, namespace: u16) {
+        if !self.covers(namespace) {
+            self.namespaces.push(namespace);
+        }
+    }
+}
+
 /// Merge the permissions granted to `roles` by `list`.
 pub(crate) fn granted(list: &[RolePermissionType], roles: &[NodeId]) -> PermissionType {
     list.iter()
@@ -76,7 +130,7 @@ impl AddressSpace {
         if !self.nodes.contains_key(id) {
             return Err(AddressSpaceError::NodeNotFound(id.clone()));
         }
-        let entry = self.security.entry(id.clone()).or_default();
+        let entry = self.security.get_or_default(id);
         entry.role_permissions = permissions;
         entry.explicit = true;
         if entry.is_empty() {
@@ -101,7 +155,7 @@ impl AddressSpace {
         if !self.nodes.contains_key(id) {
             return Err(AddressSpaceError::NodeNotFound(id.clone()));
         }
-        let entry = self.security.entry(id.clone()).or_default();
+        let entry = self.security.get_or_default(id);
         entry.access_restrictions = restrictions;
         entry.explicit = true;
         if entry.is_empty() {
@@ -316,16 +370,28 @@ impl AddressSpace {
     /// need the Browse permission (`browse`) only when ApplyRestrictionsToBrowse is set.
     /// The restrictions of the standard nodeset follow the same rule as its RolePermissions
     /// (enforced on request only).
+    #[inline]
     pub fn check_channel_access(
         &self,
         id: &NodeId,
         ctx: &AccessContext,
         browse: bool,
     ) -> Result<(), opcua_rs_types::StatusCode> {
-        let Some(channel) = ctx.channel else { return Ok(()) };
-        if self.security.is_empty() {
-            return Ok(());
+        match ctx.channel {
+            Some(channel) if self.security.covers(id.namespace) => {
+                self.check_channel_restrictions(id, channel, browse)
+            }
+            _ => Ok(()),
         }
+    }
+
+    #[inline(never)]
+    fn check_channel_restrictions(
+        &self,
+        id: &NodeId,
+        channel: ChannelProtection,
+        browse: bool,
+    ) -> Result<(), opcua_rs_types::StatusCode> {
         let Some(r) = self.access_restrictions(id) else {
             return Ok(());
         };
@@ -347,7 +413,16 @@ impl AddressSpace {
 
     /// The enforced permissions of the caller on a node, `None` when no RolePermissions
     /// apply (the 0.1 rules — access levels, user access levels... — then decide alone).
+    #[inline]
     pub(crate) fn enforced_permissions(&self, id: &NodeId, ctx: &AccessContext) -> Option<PermissionType> {
+        if !self.security.covers(id.namespace) && self.default_role_permissions.is_empty() {
+            return None;
+        }
+        self.find_enforced_permissions(id, ctx)
+    }
+
+    #[inline(never)]
+    fn find_enforced_permissions(&self, id: &NodeId, ctx: &AccessContext) -> Option<PermissionType> {
         self.enforced_role_permissions(id)
             .map(|list| granted(list, &self.roles_of(ctx)))
     }

@@ -265,6 +265,14 @@ impl ServerBuilder {
         self
     }
 
+    /// Creates one diagnostics object per session under `SessionsDiagnosticsSummary`, as
+    /// node-opcua does (default `false`). The same data is in the diagnostics arrays; the objects
+    /// make each session slower to open and larger in memory.
+    pub fn session_diagnostics_objects(mut self, enable: bool) -> Self {
+        self.config.session_diagnostics_objects = enable;
+        self
+    }
+
     /// Closes the secure channels without activated session after this delay (default 30 s,
     /// `None` = never) and the silent ones after `idle` (default `None`).
     pub fn channel_timeouts(mut self, session_bind: Option<Duration>, idle: Option<Duration>) -> Self {

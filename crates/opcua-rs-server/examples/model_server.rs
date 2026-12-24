@@ -90,6 +90,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .role_mapping(operator.0, operator.1)
         .role_mapping(engineer.0, engineer.1)
         .role_management(true)
+        .session_diagnostics_objects(true)
         .node_management(true)
         .build()?;
     {

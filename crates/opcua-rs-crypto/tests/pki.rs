@@ -724,7 +724,9 @@ fn private_key_is_never_written_to_an_existing_file() {
 
     std::fs::write(&left, b"").unwrap();
     std::fs::set_permissions(&left, PermissionsExt::from_mode(0o666)).unwrap();
-    let inode = std::fs::metadata(&left).unwrap().ino();
+    // kept open, as another user could: its inode number cannot be given to the new file
+    let mut open = std::fs::File::open(&left).unwrap();
+    let inode = open.metadata().unwrap().ino();
     std::fs::remove_file(m.own_private_key_path()).unwrap();
     std::fs::remove_file(m.own_certificate_path()).unwrap();
     m.ensure_own_certificate(&OwnCertificateParams::new("urn:test", "test"))
@@ -732,4 +734,7 @@ fn private_key_is_never_written_to_an_existing_file() {
     let key = std::fs::metadata(m.own_private_key_path()).unwrap();
     assert_eq!(key.permissions().mode() & 0o777, 0o600);
     assert_ne!(key.ino(), inode);
+    let mut received = Vec::new();
+    std::io::Read::read_to_end(&mut open, &mut received).unwrap();
+    assert!(received.is_empty());
 }

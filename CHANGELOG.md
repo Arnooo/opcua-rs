@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/) (0.x: minor versions may break the API).
 
-## [0.2.0] — 2026-12-23
+## [0.2.0] — 2026-12-24
 
 First published release. It covers most of node-opcua: see the feature matrix of the
 [README](README.md#feature-matrix).
@@ -43,7 +43,8 @@ First published release. It covers most of node-opcua: see the feature matrix of
   key type, `ECDHPolicyUri` / `ECDHKey` additional headers, `EccEncryptedSecret` passwords.
 - **Server**: roles (`role_mapping`, `Authenticator::roles`, `UserStore::set_user_roles`, opt-in RoleSet
   methods), AccessRestrictions, opt-in NodeManagement services and `ServerHandle::model_changes`,
-  session / security / subscription diagnostics with `EnabledFlag`, `channel_timeouts`,
+  session / security / subscription diagnostics with `EnabledFlag`, opt-in object per session
+  (`session_diagnostics_objects`), `channel_timeouts`,
   `ServerLimits::max_total_request_memory`.
 - **Client**: node management, `find_servers`, `register_nodes`, `Subscription::{modify,
   set_publishing_mode, modify_items, set_monitoring_mode}`, custom structures (`type_dictionary`,
@@ -55,6 +56,8 @@ First published release. It covers most of node-opcua: see the feature matrix of
   transferred to the same client application only; values queued for the previous user of a session
   are dropped when the user changes.
 - Session and subscription diagnostics are readable by administrators only by default.
+- Read and session creation cost 5 to 11 % more than in 0.1 (permission checks, memory accounting,
+  counters): see [BENCHMARKS.md](BENCHMARKS.md).
 - Breaking for struct literals and patterns without `..`: `AccessContext`, `MethodContext`,
   `RoleClaims`, `IncomingRequest`, `identity::TokenContext`, `ServerLimits`, `ServerConfig`.
   `Subscription::options()` returns a value instead of a reference.

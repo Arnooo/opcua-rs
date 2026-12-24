@@ -283,12 +283,12 @@ Same machine, same opcua-rs load client against both servers, server pinned to o
 
 | Scenario | opcua-rs | node-opcua 2.197.1 |
 |---|---|---|
-| Read, 1 node per request | 59.2k req/s | 28.5k req/s |
-| Read, 100 nodes per request | 1.69M values/s | 0.48M values/s |
-| 10 × 1000 monitored items, 100k changes/s | 99.5k notif/s at 20 % CPU, p99 60 ms | 91.1k notif/s at 88 % CPU, p99 254 ms |
-| New sessions per second (None / Basic256Sha256 SignAndEncrypt) | 2362 / 234 | 39 / 30 |
-| Memory per open session | 36 KiB | 381 KiB |
-| Start-up to ready | 30 ms, 15 MiB | 3.4 s, 192 MiB |
+| Read, 1 node per request | 54.2k req/s | 25.0k req/s |
+| Read, 100 nodes per request | 1.55M values/s | 0.46M values/s |
+| 10 × 1000 monitored items, 100k changes/s | 98.3k notif/s at 25 % CPU, p99 119 ms | 90.3k notif/s at 86 % CPU, p99 279 ms |
+| New sessions per second (None / Basic256Sha256 SignAndEncrypt) | 1472 / 225 | 37 / 28 |
+| Memory per open session | 39 KiB | 377 KiB |
+| Start-up to ready | 26 ms, 17 MiB | 3.4 s, 192 MiB |
 
 Single shared VPS, client and server on the same host: treat the figures as orders of
 magnitude (±10 % run to run).

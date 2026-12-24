@@ -395,8 +395,17 @@ async fn diagnostics_values_and_access() {
 }
 
 #[tokio::test]
-async fn session_objects_follow_the_sessions() {
+async fn no_session_object_by_default() {
     let s = start().await;
+    let mut c = Client::connect(&s, SecurityPolicy::None, MessageSecurityMode::None).await;
+    let id = c.create_session().await.session_id;
+    c.activate_anonymous().await.unwrap();
+    assert!(!s.handle.address_space().read().contains(&id));
+}
+
+#[tokio::test]
+async fn session_objects_follow_the_sessions() {
+    let s = start_with(|b| b.allow_anonymous(true).session_diagnostics_objects(true)).await;
     let admin = secure_user(&s, "admin", ADMIN_PASSWORD).await;
     let mut c = Client::connect(&s, SecurityPolicy::None, MessageSecurityMode::None).await;
     let id = c.create_session().await.session_id;

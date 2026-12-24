@@ -1,8 +1,9 @@
 //! Server diagnostics (Part 5 §6.3.3 to §6.3.6; node-opcua `ServerEngine` /
 //! `ServerSession._createSessionObjectInAddressSpace`): service counters per session,
 //! counters per subscription, `SessionDiagnosticsArray`, `SessionSecurityDiagnosticsArray`,
-//! `SubscriptionDiagnosticsArray`, one object per session (NodeId = session id) and
-//! `EnabledFlag`.
+//! `SubscriptionDiagnosticsArray`, `EnabledFlag` and, on request
+//! ([`session_diagnostics_objects`](crate::ServerConfig::session_diagnostics_objects)), one object
+//! per session (NodeId = session id).
 //!
 //! # Access
 //!
@@ -534,9 +535,10 @@ pub(crate) fn install(inner: &Arc<ServerInner>) -> Result<(), AddressSpaceError>
 }
 
 /// Creates the object of an activated session (NodeId = session id) under
-/// `SessionsDiagnosticsSummary`, unless it exists or the diagnostics are disabled.
+/// `SessionsDiagnosticsSummary`, unless it exists, the diagnostics are disabled or the
+/// configuration does not ask for these objects.
 pub(crate) fn add_session(inner: &ServerInner, session: &Arc<Session>) {
-    if !inner.metrics.diagnostics_enabled() {
+    if !inner.config.session_diagnostics_objects || !inner.metrics.diagnostics_enabled() {
         return;
     }
     let mut space = inner.address_space.write();
@@ -620,6 +622,9 @@ fn create_session_object(
 
 /// Removes the object of a session already removed from the session table.
 pub(crate) fn remove_session(inner: &ServerInner, session: &Session) {
+    if !inner.config.session_diagnostics_objects {
+        return;
+    }
     let mut space = inner.address_space.write();
     if space.contains(&session.session_id)
         && let Err(e) = space.delete_node_recursive(&session.session_id)

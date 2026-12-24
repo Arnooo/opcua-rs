@@ -45,7 +45,7 @@ pub struct AddressSpace {
     pub(crate) next_ids: HashMap<u16, u32>,
     pub(crate) watchers: Mutex<NodeMap<watch::Sender<DataValue>>>,
     /// RolePermissions / AccessRestrictions of the nodes that have them.
-    pub(crate) security: NodeMap<crate::security::NodeSecurity>,
+    pub(crate) security: crate::security::SecurityMap,
     /// DefaultRolePermissions per namespace index.
     pub(crate) default_role_permissions: HashMap<u16, Vec<opcua_rs_types::RolePermissionType>>,
     /// Enforce the RolePermissions of namespace 0 nodes (off by default, see
@@ -90,7 +90,7 @@ impl AddressSpace {
             supertypes: NodeMap::default(),
             next_ids: HashMap::new(),
             watchers: Mutex::new(NodeMap::default()),
-            security: NodeMap::default(),
+            security: crate::security::SecurityMap::default(),
             default_role_permissions: HashMap::new(),
             enforce_ns0_role_permissions: false,
             observers: NodeMap::default(),

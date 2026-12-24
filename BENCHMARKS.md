@@ -10,19 +10,19 @@ numbers tell you the order of magnitude; they are not a certification. Read the
 
 | Scenario (server pinned to **1 CPU**) | opcua-rs | node-opcua | ratio |
 |---|---:|---:|---:|
-| Read, 1 node/request (4 sessions × 8 in flight) | 59.2 k req/s | 28.5 k req/s | ~2× |
-| Read, 100 nodes/request | 1.69 M values/s | 0.48 M values/s | ~3.5× |
-| Subscriptions, 10 × 1000 items, 100 k changes/s: delivered | 99.5 k/s | 91.1 k/s | |
-| … server CPU for this load | 20 % | 88 % | ~4.4× less |
-| … latency p50 / p99 (change → client) | 38 / 60 ms | 88 / 254 ms | |
-| Connection storm, None (connect + session + close) | 2 362 /s | 39 /s | ~60× |
-| Connection storm, Basic256Sha256 SignAndEncrypt | 234 /s | 30 /s | ~8× |
-| Memory per idle session | 36 KiB | 381 KiB | ~10× less |
-| Startup (standard address space + 1000 variables) | 30 ms, 15 MiB RSS | 3.4 s, 192 MiB RSS | |
+| Read, 1 node/request (4 sessions × 8 in flight) | 54.2 k req/s | 25.0 k req/s | ~2× |
+| Read, 100 nodes/request | 1.55 M values/s | 0.46 M values/s | ~3.4× |
+| Subscriptions, 10 × 1000 items, 100 k changes/s: delivered | 98.3 k/s | 90.3 k/s | |
+| … server CPU for this load | 25 % | 86 % | ~3.4× less |
+| … latency p50 / p99 (change → client) | 55 / 119 ms | 93 / 279 ms | |
+| Connection storm, None (connect + session + close) | 1 472 /s | 37 /s | ~40× |
+| Connection storm, Basic256Sha256 SignAndEncrypt | 225 /s | 28 /s | ~8× |
+| Memory per idle session | 39 KiB | 377 KiB | ~10× less |
+| Startup (standard address space + 1000 variables) | 26 ms, 17 MiB RSS | 3.4 s, 192 MiB RSS | |
 
 With 2 CPUs (Rust server with 2 worker threads; node-opcua runs JavaScript on one thread),
-opcua-rs does 107 k req/s (1 node) and 3.4 M values/s (100 nodes). node-opcua stays at
-28.5 k req/s and 0.47 M values/s.
+opcua-rs does 87 k req/s (1 node) and 3.0 M values/s (100 nodes). node-opcua stays at
+25.6 k req/s and 0.48 M values/s.
 
 In the codec micro-benchmarks, opcua-rs encodes and decodes service messages 3× to 12× faster
 than node-opcua (see [the codec table](#codec-micro-benchmarks)). node-opcua is faster only
@@ -38,11 +38,11 @@ at `NodeId::to_string`.
 | Rust | rustc 1.100.1, `--release` (workspace profile: thin LTO, `codegen-units = 1`) |
 | Node.js | v22.17.0 |
 | node-opcua | 2.197.1 (pinned in `bench/package.json` and `bench/package-lock.json`) |
-| Date | 2026-12-22 |
+| Date | 2026-12-24 for the load tests, the address space and the startup of opcua-rs 0.2.0; 2026-12-22 (0.1.0) for the codec, the startup of node-opcua and the profiling |
 
 **This machine was not idle.** Two other developers were compiling Rust on it during every
-run. The 1-minute load average was between 1.1 and 4.2 on 6 vCPUs and is recorded with each
-batch. To limit the effect, the server and the client are pinned to separate CPUs. Every
+0.1.0 run; a browser and monitoring tools ran during the 0.2.0 runs. The 1-minute load average was
+between 1.1 and 4.2 on 6 vCPUs. To limit the effect, the server and the client are pinned to separate CPUs. Every
 scenario was run 3 times per server; the tables show the **median** and the
 **[min – max]** range.
 
@@ -137,23 +137,23 @@ parameters; the flags are listed at the top of `load.rs` and `bench_server.rs`.
 ### Read throughput
 
 Configuration A: the server is pinned to 1 CPU, with 4 sessions × 8 requests in flight. The
-server CPU was 99 % for both servers in all runs, so the server is the bottleneck.
+server CPU was 92 – 100 % for both servers in all runs, so the server is the bottleneck.
 
 | | opcua-rs | node-opcua |
 |---|---|---|
-| 1 node: requests/s | **59.2 k** [51.7 – 66.8 k] | **28.5 k** [27.4 – 30.5 k] |
-| 1 node: latency p50 / p99 | 0.53 / 1.25 ms | 0.87 / 2.53 ms |
-| 100 nodes: requests/s | **16.9 k** [16.3 – 16.9 k] | **4.83 k** [4.52 – 4.85 k] |
-| 100 nodes: values/s | 1.69 M | 0.48 M |
-| 100 nodes: latency p50 / p99 | 1.98 / 3.54 ms | 5.20 / 13.9 ms |
-| server RSS | 16 MiB | 188 – 197 MiB |
+| 1 node: requests/s | **54.2 k** [44.8 – 56.7 k] | **25.0 k** [24.2 – 27.3 k] |
+| 1 node: latency p50 / p99 | 0.57 / 1.41 ms | 0.95 / 4.44 ms |
+| 100 nodes: requests/s | **15.5 k** [14.7 – 16.0 k] | **4.55 k** [4.49 – 4.61 k] |
+| 100 nodes: values/s | 1.55 M | 0.46 M |
+| 100 nodes: latency p50 / p99 | 2.04 / 5.46 ms | 5.49 / 15.0 ms |
+| server RSS | 18 MiB | 188 – 193 MiB |
 
 Configuration B: the server has 2 CPUs.
 
 | | opcua-rs (2 workers, CPU 190 %) | node-opcua (CPU 99 %) |
 |---|---|---|
-| 1 node: requests/s | **107.5 k** [107.2 – 109.7 k] | **28.5 k** [26.0 – 29.8 k] |
-| 100 nodes: values/s | **3.40 M** [3.25 – 3.55 M] | **0.47 M** [0.47 – 0.49 M] |
+| 1 node: requests/s | **86.6 k** [85.7 – 87.0 k] | **25.6 k** [25.5 – 26.3 k] |
+| 100 nodes: values/s | **2.97 M** [2.89 – 3.00 M] | **0.48 M** [0.45 – 0.48 M] |
 
 ### Subscriptions
 
@@ -162,13 +162,13 @@ Configuration A: 10 sessions × 1 subscription × 1000 monitored items. The serv
 
 | | opcua-rs | node-opcua |
 |---|---|---|
-| notifications/s delivered | **99.5 k** [99.4 – 99.6 k] | **91.1 k** [90.6 – 95.0 k] |
-| latency p50 | 38 ms [32 – 40] | 88 ms [84 – 91] |
-| latency p99 | 60 ms [60 – 113] | 254 ms [246 – 261] |
-| server CPU | **20 %** [19 – 22] | **88 %** [87 – 90] |
-| server RSS | 30.5 MiB | 428 MiB [426 – 441] |
-| creating the 10 000 items | 0.05 s | 1.7 – 1.9 s |
-| values dropped by the client | 0 | 4 000 – 8 000 per run |
+| notifications/s delivered | **98.3 k** [97.8 – 99.3 k] | **90.3 k** [84.0 – 93.0 k] |
+| latency p50 | 55 ms [36 – 71] | 93 ms [91 – 96] |
+| latency p99 | 119 ms [94 – 124] | 279 ms [190 – 330] |
+| server CPU | **25 %** [25 – 27] | **86 %** [85 – 93] |
+| server RSS | 33.5 MiB | 439 MiB [434 – 443] |
+| creating the 10 000 items | 0.05 – 0.07 s | 1.7 – 1.9 s |
+| values dropped by the client | 0 | 3 000 – 8 000 per run |
 
 * node-opcua is close to saturation at this rate. Its publish responses arrive in bursts:
   the client's per-stream buffer (8000 values) overflows a few times per run, and some
@@ -178,8 +178,8 @@ Configuration A: 10 sessions × 1 subscription × 1000 monitored items. The serv
   for stored values: the address space pushes each change to the item. node-opcua samples
   these variables on a 50 ms timer, which accounts for part of its higher latency.
 * opcua-rs alone, at twice the rate (20 × 1000 items, updates every 50 ms, publishing every
-  100 ms, so 200 k notifications/s after queue-size-1 merging): 199 k/s delivered
-  [197 – 199 k], 68 % CPU [66 – 73] of one core.
+  100 ms, so 200 k notifications/s after queue-size-1 merging): 200 k/s delivered,
+  81 % CPU [78 – 81] of one core.
 
 ### Connections and sessions
 
@@ -187,34 +187,51 @@ Configuration A: 8 concurrent connect loops.
 
 | | opcua-rs | node-opcua |
 |---|---|---|
-| None: sessions/s | **2 362** [2 284 – 2 421] | **39.0** [35.1 – 40.9] |
-| None: connect p50 / p99 | 2.9 / 5.4 ms | 174 / 408 ms |
-| Basic256Sha256 SignAndEncrypt: sessions/s | **234** [231 – 235] | **30.0** [29.5 – 30.6] |
-| SignAndEncrypt: connect p50 / p99 | 31 / 52 ms | 231 / 515 ms |
-| server CPU | 93 – 96 % | 99 – 100 % |
-| 500 sessions held: memory per session | **36 KiB** [36.3 – 36.3] | **381 KiB** [378 – 382] |
-| 500 sessions held: time to open them | 0.38 s [0.38 – 0.45] | 11.2 s [10.8 – 11.6] |
+| None: sessions/s | **1 472** [1 469 – 1 707] | **37.1** [36.4 – 37.4] |
+| None: connect p50 / p99 | 4.1 / 14.7 ms | 181 / 429 ms |
+| Basic256Sha256 SignAndEncrypt: sessions/s | **225** [221 – 230] | **28.1** [27.0 – 28.1] |
+| SignAndEncrypt: connect p50 / p99 | 32.6 / 50 ms | 242 / 573 ms |
+| server CPU | 79 – 94 % | 96 – 100 % |
+| 500 sessions held: memory per session | **39 KiB** [39.2 – 39.2] | **377 KiB** [374 – 379] |
+| 500 sessions held: time to open them | 0.42 s [0.42 – 0.43] | 11.0 s [10.8 – 11.7] |
 
 * With SignAndEncrypt, every connection costs the opcua-rs server RSA-2048 operations:
   OpenSecureChannel decryption and signature, and the CreateSession signature. These
   dominate the cost.
 * node-opcua creates diagnostics nodes for each session in its address space, and its CPU is
   saturated at a few dozen sessions per second. All 500 sessions stayed alive on both
-  servers. The maximum number of concurrent sessions was not searched: 5000 sessions on the
+  servers. opcua-rs can create the same nodes (`session_diagnostics_objects`, off by default and
+  in these runs): sessions then open about 4× slower and take about 165 KiB each. The maximum number of concurrent sessions was not searched: 5000 sessions on the
   node side would have exceeded the 30 s budget per scenario.
+
+### 0.2.0 compared with 0.1.0
+
+Both versions, interleaved, 5 runs each, medians:
+
+| | 0.1.0 | 0.2.0 | |
+|---|---:|---:|---:|
+| Read, 1 node: requests/s (1 CPU) | 56.9 k | 52.7 k | −7 % |
+| Read, 100 nodes: requests/s (1 CPU) | 18.2 k | 16.4 k | −10 % |
+| Read, 1 node: requests/s (2 CPUs) | 91.6 k | 87.5 k | −5 % |
+| Read, 100 nodes: requests/s (2 CPUs) | 33.1 k | 30.0 k | −9 % |
+| Connect, None: sessions/s (1 CPU) | 2 116 | 1 880 | −11 % |
+
+0.2.0 does more work for each request: role permissions and access restrictions, memory budget of the
+requests and responses, service counters per session. The rest of the difference between these numbers and
+those published for 0.1.0 is the load of the machine: 0.1.0 itself is slower today.
 
 ### Address space (opcua-rs)
 
-| criterion | before | after the foldhash fix |
-|---|---:|---:|
-| `AddressSpace::new_standard()` | 8.13 ms | 7.43 ms |
-| Read Value of 100 variables | 17.7 µs | 12.2 µs |
-| Read BrowseName of 100 variables | 24.4 µs | 18.9 µs |
-| Browse ObjectsFolder (103 references) | 46.7 µs | 33.8 µs |
-| Browse Server (25 references) | 11.6 µs | 7.9 µs |
+| criterion | 0.1.0 before the foldhash fix | 0.1.0 | 0.2.0 |
+|---|---:|---:|---:|
+| `AddressSpace::new_standard()` | 8.13 ms | 7.43 ms | 5.96 ms |
+| Read Value of 100 variables | 17.7 µs | 12.2 µs | 14.5 µs |
+| Read BrowseName of 100 variables | 24.4 µs | 18.9 µs | 19.3 µs |
+| Browse ObjectsFolder (103 references) | 46.7 µs | 33.8 µs | 37.2 µs |
+| Browse Server (25 references) | 11.6 µs | 7.9 µs | 9.6 µs |
 
 For comparison, startup of the whole server to `READY`, measured with
-`/proc/<pid>/status`: opcua-rs takes 30 ms with 15 MiB RSS. node-opcua takes 3.3 – 3.5 s with
+`/proc/<pid>/status`: opcua-rs takes 26 ms with 17 MiB RSS. node-opcua takes 3.3 – 3.5 s with
 186 – 194 MiB, mostly to load the namespace 0 XML nodeset.
 
 ### Codec micro-benchmarks
@@ -287,7 +304,8 @@ Remaining candidates, not changed here:
   for p99 latencies and for the 1-node read.
 * **Same client for both servers.** The opcua-rs load client is the measuring instrument.
   When a server is not saturated, the client can be the limit; in the tables above, every
-  server was at 93 – 100 % CPU, except the subscription scenario, where the rate is fixed.
+  server was at 92 – 100 % CPU, except the subscription scenario, where the rate is fixed, and
+  the None connection storm (opcua-rs at 79 – 89 %, so its rate is underestimated).
   How fast the client itself is (Rust client vs node-opcua client) was **not** measured.
 * **Single-threaded node-opcua.** In configuration A, each server gets one core, which
   compares the work done per core. In configuration B, the Rust server scales to 2 cores.
@@ -297,7 +315,8 @@ Remaining candidates, not changed here:
   No tuning was attempted beyond raising the limits.
 * The latency of the subscription scenario includes the publishing interval. It shows how
   long a change waits before it is delivered, not a network round trip.
-* Versions: the load tests ran on opcua-rs with the foldhash fix (commit
+* Versions: the tables of results are for opcua-rs 0.2.0, except the codec (0.1.0). The profiling below
+  the tables is from 0.1.0: its load tests ran with the foldhash fix (commit
   `perf(address-space): foldhash for the node maps instead of SipHash`); the codec tables
   ran on the final branch, which also has the Variant array fix. node-opcua was 2.197.1 on
   Node.js 22.17.0.
@@ -305,9 +324,9 @@ Remaining candidates, not changed here:
 ## Conclusion
 
 On this hardware, opcua-rs is 2× to 3.5× faster than node-opcua per core for Read, and
-scales to more cores. It sustains 100 k notifications/s with a fifth of the CPU, with 2× lower
-median and 4× lower p99 latency. It accepts connections 8× faster with SignAndEncrypt and
-60× faster without security, and uses about 10× less memory per session and at startup.
+scales to more cores. It sustains 100 k notifications/s with a quarter of one CPU, with about 2× lower
+median and p99 latency. It accepts connections 8× faster with SignAndEncrypt and
+40× faster without security, and uses about 10× less memory per session and at startup.
 node-opcua is ahead only at NodeId string formatting. Three hotspots were found by
 profiling: NodeId hashing and numeric array encoding were fixed; the subscription-task
 batching was tried, showed no gain, and was reverted. The numbers come from a noisy shared

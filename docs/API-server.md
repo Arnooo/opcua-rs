@@ -190,10 +190,13 @@ keeps the certificate it was opened with, until ApplyChanges closes it.
 ## Diagnostics
 
 `Server.ServerDiagnostics`: `ServerDiagnosticsSummary`, `SessionDiagnosticsArray`,
-`SessionSecurityDiagnosticsArray`, `SubscriptionDiagnosticsArray` and one
-`SessionDiagnosticsObjectType` object per activated session (NodeId = session id), removed when the
-session ends. `EnabledFlag` is writable by ConfigureAdmin / SecurityAdmin; when false the values are
-`BadNotReadable` and the session objects disappear.
+`SessionSecurityDiagnosticsArray` and `SubscriptionDiagnosticsArray`. `EnabledFlag` is writable by
+ConfigureAdmin / SecurityAdmin; when false the values are `BadNotReadable`.
+
+`.session_diagnostics_objects(true)` (default `false`) adds one `SessionDiagnosticsObjectType` object
+per activated session (NodeId = session id), as node-opcua does, removed when the session ends or the
+diagnostics are disabled. The arrays hold the same data; the objects make a session about five times
+slower to open and larger in memory.
 
 `.diagnostics(enabled, public)` (default `true, false`): session and subscription diagnostics are
 readable by ConfigureAdmin and SecurityAdmin only; `public = true` opens them to every session, as
