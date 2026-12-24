@@ -263,6 +263,60 @@ line (a new corpus from `gen_seeds`; no crash, timeout or memory limit reached):
 | `decode` | 1 422 682 | 5 903 | 11 169 / 22 545 | 3 876 | 0 |
 | `transport` | 1 866 949 | 7 746 | 609 / 3 109 | 452 | 0 |
 
+## 0.2 audit: server
+
+Scope: `opcua-rs-server`, `opcua-rs-address-space` and `opcua-rs-history` as they are before 0.2.0, by a
+reviewer who did not write them, looking first at the interactions between the features added separately.
+Attackers: anonymous client, user with few rights, ConfigureAdmin who is not SecurityAdmin, two users of
+one session, client sending valid but hostile requests. Every fix has a test that failed before it
+(except where noted), in `opcua-rs-server/tests/hostile.rs` (**h**), `history_access.rs` or
+`opcua-rs-address-space/tests/client_changes.rs` (**c**).
+
+"0.1" marks what is also in the published 0.1.
+
+| id | severity | 0.1 | scenario | status |
+|---|---|---|---|---|
+| S-01 | High | yes | **Response amplification.** Reading 10 000 times the type dictionary of the standard nodeset (343 kB) in one request of about 100 kB makes 3.4 GB of values, and as much to encode them, for any session (anonymous included) whose client announces no maximum size. Same with Browse, TranslateBrowsePaths, and Call (Read of a file, repeated). | Fixed: `max_response_size` (64 MiB), checked while the response is built; the responses count in `max_total_request_memory` until written to the socket (h `responses_are_bounded`, `call_outputs_are_bounded`). |
+| S-02 | High | yes | **Memory of the queues.** Within the default limits one client could make the server keep 100 000 items × 1000 values of 80 bytes (8 GB), or two copies of a 343 kB value in each item, without waiting (68 GB). Also: messages kept for Republish, browse continuation points. | Fixed: `max_session_memory` (256 MiB for the server) (h `memory_of_the_sessions_is_bounded`, unit tests of `subscription/item.rs`). One client can still use all of it: the others keep their small values, with shorter queues. |
+| S-03 | High | yes | **Limits used up for ever.** CreateMonitoredItems overlapping DeleteSubscriptions, or CreateSubscription overlapping CloseSession, left the items and subscriptions counted: after some hundreds of attempts, `BadTooManyMonitoredItems` for everybody until the restart. | Fixed (h `overlapping_creations_and_deletions_release_the_limits`). |
+| S-04 | High | yes | **A client that does not read its socket** blocked the housekeeping task, which waited for room in its channel: no session expired any more, a revoked role stayed (RoleSet changed by the application), the shutdown never ended. A client removed from the trust list kept its channel in the same way. | Fixed (h `a_client_that_does_not_read_does_not_stop_the_housekeeping`, `opcua-rs-secure-channel/tests/end_to_end.rs::a_client_that_does_not_read_is_closed`). |
+| S-05 | Medium | no | **History of a deleted node.** ConfigureAdmin deletes a historised variable, adds another one with the same NodeId and the HistoryRead / HistoryWrite levels, then reads, changes or deletes a history declared read only. With `deleteTargetReferences = false`, the recorder, the value getters and the conditions also went to the new node. | Fixed (`the_history_does_not_follow_the_node_id`, c `nothing_is_left_of_a_deleted_node`). |
+| S-06 | Medium | no | **Rights of the node management.** A node without the DeleteNode permission was deleted with its parent; an inverse reference changed a node without any right on it; ConfigureAdmin could add mandatory members to standard types that the server instantiates for every session. No path to SecurityAdmin was found. | Fixed (c `a_protected_node_is_not_deleted_with_its_parent`, `inverse_references_need_the_rights_of_both_nodes`, `standard_types_do_not_get_new_members`). |
+| S-07 | Medium | no | **Methods of the types.** The handler of a type method ran for the instances without the permissions given to that method: after AddNodes, everybody could call it. TimedShelve, OneShotShelve and Unshelve ignored the permissions of the alarm. | Fixed (c `permissions_of_the_method_of_the_type`, `shelving_needs_the_rights_on_the_alarm`). Children do not inherit the RolePermissions of their parent: use the DefaultRolePermissions of the namespace. |
+| S-08 | Medium | no | **Audit flood.** With auditing on, one Call or Write request *without session* raised an event per operation, any number of them, pushing the real events out of the queues and of the event history; the events kept values and identifiers of any size. | Fixed (h `audit_events_are_bounded`): values above 64 KiB are left null. |
+| S-09 | Medium | no | **Event filters and aggregates on the runtime threads.** 1000 costly filters × 64 events, or a ConditionRefresh, blocked a thread for 9 s with the subscription locked; compiling 1000 filters held the lock of the address space for 2 s. | Fixed: work done by steps, at most 10 000 units per evaluation instead of 50 000 (h `event_filters_do_not_monopolize_a_thread`). The CPU time itself is still spent: see S-15. |
+| S-10 | Medium | yes | **TranslateBrowsePaths**: 1000 paths going up and down through the type definitions held the lock of the address space for 10 s. | Fixed: 5 000 000 references examined per request, then `BadTooManyMatches`; lock released every 16 paths (h `translating_paths_is_bounded`). |
+| S-11 | Low | partly | **Values on the wrong channel or for the wrong user**: queued Publish requests answered on the channel the session had left, which may protect less; browse continuation points kept after a downgrade; values of the previous user when SetMonitoringMode overlaps ActivateSession; values queued with more roles sent after a transfer. | Fixed (h `publish_requests_do_not_follow_...`, `browse_continuation_points_do_not_survive_a_downgrade`, `enabling_an_item_during_a_change_of_user`; unit test `rights_kept_by_a_transfer` for the last one, written with the fix). |
+| S-12 | Low | yes | SetTriggering without limits (quadratic work, hundreds of MB of links); TransferSubscriptions ignored `max_subscriptions_per_session`. | Fixed (h `triggering_links_are_bounded`, `transferred_subscriptions_count_in_the_limit_of_the_session`). |
+| S-13 | Low | no | One AddNodes request could instantiate 1000 times a type of 100 000 nested members. | Fixed: AddNodes refused from 1 000 000 nodes, `set_client_node_limit` (c `clients_add_a_limited_number_of_nodes`, written with the fix). |
+| S-14 | Low | no | ConfigureAdmin can still degrade the server: large values in the nodes it adds, deletion of a node with tens of thousands of children (quadratic, with the write lock). | Accepted: node management is off by default and the role is trusted with the availability. |
+| S-15 | Medium | yes | **CPU share.** No limit of the CPU time of a client: 64 costly requests at a time per channel (Browse, Read, FindAlias), and event filters if the application raises many events. | Not fixed: needs a scheduler or a quota per session, which is a design change. The requests are bounded and give way to the others, the service becomes slow. Lower `max_requests_in_flight_per_channel`, `max_connections` and `max_event_items_per_subscription` when unknown clients can connect. |
+| S-16 | Low | no | A client with HistoryWrite on a variable stored in SQLite can fill the disk: `SqliteHistoryOptions` has no limit by default. The four history slots are shared: one client can delay the others. | Accepted, documented: set `max_values` or `max_age` with `writable`. |
+| S-17 | Low | no | Without RolePermissions, every session, anonymous ones included, may acknowledge, disable, suppress or shelve the alarms (as in node-opcua). | Accepted: nothing before the application creates alarms. Give the Call permission on them to the operators. |
+
+Checked without finding: the optional features are off by default and the 0.1 configurations do not become
+more permissive (node management, role methods, audit, push management, histories, files, writable
+history); the RoleSet cannot be changed by ConfigureAdmin through references, own reference types, subtypes
+of RoleType or recursive deletion; file handles and transactions end with their user; the history
+continuation points are tied to the user, roles and channel; lock order (address space, then session, then
+subscription, then queues), no recursive read lock on the address space; SQL only with bound parameters.
+
+Not covered: the aggregate algorithms (results), the NodeSet2 loader and the snapshots (local files), the
+registration client, the cryptography and the codecs (audited separately); no test under real load with
+hundreds of clients.
+
+Fuzzing: `server_requests` now runs with every optional feature enabled and up to 8 requests per input.
+
+| target | time | execs | exec/s | coverage (edges / features) | corpus | crashes |
+|---|---|---|---|---|---|---|
+| `server_requests` | 11 min | 468 459 | 708 | 28 897 / 65 714 | 2 717 | 0 |
+| `event_filter` | 5 min | 3 833 271 | 12 325 | 6 778 / 11 154 | 1 346 | 0 |
+| `history_read` | 5 min | 2 196 970 | 7 064 | 11 894 / 31 250 | 4 302 | 0 |
+| `trust_list` | 5 min | 2 276 801 | 7 320 | 3 471 / 8 408 | 880 | 0 |
+
+The findings above are about quantities and overlapping requests, which this fuzzing does not detect
+(one client, one request at a time).
+
 ## Fuzzing
 
 Setup: `fuzz/` (cargo-fuzz, libFuzzer + AddressSanitizer, nightly), seeds generated by
@@ -294,8 +348,8 @@ Session work of 0.2 (short runs, development VPS shared with other builds):
 | `additional_header` | 2 min | 1128006 | 9322 | 5380 / 8851 | 1270 | 0 |
 | `server_requests` | 2 min | 269317 | 2225 | 16997 / 27489 | 1642 | 0 |
 
-`server_requests` runs with the default configuration: the NodeManagement services are only
-exercised up to their refusal.
+These runs of `server_requests` used the default configuration; see "0.2 audit: server" for the
+optional features.
 
 ## Remaining risks and recommendations
 

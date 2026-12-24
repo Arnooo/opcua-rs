@@ -75,10 +75,19 @@ An independent audit of the whole 0.2 code found and fixed, before this release
   the same protection, and "trust on first use" applies to the first connection only.
 - PKI: a trusted application certificate can no longer sign other certificates; `pathLenConstraint` is checked.
 - Client, JSON and packet decoder: sizes chosen by a hostile peer are bounded.
+- Server: one client could exhaust the memory with large responses or monitored item queues, use up the global
+  limits, or freeze the expiry of sessions and the shutdown by not reading its socket. New limits
+  `ServerLimits::max_response_size` (64 MiB) and `max_session_memory` (256 MiB); responses above 64 KiB count in
+  `max_total_request_memory`. These four problems also exist in the code before 0.2.0: upgrade.
+- Server: permissions of type methods and alarms, node management rights, audit events and history of a node id used
+  again; event filters and path translations no longer hold a thread or the address space lock for long.
 
 ### Known limitations
 
 - No condition branches: only the latest state of an alarm can be acknowledged.
+- No CPU quota per client: a hostile client can slow the server down (S-15 of the security review). Do not expose a
+  server that accepts anonymous sessions to an untrusted network.
+- Alarm methods are open to every session unless RolePermissions are set (S-17).
 - `ServerHandle::certificate()` returns the certificate of the start, `current_certificate()` the one in use.
 
 ## 0.1.0 — not published

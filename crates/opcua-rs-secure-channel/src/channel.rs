@@ -12,7 +12,7 @@ use opcua_rs_crypto::{
 use opcua_rs_transport::{
     AssemblerLimits, ChunkType, ErrorMessage, MessageType, NegotiatedLimits, TransportLimits,
 };
-use opcua_rs_types::{DecodingOptions, ServiceRequest, ServiceResponse, StatusCode};
+use opcua_rs_types::{DecodingOptions, MemoryReservation, ServiceRequest, ServiceResponse, StatusCode};
 use tokio::io::{AsyncWrite, AsyncWriteExt, BufWriter};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
@@ -41,6 +41,8 @@ pub(crate) enum WriterCommand {
         message_type: MessageType,
         request_id: u32,
         body: BytesMut,
+        /// Memory of the body, released once it is written.
+        reservation: MemoryReservation,
     },
     /// An OpenSecureChannel message (asymmetric, single chunk); the body holds a nonce.
     Open {
@@ -360,7 +362,11 @@ impl<W: AsyncWrite + Unpin> Writer<W> {
                 message_type,
                 request_id,
                 body,
-            } => self.write_message(message_type, request_id, body).await?,
+                reservation,
+            } => {
+                self.write_message(message_type, request_id, body).await?;
+                drop(reservation);
+            }
             WriterCommand::Open { request_id, body } => {
                 let seq = self.seq.next();
                 let chunk = self

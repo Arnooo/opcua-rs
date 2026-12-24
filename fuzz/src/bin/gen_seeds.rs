@@ -804,6 +804,13 @@ fn main() {
     for r in &requests {
         c.add(&[&[0u8][..], &enc(r)].concat());
     }
+    for r in history_requests() {
+        c.add(&[&[0u8][..], &enc(&r)].concat());
+    }
+    let sequence: Vec<Vec<u8>> = optional_requests().iter().map(|r| enc(r)).collect();
+    for s in sequence.windows(3) {
+        c.add(&[&[0u8][..], &s.concat()].concat());
+    }
     println!("server_requests: {} seeds", c.count);
 
     // (i) history: page count + request
@@ -906,4 +913,144 @@ fn history_requests() -> Vec<ServiceRequest> {
         .into(),
     );
     out
+}
+
+/// Requests using the optional features of the `server_requests` target.
+fn optional_requests() -> Vec<ServiceRequest> {
+    let double = NodeId::numeric(1, 1);
+    let monitor = |node: NodeId, attribute: AttributeId, filter: ExtensionObject| {
+        let mut item = ReadValueId::value_of(node);
+        item.attribute_id = attribute.as_u32();
+        ServiceRequest::from(CreateMonitoredItemsRequest {
+            timestamps_to_return: TimestampsToReturn::Both,
+            items_to_create: Some(vec![MonitoredItemCreateRequest {
+                item_to_monitor: item,
+                monitoring_mode: MonitoringMode::Reporting,
+                requested_parameters: MonitoringParameters {
+                    client_handle: 1,
+                    sampling_interval: 50.0,
+                    filter,
+                    queue_size: 10,
+                    discard_oldest: true,
+                },
+            }]),
+            ..Default::default()
+        })
+    };
+    let call = |object: NodeId, method: MethodId, args: Vec<Variant>| {
+        ServiceRequest::from(CallRequest {
+            methods_to_call: Some(vec![CallMethodRequest {
+                object_id: object,
+                method_id: method.into(),
+                input_arguments: Some(args),
+            }]),
+            ..Default::default()
+        })
+    };
+    let field = |name: &str| SimpleAttributeOperand {
+        type_definition_id: ObjectTypeId::BaseEventType.into(),
+        browse_path: Some(vec![name.into()]),
+        attribute_id: 13,
+        index_range: UaString::null(),
+    };
+    let events = EventFilter {
+        select_clauses: Some(vec![field("EventId"), field("Message"), field("Severity")]),
+        where_clause: ContentFilter::default(),
+    };
+    let average = AggregateFilter {
+        aggregate_type: NodeId::numeric(0, 2342),
+        processing_interval: 100.0,
+        ..Default::default()
+    };
+    let write = |v: f64| {
+        ServiceRequest::from(WriteRequest {
+            nodes_to_write: Some(vec![WriteValue {
+                node_id: double.clone(),
+                attribute_id: 13,
+                index_range: UaString::null(),
+                value: DataValue::new(v),
+            }]),
+            ..Default::default()
+        })
+    };
+    let added = NodeId::numeric(1, 5000);
+    let add = AddNodesRequest {
+        nodes_to_add: Some(vec![AddNodesItem {
+            parent_node_id: ExpandedNodeId::new(ObjectId::ObjectsFolder.node_id()),
+            reference_type_id: ReferenceTypeId::Organizes.into(),
+            requested_new_node_id: ExpandedNodeId::new(added.clone()),
+            browse_name: "New".into(),
+            node_class: NodeClass::Object,
+            node_attributes: ExtensionObject::null(),
+            type_definition: ExpandedNodeId::new(ObjectTypeId::FileType.node_id()),
+        }]),
+        ..Default::default()
+    };
+    let link = AddReferencesRequest {
+        references_to_add: Some(vec![AddReferencesItem {
+            source_node_id: added.clone(),
+            reference_type_id: ReferenceTypeId::HasComponent.into(),
+            is_forward: true,
+            target_node_id: ExpandedNodeId::new(double.clone()),
+            ..Default::default()
+        }]),
+        ..Default::default()
+    };
+    let delete = DeleteNodesRequest {
+        nodes_to_delete: Some(vec![DeleteNodesItem {
+            node_id: added,
+            delete_target_references: true,
+        }]),
+        ..Default::default()
+    };
+    let file = NodeId::numeric(1, 100);
+    let alarm = NodeId::numeric(1, 10);
+    let comment = Variant::from(LocalizedText::text("ok"));
+    let publish = || ServiceRequest::from(PublishRequest::default());
+    vec![
+        monitor(
+            ObjectId::Server.into(),
+            AttributeId::EventNotifier,
+            ExtensionObject::from_message(&events),
+        ),
+        write(50.0),
+        publish(),
+        monitor(
+            double.clone(),
+            AttributeId::Value,
+            ExtensionObject::from_message(&average),
+        ),
+        write(0.0),
+        publish(),
+        call(file.clone(), MethodId::FileType_Open, vec![Variant::Byte(3)]),
+        call(
+            file,
+            MethodId::FileType_Read,
+            vec![Variant::UInt32(1), Variant::Int32(10)],
+        ),
+        call(
+            ObjectId::Aliases.into(),
+            MethodId::AliasNameCategoryType_FindAlias,
+            vec!["TT-1%".into(), NodeId::NULL.into()],
+        ),
+        add.into(),
+        link.into(),
+        delete.into(),
+        call(
+            alarm.clone(),
+            MethodId::AcknowledgeableConditionType_Acknowledge,
+            vec![ByteString::from(vec![1u8]).into(), comment],
+        ),
+        call(alarm, MethodId::AlarmConditionType_Suppress, vec![]),
+        call(
+            ObjectTypeId::ConditionType.into(),
+            MethodId::ConditionType_ConditionRefresh,
+            vec![Variant::UInt32(1)],
+        ),
+        call(
+            ObjectId::Server_ServerCapabilities_RoleSet.into(),
+            MethodId::Server_ServerCapabilities_RoleSet_AddRole,
+            vec!["r".into(), "".into()],
+        ),
+    ]
 }

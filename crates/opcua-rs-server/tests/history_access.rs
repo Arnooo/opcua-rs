@@ -171,3 +171,80 @@ async fn access_restrictions() {
     assert_eq!(r.status_code, StatusCode::GOOD);
     assert_eq!(delete(&c, &s.nodes.double).await, StatusCode::GOOD);
 }
+
+/// A variable deleted and added again by a client is another variable: it gives no access to the
+/// history of the first one, which nobody may change here.
+#[tokio::test]
+async fn the_history_does_not_follow_the_node_id() {
+    let s = start_with(|b| b.node_management(true)).await;
+    let node = NodeId::string(s.nodes.ns, "Recorded");
+    {
+        let mut space = s.handle.address_space().write();
+        let ns = s.nodes.ns;
+        space
+            .namespace(ns)
+            .add_variable(opcua_rs_address_space::VariableOptions {
+                node_id: Some(node.clone()),
+                browse_name: "Recorded".into(),
+                component_of: Some(s.nodes.device.clone()),
+                data_type: DataTypeId::Double.into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let options = HistoryOptions::default().writable(false);
+        s.handle.history().install(&mut space, &node, options).unwrap();
+        space.set_value(&node, DataValue::new(1.0).with_source_timestamp(t(1)));
+    }
+    let c = Client::user(&s, "admin", ADMIN_PASSWORD).await;
+    let r = read(&c, &node, ByteString::null()).await;
+    assert_eq!(r.status_code, StatusCode::GOOD);
+    let delete = DeleteNodesRequest {
+        request_header: c.header(),
+        nodes_to_delete: Some(vec![DeleteNodesItem {
+            node_id: node.clone(),
+            delete_target_references: true,
+        }]),
+    };
+    let ServiceResponse::DeleteNodes(r) = c.send(delete).await else {
+        panic!("no DeleteNodesResponse")
+    };
+    assert_eq!(r.results.unwrap(), [StatusCode::GOOD]);
+    let history = AccessLevelType::HISTORY_READ | AccessLevelType::HISTORY_WRITE;
+    let add = AddNodesRequest {
+        request_header: c.header(),
+        nodes_to_add: Some(vec![AddNodesItem {
+            parent_node_id: ExpandedNodeId::new(s.nodes.device.clone()),
+            reference_type_id: ReferenceTypeId::HasComponent.into(),
+            requested_new_node_id: ExpandedNodeId::new(node.clone()),
+            browse_name: QualifiedName::new(s.nodes.ns, "Recorded"),
+            node_class: NodeClass::Variable,
+            node_attributes: ExtensionObject::from_value(VariableAttributes {
+                specified_attributes: 1 | (1 << 16),
+                access_level: history.0,
+                user_access_level: history.0,
+                ..Default::default()
+            }),
+            type_definition: ExpandedNodeId::new(VariableTypeId::BaseDataVariableType.node_id()),
+        }]),
+    };
+    let ServiceResponse::AddNodes(r) = c.send(add).await else {
+        panic!("no AddNodesResponse")
+    };
+    assert_eq!(r.results.unwrap()[0].status_code, StatusCode::GOOD);
+    let unsupported = StatusCode::BAD_HISTORY_OPERATION_UNSUPPORTED;
+    assert_eq!(read(&c, &node, ByteString::null()).await.status_code, unsupported);
+    let update = HistoryUpdateRequest {
+        request_header: c.header(),
+        history_update_details: Some(vec![ExtensionObject::from_value(DeleteRawModifiedDetails {
+            node_id: node.clone(),
+            is_delete_modified: false,
+            start_time: t(0),
+            end_time: t(100),
+        })]),
+    };
+    let ServiceResponse::HistoryUpdate(r) = c.send(update).await else {
+        panic!("no HistoryUpdateResponse")
+    };
+    assert_eq!(r.results.unwrap()[0].status_code, unsupported);
+    assert!(!s.handle.history().is_historised(&node));
+}

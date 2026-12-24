@@ -150,6 +150,18 @@ impl ResponseSender {
     /// replaced by a `ServiceFault` with `BadResponseTooLarge`. Fails with
     /// [`ChannelError::Closed`] when the channel is closed.
     pub async fn send(&self, request_id: u32, response: ServiceResponse) -> ChannelResult<()> {
+        self.send_reserved(request_id, response, MemoryReservation::none())
+            .await
+    }
+
+    /// [`send`](Self::send) of a response accounted for in a memory budget: `reservation` is
+    /// released once the response is written to the socket, which a slow client may delay.
+    pub async fn send_reserved(
+        &self,
+        request_id: u32,
+        response: ServiceResponse,
+        reservation: MemoryReservation,
+    ) -> ChannelResult<()> {
         if self.shared.cancel.is_cancelled() {
             return Err(ChannelError::Closed);
         }
@@ -168,12 +180,14 @@ impl ResponseSender {
             }));
             body = encode_response(&fault)?;
         }
+        drop(response);
         self.shared
             .cmd_tx
             .send(WriterCommand::Message {
                 message_type: MessageType::Message,
                 request_id,
                 body,
+                reservation,
             })
             .await
             .map_err(|_| ChannelError::Closed)
@@ -232,9 +246,14 @@ impl ResponseSender {
                 reason: "closed by the server".into(),
             }
         };
-        if self.shared.cmd_tx.send(cmd).await.is_ok() {
-            let _ = tokio::time::timeout(crate::channel::CLOSE_GRACE, done_rx).await;
-        }
+        // a peer that does not read keeps the queue of the writer full: the time to queue the
+        // command counts too
+        let _ = tokio::time::timeout(crate::channel::CLOSE_GRACE, async {
+            if self.shared.cmd_tx.send(cmd).await.is_ok() {
+                let _ = done_rx.await;
+            }
+        })
+        .await;
         self.shared.cancel.cancel();
     }
 }
@@ -844,6 +863,7 @@ impl<S: AsyncRead + Send + 'static> ServerReader<S> {
                         message_type: MessageType::Message,
                         request_id,
                         body,
+                        reservation: MemoryReservation::none(),
                     })
                     .await
                     .map_err(|_| ChannelError::Closed)?;

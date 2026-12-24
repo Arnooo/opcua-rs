@@ -6,7 +6,8 @@
 //! parent, DeleteNode on the deleted node, AddReference / RemoveReference on the source).
 //! When no RolePermissions apply these permissions belong to the ConfigureAdmin and
 //! SecurityAdmin roles only (administrators have both): anonymous and plain authenticated
-//! users get `BadUserAccessDenied`. Namespace 0 cannot be modified.
+//! users get `BadUserAccessDenied`. The nodes of namespace 0 cannot be deleted; nodes can be added
+//! below its objects, not to its types (except subtypes).
 
 use opcua_rs_types::{
     AccessLevelType, AddNodesItem, AddNodesResult, AddReferencesItem,
@@ -289,8 +290,12 @@ impl AddressSpace {
         }
         if !self.has_permission(&parent, ctx, PermissionType::ADD_NODE)
             || (self.is_role_configuration(&parent) && !self.is_security_admin(ctx))
+            || self.is_standard_member(&parent, &rt)
         {
             return Err(StatusCode::BAD_USER_ACCESS_DENIED);
+        }
+        if self.nodes.len() >= self.client_node_limit {
+            return Err(StatusCode::BAD_RESOURCE_UNAVAILABLE);
         }
         let ns = match &requested {
             Some(id) => id.namespace,
@@ -694,7 +699,11 @@ impl AddressSpace {
             return Err(StatusCode::BAD_USER_ACCESS_DENIED);
         }
         self.check_role_configuration(&[source, &target], ctx)?;
-        if source.namespace == 0 && target.namespace == 0 {
+        // an inverse reference is a reference of the target to the source
+        if !item.is_forward && !self.has_permission(&target, ctx, PermissionType::ADD_REFERENCE) {
+            return Err(StatusCode::BAD_USER_ACCESS_DENIED);
+        }
+        if (source.namespace == 0 && target.namespace == 0) || self.is_standard_member(src, rt) {
             return Err(StatusCode::BAD_USER_ACCESS_DENIED);
         }
         self.add_reference(source, rt, &target, item.is_forward)
@@ -732,35 +741,22 @@ impl AddressSpace {
         if id.namespace == 0 || !self.has_permission(id, ctx, PermissionType::DELETE_NODE) {
             return Err(StatusCode::BAD_USER_ACCESS_DENIED);
         }
-        self.check_role_configuration(&[id], ctx)?;
-        if item.delete_target_references {
-            return self.delete_node_recursive(id).map_err(|e| e.status_code());
-        }
-        // children first (full clean-up), then the node keeping the references of others
-        let children: Vec<NodeId> = self
-            .nodes
-            .get(id)
-            .map(|n| {
-                n.references
-                    .iter()
-                    .filter(|r| r.is_forward && self.is_subtype_of(&r.reference_type, &ids::AGGREGATES))
-                    .map(|r| r.target.clone())
-                    .collect()
-            })
-            .unwrap_or_default();
-        for c in children {
-            let parents = self.nodes.get(&c).map_or(0, |t| {
-                t.references
-                    .iter()
-                    .filter(|x| {
-                        !x.is_forward && self.is_subtype_of(&x.reference_type, &ids::HIERARCHICAL_REFERENCES)
-                    })
-                    .count()
-            });
-            if parents <= 1 && c.namespace != 0 {
-                let _ = self.delete_node_recursive(&c);
+        // the children deleted with the node need the same rights
+        let deleted = self.deleted_with(id);
+        for n in &deleted {
+            if n.namespace == 0 || !self.has_permission(n, ctx, PermissionType::DELETE_NODE) {
+                return Err(StatusCode::BAD_USER_ACCESS_DENIED);
             }
         }
+        self.check_role_configuration(&deleted.iter().collect::<Vec<_>>(), ctx)?;
+        // children first (full clean-up)
+        for n in deleted.iter().rev().filter(|n| *n != id) {
+            let _ = self.delete_node(n);
+        }
+        if item.delete_target_references {
+            return self.delete_node(id).map_err(|e| e.status_code());
+        }
+        // then the node, keeping the references of others
         self.note_role_deleted(id);
         let Some(node) = self.nodes.remove(id) else {
             return Ok(());
@@ -775,11 +771,24 @@ impl AddressSpace {
                     .retain(|o| !(o.target == *id && o.reference_type == r.reference_type && !o.is_forward));
             }
         }
-        self.supertypes.remove(id);
-        self.supertypes.retain(|_, parent| parent != id);
-        self.watchers.get_mut().remove(id);
-        self.security.remove(id);
+        self.forget_node(id);
         Ok(())
+    }
+
+    /// A reference `rt` from a type of namespace 0 that is not to a subtype: it would change what
+    /// the server itself makes from the standard types (session diagnostics, roles...).
+    fn is_standard_member(&self, source: &NodeId, rt: &NodeId) -> bool {
+        source.namespace == 0
+            && !self.is_subtype_of(rt, &ids::HAS_SUBTYPE)
+            && matches!(
+                self.class_of(source),
+                Some(
+                    NodeClass::ObjectType
+                        | NodeClass::VariableType
+                        | NodeClass::DataType
+                        | NodeClass::ReferenceType
+                )
+            )
     }
 
     /// The RoleSet, its roles and their properties decide who is an administrator: only a
@@ -835,6 +844,10 @@ impl AddressSpace {
             .local_id(&item.target_node_id)
             .ok_or(StatusCode::BAD_TARGET_NODE_ID_INVALID)?;
         if !self.has_permission(source, ctx, PermissionType::REMOVE_REFERENCE)
+            || (!item.is_forward
+                && item.delete_bidirectional
+                && self.nodes.contains_key(&target)
+                && !self.has_permission(&target, ctx, PermissionType::REMOVE_REFERENCE))
             || (source.namespace == 0 && target.namespace == 0)
         {
             return Err(StatusCode::BAD_USER_ACCESS_DENIED);

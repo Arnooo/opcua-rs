@@ -13,7 +13,7 @@ use opcua_rs_types::{
     ResponseHeader, ServiceResponse, StatusCode, Variant,
 };
 
-use super::{check_count, fault};
+use super::{ResponseMemory, check_count, fault};
 use crate::server::ServerInner;
 use crate::session::Session;
 use crate::subscription::events::condition_refresh;
@@ -114,7 +114,12 @@ fn prepare(space: &AddressSpace, ctx: &AccessContext, m: CallMethodRequest) -> P
 }
 
 /// Call.
-pub(crate) async fn call(inner: &Arc<ServerInner>, session: &Session, r: CallRequest) -> ServiceResponse {
+pub(crate) async fn call(
+    inner: &Arc<ServerInner>,
+    session: &Session,
+    r: CallRequest,
+    memory: &mut ResponseMemory,
+) -> ServiceResponse {
     let h = r.request_header;
     let methods = r.methods_to_call.unwrap_or_default();
     if let Err(s) = check_count(methods.len(), inner.config.limits.max_nodes_per_method_call) {
@@ -126,6 +131,11 @@ pub(crate) async fn call(inner: &Arc<ServerInner>, session: &Session, r: CallReq
     };
     let mut results = Vec::with_capacity(methods.len());
     for m in methods {
+        // before the next method: those already executed cannot be undone
+        if let Some(Err(s)) = results.last().map(|r| memory.take_value(r)) {
+            crate::access::refresh_roles(inner);
+            return fault(&h, s);
+        }
         if let Some(r) = server_method(session, &m).or_else(|| condition_refresh(inner, session, &m)) {
             results.push(r);
             continue;
@@ -159,6 +169,9 @@ pub(crate) async fn call(inner: &Arc<ServerInner>, session: &Session, r: CallReq
     }
     // a method may have changed the roles (AddIdentity, RemoveRole...)
     crate::access::refresh_roles(inner);
+    if let Some(Err(s)) = results.last().map(|r| memory.take_value(r)) {
+        return fault(&h, s);
+    }
     CallResponse {
         response_header: ResponseHeader::new(&h, StatusCode::GOOD),
         results: Some(results),

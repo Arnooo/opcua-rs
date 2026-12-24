@@ -18,7 +18,7 @@ pub(crate) mod events;
 pub(crate) mod item;
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -29,8 +29,9 @@ use opcua_rs_address_space::{AccessContext, AddressSpace, EventReceiver};
 use opcua_rs_secure_channel::ResponseSender;
 use opcua_rs_types::{
     AttributeId, DataChangeNotification, DataValue, DateTime, DiagnosticInfo, EventNotificationList,
-    ExtensionObject, MemoryBudget, MonitoringMode, NotificationMessage, PublishResponse, ReadValueId,
-    ResponseHeader, ServiceFault, ServiceResponse, StatusChangeNotification, StatusCode, TimestampsToReturn,
+    ExtensionObject, MemoryBudget, MemoryReservation, MonitoringMode, NotificationMessage, PublishResponse,
+    ReadValueId, ResponseHeader, ServiceFault, ServiceResponse, StatusChangeNotification, StatusCode,
+    TimestampsToReturn,
 };
 use parking_lot::{Mutex, RwLock};
 use tokio::sync::{Notify, watch};
@@ -50,9 +51,14 @@ pub(crate) struct SubscriptionEnv {
     pub metrics: Arc<Metrics>,
     /// Raw values of the items with an aggregate filter.
     pub aggregate_memory: Arc<MemoryBudget>,
+    /// What is kept for the sessions: queued values, messages for Republish, browse results.
+    pub session_memory: Arc<MemoryBudget>,
 }
 
 // ------------------------------------------------------------------ publish queue
+
+/// Time given to a client that does not read to take the ServiceFault of a Publish request.
+const FAIL_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A queued Publish request.
 #[derive(Debug)]
@@ -66,12 +72,13 @@ pub(crate) struct PendingPublish {
 }
 
 impl PendingPublish {
-    /// Answers the request with a ServiceFault.
+    /// Answers the request with a ServiceFault. Gives up after [`FAIL_TIMEOUT`]: the callers may
+    /// work for the other sessions too.
     pub async fn fail(self, status: StatusCode) {
         let fault = ServiceResponse::ServiceFault(Box::new(ServiceFault {
             response_header: ResponseHeader::for_handle(self.request_handle, status),
         }));
-        let _ = self.sender.send(self.request_id, fault).await;
+        let _ = tokio::time::timeout(FAIL_TIMEOUT, self.sender.send(self.request_id, fault)).await;
     }
 
     /// Answers the request with a notification message.
@@ -81,6 +88,7 @@ impl PendingPublish {
         available: Vec<u32>,
         more_notifications: bool,
         message: NotificationMessage,
+        reservation: MemoryReservation,
     ) {
         let response = PublishResponse {
             response_header: ResponseHeader::for_handle(self.request_handle, StatusCode::GOOD),
@@ -91,7 +99,11 @@ impl PendingPublish {
             results: self.results,
             diagnostic_infos: None,
         };
-        if self.sender.send(self.request_id, response.into()).await.is_err() {
+        let sent = self
+            .sender
+            .send_reserved(self.request_id, response.into(), reservation)
+            .await;
+        if sent.is_err() {
             tracing::debug!(subscription_id, "publish response lost: channel closed");
         }
     }
@@ -109,6 +121,8 @@ struct QueueInner {
 #[derive(Debug)]
 pub(crate) struct PublishQueue {
     inner: Mutex<QueueInner>,
+    /// Channel of the session (0: not known yet): the requests of another one are not answered.
+    channel_id: AtomicU32,
     signal: watch::Sender<u64>,
 }
 
@@ -116,7 +130,32 @@ impl PublishQueue {
     fn new() -> Self {
         Self {
             inner: Mutex::new(QueueInner::default()),
+            channel_id: AtomicU32::new(0),
             signal: watch::channel(0).0,
+        }
+    }
+
+    /// The session moved to another channel. Returns the requests of the previous one: the
+    /// notifications of the session must not be sent there any more. `current` is called with
+    /// the lock: with overlapping activations, the last call sets the latest channel.
+    pub fn set_channel(&self, current: impl FnOnce() -> u32) -> Vec<PendingPublish> {
+        let mut q = self.inner.lock();
+        let channel_id = current();
+        self.channel_id.store(channel_id, Ordering::Relaxed);
+        let (keep, stale) = std::mem::take(&mut q.requests)
+            .into_iter()
+            .partition(|r| r.sender.info().channel_id == channel_id);
+        q.requests = keep;
+        stale.into()
+    }
+
+    /// Takes the request back when it came through a channel the session has left.
+    fn check_channel(&self, p: PendingPublish) -> Result<PendingPublish, PendingPublish> {
+        let id = self.channel_id.load(Ordering::Relaxed);
+        if id == 0 || p.sender.info().channel_id == id {
+            Ok(p)
+        } else {
+            Err(p)
         }
     }
 
@@ -127,7 +166,10 @@ impl PublishQueue {
         {
             let mut q = self.inner.lock();
             q.requests.retain(|r| !r.sender.is_closed());
-            q.requests.push_back(p);
+            match self.check_channel(p) {
+                Ok(p) => q.requests.push_back(p),
+                Err(p) => evicted.push(p),
+            }
             while q.requests.len() > max.max(1) {
                 if let Some(old) = q.requests.pop_front() {
                     evicted.push(old);
@@ -195,6 +237,8 @@ impl PublishQueue {
 #[derive(Debug)]
 pub(crate) struct SessionSubscriptions {
     pub subscriptions: Mutex<HashMap<u32, Arc<Subscription>>>,
+    /// The session ended. Changed and read with the lock of `subscriptions`.
+    closed: AtomicBool,
     pub queue: PublishQueue,
 }
 
@@ -202,12 +246,30 @@ impl SessionSubscriptions {
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
             subscriptions: Mutex::new(HashMap::new()),
+            closed: AtomicBool::new(false),
             queue: PublishQueue::new(),
         })
     }
 
     pub fn get(&self, id: u32) -> Option<Arc<Subscription>> {
         self.subscriptions.lock().get(&id).cloned()
+    }
+
+    /// Adds a subscription. `false`, and the subscription is stopped, when the session ended
+    /// meanwhile: nobody would do it later.
+    pub fn insert(&self, sub: &Arc<Subscription>, env: &SubscriptionEnv) -> bool {
+        let inserted = {
+            let mut map = self.subscriptions.lock();
+            let open = !self.closed.load(Ordering::Relaxed);
+            if open {
+                map.insert(sub.id, sub.clone());
+            }
+            open
+        };
+        if !inserted {
+            sub.stop(env);
+        }
+        inserted
     }
 
     pub fn count(&self) -> usize {
@@ -232,13 +294,15 @@ impl SessionSubscriptions {
 
     /// Stops every subscription and answers the pending publish requests with `status`.
     pub async fn close(&self, env: &SubscriptionEnv, status: StatusCode) {
-        let subs: Vec<_> = self.subscriptions.lock().drain().map(|(_, s)| s).collect();
+        let subs: Vec<_> = {
+            let mut map = self.subscriptions.lock();
+            self.closed.store(true, Ordering::Relaxed);
+            map.drain().map(|(_, s)| s).collect()
+        };
         for s in subs {
             s.stop(env);
         }
-        for p in self.queue.drain() {
-            p.fail(status).await;
-        }
+        futures::future::join_all(self.queue.drain().into_iter().map(|p| p.fail(status))).await;
     }
 
     /// Sends a ready message (expired subscription) if a request is waiting.
@@ -252,7 +316,8 @@ impl SessionSubscriptions {
                 self.queue.inner.lock().ready.push_front((id, msg));
                 return;
             };
-            p.deliver(id, Vec::new(), false, msg).await;
+            p.deliver(id, Vec::new(), false, msg, MemoryReservation::none())
+                .await;
         }
     }
 }
@@ -344,7 +409,8 @@ pub(crate) struct SubState {
     pub items: HashMap<u32, MonitoredItem>,
     pub next_item_id: u32,
     seq: u32,
-    retransmission: VecDeque<NotificationMessage>,
+    retransmission: VecDeque<(NotificationMessage, MemoryReservation)>,
+    session_memory: Arc<MemoryBudget>,
     keep_alive_counter: u32,
     lifetime_counter: u32,
     late: bool,
@@ -369,20 +435,16 @@ impl SubState {
     }
 
     fn available(&self) -> Vec<u32> {
-        self.retransmission.iter().map(|m| m.sequence_number).collect()
+        self.retransmission
+            .iter()
+            .map(|(m, _)| m.sequence_number)
+            .collect()
     }
 
     fn has_notifications(&self) -> bool {
         self.items
             .values()
             .any(|i| i.mode == MonitoringMode::Reporting && i.has_queued())
-    }
-
-    /// Queues the aggregates of the intervals that ended.
-    fn close_aggregate_intervals(&mut self, now: DateTime) {
-        for item in self.items.values_mut() {
-            item.close_intervals(now);
-        }
     }
 
     /// Collects up to `max_notifications` notifications; `true` when more remain.
@@ -434,6 +496,7 @@ impl SubState {
     }
 
     fn data_message(&mut self, notifications: Notifications) -> NotificationMessage {
+        let bytes = notifications.bytes;
         let mut data = Vec::new();
         if !notifications.data.is_empty() {
             data.push(ExtensionObject::from_value(DataChangeNotification {
@@ -451,9 +514,19 @@ impl SubState {
             publish_time: DateTime::now(),
             notification_data: Some(data),
         };
-        self.retransmission.push_back(message.clone());
-        while self.retransmission.len() > self.max_retransmission.max(1) {
+        while self.retransmission.len() >= self.max_retransmission.max(1) {
             self.retransmission.pop_front();
+        }
+        // without memory left, the oldest messages are not kept any more, then none
+        let memory = loop {
+            match self.session_memory.try_reserve(bytes) {
+                Ok(m) => break Some(m),
+                Err(_) if self.retransmission.pop_front().is_some() => {}
+                Err(_) => break None,
+            }
+        };
+        if let Some(memory) = memory {
+            self.retransmission.push_back((message.clone(), memory));
         }
         message
     }
@@ -468,7 +541,11 @@ impl SubState {
 
     /// Acknowledges a notification message.
     pub fn acknowledge(&mut self, seq: u32) -> StatusCode {
-        match self.retransmission.iter().position(|m| m.sequence_number == seq) {
+        match self
+            .retransmission
+            .iter()
+            .position(|(m, _)| m.sequence_number == seq)
+        {
             Some(pos) => {
                 self.retransmission.remove(pos);
                 StatusCode::GOOD
@@ -484,8 +561,8 @@ impl SubState {
     pub fn republish(&self, seq: u32) -> Option<NotificationMessage> {
         self.retransmission
             .iter()
-            .find(|m| m.sequence_number == seq)
-            .cloned()
+            .find(|(m, _)| m.sequence_number == seq)
+            .map(|(m, _)| m.clone())
     }
 
     /// Takes publish requests and builds the messages to send now. `force` sends a
@@ -499,12 +576,18 @@ impl SubState {
                     break;
                 };
                 let (notifications, more) = self.collect();
+                // sent anyway: it was accounted for in the queues until now
+                let reservation = self
+                    .session_memory
+                    .try_reserve(notifications.bytes)
+                    .unwrap_or_default();
                 let message = self.data_message(notifications);
                 out.push(Outgoing {
                     request: req,
                     available: self.available(),
                     more,
                     message,
+                    reservation,
                 });
                 self.late = false;
                 self.keep_alive_counter = 0;
@@ -526,6 +609,7 @@ impl SubState {
                         available: self.available(),
                         more: false,
                         message: self.keep_alive_message(),
+                        reservation: MemoryReservation::none(),
                     });
                     self.keep_alive_counter = 0;
                     self.lifetime_counter = 0;
@@ -544,6 +628,7 @@ struct Outgoing {
     available: Vec<u32>,
     more: bool,
     message: NotificationMessage,
+    reservation: MemoryReservation,
 }
 
 /// A subscription and its task handle.
@@ -555,7 +640,7 @@ pub(crate) struct Subscription {
     cancel: CancellationToken,
     owner: Mutex<Weak<SessionSubscriptions>>,
     pub counters: SubscriptionCounters,
-    stopped: std::sync::atomic::AtomicBool,
+    stopped: AtomicBool,
 }
 
 static GENERATIONS: AtomicU64 = AtomicU64::new(1);
@@ -583,6 +668,7 @@ impl Subscription {
                 next_item_id: 1,
                 seq: 1,
                 retransmission: VecDeque::new(),
+                session_memory: env.session_memory.clone(),
                 // the first publishing cycle sends a keep-alive when there is no data
                 keep_alive_counter: params.max_keep_alive_count.saturating_sub(1),
                 lifetime_counter: 0,
@@ -600,7 +686,7 @@ impl Subscription {
             cancel: CancellationToken::new(),
             owner: Mutex::new(Arc::downgrade(owner)),
             counters: SubscriptionCounters::default(),
-            stopped: std::sync::atomic::AtomicBool::new(false),
+            stopped: AtomicBool::new(false),
         });
         env.metrics.subscription_created();
         let task_sub = sub.clone();
@@ -639,13 +725,13 @@ impl Subscription {
             if forget {
                 st.retransmission.clear();
                 for item in st.items.values_mut() {
-                    item.queue.clear();
-                    item.last_value = None;
+                    item.clear_values();
+                    item.forget_last();
                     item.forget_samples();
                 }
                 st.forget_events();
             }
-            let targets = st
+            let targets: Vec<_> = st
                 .items
                 .values()
                 .filter(|i| i.mode != MonitoringMode::Disabled && i.attribute != AttributeId::EventNotifier)
@@ -662,15 +748,15 @@ impl Subscription {
             (targets, epoch)
         };
         events::recheck(self, env, &access, epoch);
-        let values: Vec<(u32, u64, DataValue)> = {
-            let space = env.address_space.read();
-            let both = TimestampsToReturn::Both;
-            targets
-                .into_iter()
-                .map(|(id, g, r)| (id, g, crate::services::read_one(&space, &r, both, 0.0, &access)))
-                .collect()
-        };
-        {
+        for targets in targets.chunks(READ_BATCH) {
+            let values: Vec<(u32, u64, DataValue)> = {
+                let space = env.address_space.read();
+                let both = TimestampsToReturn::Both;
+                targets
+                    .iter()
+                    .map(|(id, g, r)| (*id, *g, crate::services::read_one(&space, r, both, 0.0, &access)))
+                    .collect()
+            };
             let mut st = self.state.lock();
             if st.access_epoch != epoch {
                 return; // changed again meanwhile: the other call samples the items
@@ -689,6 +775,12 @@ impl Subscription {
     /// Wakes the task after a change of the state (items, parameters).
     pub fn wake(&self) {
         self.wake.notify_one();
+    }
+
+    /// `true` once stopped. With the lock of the state held: `false` means that a later
+    /// [`stop`](Self::stop) will account for the items added until then.
+    pub fn is_stopped(&self) -> bool {
+        self.stopped.load(Ordering::Acquire)
     }
 
     /// Stops the task and releases the counters (idempotent).
@@ -711,6 +803,9 @@ impl Subscription {
 }
 
 // ------------------------------------------------------------------ task
+
+/// Values read at once, with the lock of the address space, before they are queued.
+const READ_BATCH: usize = 64;
 
 struct Group {
     interval: Duration,
@@ -815,7 +910,7 @@ async fn run(sub: Arc<Subscription>, env: Arc<SubscriptionEnv>) {
             _ = sleep_until_opt(next_sample), if next_sample.is_some() => {
                 sample_due(&sub, &env, &mut groups);
             }
-            _ = events_ready(events.as_deref()), if events.is_some() => events::deliver(&sub, &env),
+            _ = events_ready(events.as_deref()), if events.is_some() => events::deliver(&sub, &env).await,
             Some((item_id, generation, rx, ok)) = watchers.next(), if !watchers.is_empty() => {
                 let keep = on_watch(&sub, &env, item_id, generation, &rx) && ok;
                 if keep {
@@ -824,6 +919,8 @@ async fn run(sub: Arc<Subscription>, env: Arc<SubscriptionEnv>) {
             }
         }
     }
+    // no owner any more: nobody else does it
+    sub.stop(&env);
     tracing::debug!(subscription_id = sub.id, "subscription task stopped");
 }
 
@@ -919,35 +1016,54 @@ fn sample_due(sub: &Subscription, env: &SubscriptionEnv, groups: &mut BTreeMap<u
             .collect();
         (targets, st.access.clone(), st.access_epoch)
     };
-    let values: Vec<(u32, u64, DataValue)> = {
-        let space = env.address_space.read();
-        targets
-            .into_iter()
-            .map(|(id, generation, node, attr, range, enc)| {
-                let range = (!range.is_null() && !range.as_str().is_empty()).then_some(range);
-                let dv = space.read(
-                    &node,
-                    attr,
-                    range.as_ref(),
-                    &enc,
-                    TimestampsToReturn::Both,
-                    0.0,
-                    &ctx,
-                );
-                (id, generation, dv)
-            })
-            .collect()
-    };
-    let mut st = sub.state.lock();
-    if st.access_epoch != epoch {
-        return; // read for the previous user
-    }
-    for (id, generation, dv) in values {
-        if let Some(item) = st.items.get_mut(&id)
-            && item.generation == generation
-        {
-            item.on_sample(dv);
+    for targets in targets.chunks(READ_BATCH) {
+        let values: Vec<(u32, u64, DataValue)> = {
+            let space = env.address_space.read();
+            targets
+                .iter()
+                .map(|(id, generation, node, attr, range, enc)| {
+                    let range = (!range.is_null() && !range.as_str().is_empty()).then_some(range);
+                    let both = TimestampsToReturn::Both;
+                    let dv = space.read(node, *attr, range, enc, both, 0.0, &ctx);
+                    (*id, *generation, dv)
+                })
+                .collect()
+        };
+        let mut st = sub.state.lock();
+        if st.access_epoch != epoch {
+            return; // read for the previous user
         }
+        for (id, generation, dv) in values {
+            if let Some(item) = st.items.get_mut(&id)
+                && item.generation == generation
+            {
+                item.on_sample(dv);
+            }
+        }
+    }
+}
+
+/// Items whose aggregates are computed without interruption (at most 1000 intervals each).
+const AGGREGATES_PER_STEP: usize = 32;
+
+/// Queues the aggregates of the intervals that ended, by steps: the other tasks run in between.
+async fn close_aggregate_intervals(sub: &Subscription) {
+    let now = DateTime::now();
+    let ids: Vec<u32> = {
+        let st = sub.state.lock();
+        let aggregates = st.items.values().filter(|i| i.aggregate.is_some());
+        aggregates.map(|i| i.id).collect()
+    };
+    for ids in ids.chunks(AGGREGATES_PER_STEP) {
+        {
+            let mut st = sub.state.lock();
+            for id in ids {
+                if let Some(item) = st.items.get_mut(id) {
+                    item.close_intervals(now);
+                }
+            }
+        }
+        tokio::task::yield_now().await;
     }
 }
 
@@ -956,9 +1072,9 @@ async fn publish_tick(sub: &Arc<Subscription>, env: &SubscriptionEnv) -> bool {
     let Some(owner) = sub.owner() else {
         return false;
     };
+    close_aggregate_intervals(sub).await;
     let (outgoing, expired) = {
         let mut st = sub.state.lock();
-        st.close_aggregate_intervals(DateTime::now());
         if owner.queue.has_requests() {
             st.lifetime_counter = 0;
         } else {
@@ -1011,7 +1127,9 @@ async fn send_all(sub: &Subscription, outgoing: Vec<Outgoing>) {
     let id = sub.id;
     for o in outgoing {
         sub.counters.count_message(&o.message);
-        o.request.deliver(id, o.available, o.more, o.message).await;
+        o.request
+            .deliver(id, o.available, o.more, o.message, o.reservation)
+            .await;
     }
 }
 

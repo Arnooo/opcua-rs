@@ -5,15 +5,21 @@ use std::collections::VecDeque;
 
 use opcua_rs_crypto::random_bytes;
 use opcua_rs_types::{
-    BrowseNextRequest, BrowseNextResponse, BrowseRequest, BrowseResponse, BrowseResult, ByteString,
-    ReferenceDescription, RegisterNodesRequest, RegisterNodesResponse, ResponseHeader, ServiceResponse,
-    StatusCode, TranslateBrowsePathsToNodeIdsRequest, TranslateBrowsePathsToNodeIdsResponse,
-    UnregisterNodesRequest, UnregisterNodesResponse,
+    BinaryEncode, BrowseNextRequest, BrowseNextResponse, BrowsePathResult, BrowsePathTarget, BrowseRequest,
+    BrowseResponse, BrowseResult, ByteString, ReferenceDescription, RegisterNodesRequest,
+    RegisterNodesResponse, ResponseHeader, ServiceResponse, StatusCode, TranslateBrowsePathsToNodeIdsRequest,
+    TranslateBrowsePathsToNodeIdsResponse, UnregisterNodesRequest, UnregisterNodesResponse,
 };
 
-use super::{check_count, fault};
+use super::{ResponseMemory, check_count, fault};
 use crate::server::ServerInner;
 use crate::session::{ContinuationPoint, Session};
+
+/// Nodes browsed, or paths followed, per lock acquisition: writers do not wait for the whole request.
+const LOCK_BATCH: usize = 16;
+/// References examined by one TranslateBrowsePathsToNodeIds request (about 0.5 s); the paths left are
+/// answered `BadTooManyMatches`.
+const MAX_TRANSLATE_WORK: usize = 5_000_000;
 
 fn max_references(inner: &ServerInner, requested: u32) -> usize {
     let server = inner.config.limits.max_references_per_node.max(1);
@@ -25,6 +31,11 @@ fn max_references(inner: &ServerInner, requested: u32) -> usize {
     usize::try_from(n).unwrap_or(usize::MAX)
 }
 
+/// Approximate size in memory.
+fn size_of(r: &ReferenceDescription) -> usize {
+    std::mem::size_of::<ReferenceDescription>().saturating_add(r.byte_len())
+}
+
 /// Splits the references into a first page and a continuation point.
 fn page(session: &Session, inner: &ServerInner, refs: Vec<ReferenceDescription>, max: usize) -> BrowseResult {
     if refs.len() <= max {
@@ -34,14 +45,22 @@ fn page(session: &Session, inner: &ServerInner, refs: Vec<ReferenceDescription>,
             references: Some(refs),
         };
     }
+    let none = BrowseResult {
+        status_code: StatusCode::BAD_NO_CONTINUATION_POINTS,
+        continuation_point: ByteString::null(),
+        references: None,
+    };
     let mut cps = session.continuation_points.lock();
     if cps.len() >= inner.config.limits.max_browse_continuation_points.max(1) {
-        return BrowseResult {
-            status_code: StatusCode::BAD_NO_CONTINUATION_POINTS,
-            continuation_point: ByteString::null(),
-            references: None,
-        };
+        return none;
     }
+    let Ok(memory) = inner
+        .env
+        .session_memory
+        .try_reserve(refs.iter().skip(max).map(size_of).sum())
+    else {
+        return none;
+    };
     let mut remaining: VecDeque<ReferenceDescription> = refs.into();
     let first: Vec<_> = remaining.drain(..max).collect();
     let id = random_bytes(16);
@@ -49,6 +68,7 @@ fn page(session: &Session, inner: &ServerInner, refs: Vec<ReferenceDescription>,
         id: id.clone(),
         remaining,
         max,
+        memory,
     });
     BrowseResult {
         status_code: StatusCode::GOOD,
@@ -58,7 +78,12 @@ fn page(session: &Session, inner: &ServerInner, refs: Vec<ReferenceDescription>,
 }
 
 /// Browse.
-pub(crate) fn browse(inner: &ServerInner, session: &Session, r: &BrowseRequest) -> ServiceResponse {
+pub(crate) fn browse(
+    inner: &ServerInner,
+    session: &Session,
+    r: &BrowseRequest,
+    memory: &mut ResponseMemory,
+) -> ServiceResponse {
     let h = &r.request_header;
     let nodes = r.nodes_to_browse.as_deref().unwrap_or(&[]);
     if let Err(s) = check_count(nodes.len(), inner.config.limits.max_nodes_per_browse) {
@@ -66,24 +91,37 @@ pub(crate) fn browse(inner: &ServerInner, session: &Session, r: &BrowseRequest) 
     }
     let ctx = session.access();
     let max = max_references(inner, r.requested_max_references_per_node);
-    let browsed: Vec<Result<Vec<ReferenceDescription>, StatusCode>> = {
-        let space = inner.address_space.read();
-        if let Err(s) = space.check_view(&r.view) {
-            return fault(h, s);
+    if let Err(s) = inner.address_space.read().check_view(&r.view) {
+        return fault(h, s);
+    }
+    let mut results: Vec<BrowseResult> = Vec::with_capacity(nodes.len());
+    for batch in nodes.chunks(LOCK_BATCH) {
+        let browsed: Vec<_> = {
+            let space = inner.address_space.read();
+            batch.iter().map(|d| space.browse(d, &ctx)).collect()
+        };
+        for res in browsed {
+            let result = match res {
+                Ok(refs) => page(session, inner, refs, max),
+                Err(status_code) => BrowseResult {
+                    status_code,
+                    continuation_point: ByteString::null(),
+                    references: None,
+                },
+            };
+            let size: usize = result.references.iter().flatten().map(size_of).sum();
+            let charged = memory.take(size.saturating_add(64));
+            results.push(result);
+            if let Err(s) = charged {
+                // the client will not know these continuation points
+                session
+                    .continuation_points
+                    .lock()
+                    .retain(|c| !results.iter().any(|r| r.continuation_point.as_bytes() == c.id));
+                return fault(h, s);
+            }
         }
-        nodes.iter().map(|d| space.browse(d, &ctx)).collect()
-    };
-    let results = browsed
-        .into_iter()
-        .map(|res| match res {
-            Ok(refs) => page(session, inner, refs, max),
-            Err(status_code) => BrowseResult {
-                status_code,
-                continuation_point: ByteString::null(),
-                references: None,
-            },
-        })
-        .collect();
+    }
     BrowseResponse {
         response_header: ResponseHeader::new(h, StatusCode::GOOD),
         results: Some(results),
@@ -128,6 +166,7 @@ pub(crate) fn browse_next(inner: &ServerInner, session: &Session, r: &BrowseNext
             };
             let n = c.max.min(c.remaining.len());
             let refs: Vec<_> = c.remaining.drain(..n).collect();
+            c.memory.shrink(refs.iter().map(size_of).sum());
             let continuation_point = if c.remaining.is_empty() {
                 cps.remove(pos);
                 ByteString::null()
@@ -154,6 +193,7 @@ pub(crate) fn translate(
     inner: &ServerInner,
     session: &Session,
     r: &TranslateBrowsePathsToNodeIdsRequest,
+    memory: &mut ResponseMemory,
 ) -> ServiceResponse {
     let h = &r.request_header;
     let paths = r.browse_paths.as_deref().unwrap_or(&[]);
@@ -163,14 +203,21 @@ pub(crate) fn translate(
     ) {
         return fault(h, s);
     }
-    let results = {
-        let ctx = session.access();
+    let ctx = session.access();
+    let mut results: Vec<BrowsePathResult> = Vec::with_capacity(paths.len());
+    let mut work = MAX_TRANSLATE_WORK;
+    for batch in paths.chunks(LOCK_BATCH) {
         let space = inner.address_space.read();
-        paths
-            .iter()
-            .map(|p| space.translate_browse_path_for(p, &ctx))
-            .collect()
-    };
+        for p in batch {
+            let result = space.translate_browse_path_within(p, &ctx, &mut work);
+            let targets = result.targets.as_ref().map_or(0, Vec::len);
+            let size = targets.saturating_mul(std::mem::size_of::<BrowsePathTarget>());
+            if let Err(s) = memory.take(size.saturating_add(result.byte_len())) {
+                return fault(h, s);
+            }
+            results.push(result);
+        }
+    }
     TranslateBrowsePathsToNodeIdsResponse {
         response_header: ResponseHeader::new(h, StatusCode::GOOD),
         results: Some(results),

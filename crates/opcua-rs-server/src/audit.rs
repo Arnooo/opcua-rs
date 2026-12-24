@@ -7,9 +7,9 @@
 
 use opcua_rs_address_space::{AccessContext, AddressSpace, EventFields};
 use opcua_rs_types::{
-    AttributeId, ByteString, CallMethodRequest, DateTime, MethodId, NodeId, ObjectId, ObjectTypeId,
-    QualifiedName, RequestHeader, ServiceRequest, ServiceResponse, StatusCode, TimestampsToReturn, UaString,
-    Variant, WriteValue,
+    AttributeId, BinaryEncode, ByteString, CallMethodRequest, DataValue, DateTime, MethodId, NodeId,
+    ObjectId, ObjectTypeId, QualifiedName, RequestHeader, ServiceRequest, ServiceResponse, StatusCode,
+    TimestampsToReturn, UaString, Variant, WriteValue,
 };
 
 use crate::server::{Connection, ServerInner};
@@ -45,9 +45,24 @@ impl Audit {
         if !inner.config.audit_events {
             return None;
         }
+        let header: &RequestHeader = request.request_header();
+        let limits = &inner.config.limits;
+        // no event per operation for the requests refused as a whole: without session, anybody
+        // could flood the auditors
+        let refused = |n: usize, max: usize| {
+            (max > 0 && n > max)
+                || inner
+                    .sessions
+                    .find_for_request(&header.authentication_token, conn.info.channel_id)
+                    .is_err()
+        };
         let action = match request {
             ServiceRequest::CreateSession(r) => Action::CreateSession {
-                certificate: r.client_certificate.clone(),
+                certificate: if r.client_certificate.as_bytes().len() > MAX_AUDITED_VALUE {
+                    ByteString::null()
+                } else {
+                    r.client_certificate.clone()
+                },
                 thumbprint: opcua_rs_crypto::Certificate::from_der(r.client_certificate.as_bytes())
                     .map(|c| c.thumbprint_hex())
                     .unwrap_or_default(),
@@ -56,27 +71,34 @@ impl Audit {
             ServiceRequest::CloseSession(_) => Action::CloseSession,
             ServiceRequest::Write(r) => {
                 let nodes = r.nodes_to_write.as_deref().unwrap_or(&[]);
-                if nodes.len() > inner.config.limits.max_nodes_per_write {
+                if refused(nodes.len(), limits.max_nodes_per_write) {
                     return None;
                 }
                 let space = inner.address_space.read();
                 Action::Write(
                     nodes
                         .iter()
-                        .map(|w| (w.clone(), current_value(&space, w)))
+                        .map(|w| (auditable_write(w), bounded(current_value(&space, w))))
                         .collect(),
                 )
             }
             ServiceRequest::Call(r) => {
-                Action::Call(r.methods_to_call.iter().flatten().map(auditable_call).collect())
+                let methods = r.methods_to_call.as_deref().unwrap_or(&[]);
+                if refused(methods.len(), limits.max_nodes_per_method_call) {
+                    return None;
+                }
+                Action::Call(methods.iter().map(auditable_call).collect())
             }
             _ => return None,
         };
-        let header: &RequestHeader = request.request_header();
         let session = inner.sessions.get(&header.authentication_token);
         Some(Audit {
             action,
-            client_audit_entry_id: header.audit_entry_id.clone(),
+            client_audit_entry_id: if header.audit_entry_id.as_str().len() > MAX_AUDITED_BYTES {
+                UaString::null()
+            } else {
+                header.audit_entry_id.clone()
+            },
             channel_id: conn.info.channel_id,
             session_id: session.as_ref().map(|s| s.session_id.clone()).unwrap_or_default(),
             user: session.and_then(|s| s.access().user_name),
@@ -180,6 +202,31 @@ impl Audit {
 
 /// ByteString arguments above this size (chunks of files) are not kept in the events.
 const MAX_AUDITED_BYTES: usize = 4096;
+/// Encoded size of the values kept in the events, larger ones are left null: the events wait in
+/// queues and in the event history.
+const MAX_AUDITED_VALUE: usize = 64 * 1024;
+
+fn bounded(v: Variant) -> Variant {
+    if v.byte_len() > MAX_AUDITED_VALUE {
+        Variant::Empty
+    } else {
+        v
+    }
+}
+
+fn auditable_write(w: &WriteValue) -> WriteValue {
+    let value = w.value.value.as_ref();
+    let large = value.is_some_and(|v| v.byte_len() > MAX_AUDITED_VALUE);
+    WriteValue {
+        node_id: w.node_id.clone(),
+        attribute_id: w.attribute_id,
+        index_range: w.index_range.clone(),
+        value: DataValue {
+            value: value.filter(|_| !large).cloned(),
+            ..Default::default()
+        },
+    }
+}
 
 /// The request without the private key of UpdateCertificate, which must not reach the events, and
 /// without the content of files.
@@ -190,6 +237,7 @@ fn auditable_call(m: &CallMethodRequest) -> CallMethodRequest {
         Variant::ByteString(b) if b.as_bytes().len() > MAX_AUDITED_BYTES => ByteString::null().into(),
         // certificate and issuers come before the private key format
         _ if is_update && i > 4 => Variant::Empty,
+        _ if v.byte_len() > MAX_AUDITED_VALUE => Variant::Empty,
         _ => v.clone(),
     };
     CallMethodRequest {

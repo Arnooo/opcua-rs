@@ -29,6 +29,9 @@ const MAX_PROCESSING_INTERVAL: f64 = 366.0 * 86_400_000.0;
 /// Samples accepted whatever the memory budget: an item always knows its current value.
 const FREE_SAMPLES: usize = 1;
 
+/// Size of this sample; a larger one is replaced by a status.
+const MAX_FREE_SIZE: usize = 256;
+
 /// `true` when the filter of a monitored item is an `AggregateFilter`.
 pub(crate) fn is_aggregate_filter(filter: &ExtensionObject) -> bool {
     filter.type_id == AggregateFilter::binary_encoding_id()
@@ -198,8 +201,11 @@ impl AggregateItem {
                 self.lossy = true;
                 self.drop_last();
             }
-            // not accounted when the budget is exhausted: a single value, like `last_value`
-            let _ = self.memory.grow(size);
+            // not accounted when the budget is exhausted: a single value, if it is small
+            if self.memory.grow(size).is_err() && size > MAX_FREE_SIZE {
+                dv.value = None;
+                dv.status = Some(StatusCode::BAD_OUT_OF_MEMORY);
+            }
         }
         self.samples.push(dv);
     }

@@ -1,16 +1,17 @@
 //! Subscription and MonitoredItem service sets.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use opcua_rs_address_space::{AccessContext, AddressSpace, CompiledEventFilter, IndexRange};
 use opcua_rs_crypto::Certificate;
 use opcua_rs_types::{
-    AttributeId, CreateMonitoredItemsRequest, CreateMonitoredItemsResponse, CreateSubscriptionRequest,
-    CreateSubscriptionResponse, DataTypeId, DataValue, DateTime, DeleteMonitoredItemsRequest,
-    DeleteMonitoredItemsResponse, DeleteSubscriptionsRequest, DeleteSubscriptionsResponse, DiagnosticInfo,
-    ExtensionObject, ModifyMonitoredItemsRequest, ModifyMonitoredItemsResponse, ModifySubscriptionRequest,
+    AttributeId, BinaryEncode, CreateMonitoredItemsRequest, CreateMonitoredItemsResponse,
+    CreateSubscriptionRequest, CreateSubscriptionResponse, DataTypeId, DataValue, DateTime,
+    DeleteMonitoredItemsRequest, DeleteMonitoredItemsResponse, DeleteSubscriptionsRequest,
+    DeleteSubscriptionsResponse, DiagnosticInfo, ExtensionObject, MemoryReservation,
+    ModifyMonitoredItemsRequest, ModifyMonitoredItemsResponse, ModifySubscriptionRequest,
     ModifySubscriptionResponse, MonitoredItemCreateRequest, MonitoredItemCreateResult,
     MonitoredItemModifyResult, MonitoringMode, MonitoringParameters, NodeClass, NodeId, NotificationMessage,
     PublishRequest, QualifiedName, Range, ReferenceTypeId, RepublishRequest, RepublishResponse,
@@ -32,6 +33,9 @@ use crate::subscription::item::{ItemFilter, ItemSource, MonitoredItem, parse_fil
 use crate::subscription::{
     PendingPublish, Subscription, SubscriptionParams, WatchRegistration, next_generation,
 };
+
+/// Items prepared per lock acquisition: compiling an event filter may take some ms.
+const LOCK_BATCH: usize = 16;
 
 // ------------------------------------------------------------------ subscriptions
 
@@ -59,7 +63,9 @@ pub(crate) fn create_subscription(
     );
     let id = inner.next_subscription_id.fetch_add(1, Ordering::Relaxed);
     let sub = Subscription::start(id, params, session.access(), &session.subscriptions, &inner.env);
-    session.subscriptions.subscriptions.lock().insert(id, sub);
+    if !session.subscriptions.insert(&sub, &inner.env) {
+        return fault(h, StatusCode::BAD_SESSION_CLOSED);
+    }
     // the roles or the user may have changed since the context was read
     session.propagate_access(&inner.env, false);
     tracing::debug!(
@@ -193,6 +199,16 @@ fn may_transfer(source: &Session, target: &Session, identity: Option<&SessionIde
                 == target.client_certificate.as_ref().map(Certificate::as_der))
 }
 
+/// `true` when `new` has the roles and the channel protection of `old`: the same user may have
+/// less of them with another application or on another endpoint.
+fn keeps_rights(old: &AccessContext, new: &AccessContext) -> bool {
+    let roles = |c: &AccessContext| c.roles.clone().unwrap_or_default();
+    let new_roles = roles(new);
+    !crate::access::is_weaker(new.channel, old.channel)
+        && (new.user_is_admin || !old.user_is_admin)
+        && roles(old).iter().all(|r| new_roles.contains(r))
+}
+
 /// TransferSubscriptions: moves subscriptions of another session of the same user to this
 /// session; the old session gets a `StatusChangeNotification(GoodSubscriptionTransferred)`.
 pub(crate) async fn transfer_subscriptions(
@@ -228,16 +244,24 @@ pub(crate) async fn transfer_subscriptions(
             });
             continue;
         }
-        let moved = if std::ptr::eq(Arc::as_ptr(&source), session) {
+        let own = std::ptr::eq(Arc::as_ptr(&source), session);
+        if !own && session.subscriptions.count() >= inner.config.limits.max_subscriptions_per_session {
+            results.push(TransferResult {
+                status_code: StatusCode::BAD_TOO_MANY_SUBSCRIPTIONS,
+                available_sequence_numbers: None,
+            });
+            continue;
+        }
+        let moved = if own {
             session.subscriptions.get(*id)
         } else {
             let sub = source.subscriptions.subscriptions.lock().remove(id);
             if let Some(sub) = &sub {
-                session
-                    .subscriptions
-                    .subscriptions
-                    .lock()
-                    .insert(*id, sub.clone());
+                // before the first Publish of this session can take a value read with the rights
+                // of the other one
+                let forget = !keeps_rights(&sub.state.lock().access, &access);
+                sub.set_access(&inner.env, access.clone(), forget);
+                session.subscriptions.insert(sub, &inner.env);
                 sub.set_owner(&session.subscriptions);
                 let seq = sub
                     .state
@@ -259,7 +283,9 @@ pub(crate) async fn transfer_subscriptions(
                         )]),
                     },
                 );
-                source.subscriptions.flush_ready().await;
+                // the client of the other session may not read its channel
+                let subscriptions = source.subscriptions.clone();
+                tokio::spawn(async move { subscriptions.flush_ready().await });
             }
             sub
         };
@@ -278,8 +304,7 @@ pub(crate) async fn transfer_subscriptions(
         } else {
             sub.counters.transferred_to_alt_client.add(1);
         }
-        let weaker = crate::access::is_weaker(access.channel, sub.state.lock().access.channel);
-        sub.set_access(&inner.env, access.clone(), weaker);
+        // the rights of this session may have changed meanwhile
         session.propagate_access(&inner.env, false);
         let available = {
             let mut st = sub.state.lock();
@@ -336,7 +361,8 @@ pub(crate) async fn publish(
         sender: conn.sender.clone(),
     };
     if let Some((id, message)) = subs.queue.pop_ready() {
-        pending.deliver(id, Vec::new(), false, message).await;
+        let none = MemoryReservation::none();
+        pending.deliver(id, Vec::new(), false, message, none).await;
         return None;
     }
     if subs.count() == 0 {
@@ -448,6 +474,8 @@ struct NewItem {
     event: Option<Box<EventItem>>,
     aggregate: Option<Box<AggregateItem>>,
     filter_result: ExtensionObject,
+    /// Of the initial value, until the item exists.
+    memory: MemoryReservation,
 }
 
 /// Filter of an item that does not report events: a data change filter, or the state of an
@@ -529,6 +557,7 @@ fn prepare_item(
             event: Some(Box::new(EventItem::new(filter, space.last_event_sequence()))),
             aggregate: None,
             filter_result,
+            memory: MemoryReservation::none(),
         });
     }
     let range_str = index_range(&rv.index_range);
@@ -553,6 +582,11 @@ fn prepare_item(
     ) {
         return Err(status.into());
     }
+    let memory = inner
+        .env
+        .session_memory
+        .try_reserve(initial.byte_len())
+        .map_err(|_| StatusCode::BAD_OUT_OF_MEMORY)?;
     let sampling = revise_sampling(
         inner,
         r.requested_parameters.sampling_interval,
@@ -585,6 +619,7 @@ fn prepare_item(
         event: None,
         aggregate,
         filter_result,
+        memory,
     })
 }
 
@@ -622,13 +657,15 @@ pub(crate) fn create_monitored_items(
         .iter()
         .any(|i| i.item_to_monitor.attribute_id == AttributeId::EventNotifier.as_u32())
         .then(|| events::subscribe(&sub, &inner.env));
-    let prepared: Vec<Result<NewItem, Refused>> = {
+    let mut prepared: Vec<Result<NewItem, Refused>> = Vec::with_capacity(items.len());
+    for batch in items.chunks(LOCK_BATCH) {
         let space = inner.address_space.read();
-        items
-            .iter()
-            .map(|i| prepare_item(inner, &space, &ctx, i, publishing_ms))
-            .collect()
-    };
+        prepared.extend(
+            batch
+                .iter()
+                .map(|i| prepare_item(inner, &space, &ctx, i, publishing_ms)),
+        );
+    }
     let ok_count = prepared.iter().filter(|p| p.is_ok()).count();
     let mut reserved = inner
         .metrics
@@ -636,6 +673,12 @@ pub(crate) fn create_monitored_items(
     let mut used = 0usize;
     let results: Vec<MonitoredItemCreateResult> = {
         let mut st = sub.state.lock();
+        if sub.is_stopped() {
+            // deleted meanwhile: its items are not counted down again
+            drop(st);
+            inner.metrics.monitored_items_removed(reserved);
+            return fault(h, StatusCode::BAD_SUBSCRIPTION_ID_INVALID);
+        }
         if st.events.is_none() {
             st.events = receiver;
         }
@@ -690,11 +733,13 @@ pub(crate) fn create_monitored_items(
                 queue_size,
                 discard_oldest: params.discard_oldest,
                 last_value: None,
+                memory: inner.env.session_memory.try_reserve(0).unwrap_or_default(),
                 generation,
                 links: Vec::new(),
                 event: new.event,
                 aggregate: new.aggregate,
             };
+            drop(new.memory);
             if !is_event {
                 item.on_sample(new.initial);
             }
@@ -806,13 +851,14 @@ pub(crate) fn modify_monitored_items(
     };
     let mut event_filters: HashMap<usize, _> = HashMap::new();
     let filters: Vec<Option<Result<(f64, DataFilter), StatusCode>>> = {
-        let space = inner.address_space.read();
         for (i, (t, m)) in targets.iter().zip(items).enumerate() {
             if matches!(t, Some((_, AttributeId::EventNotifier))) {
                 let filter = &m.requested_parameters.filter;
+                let space = inner.address_space.read();
                 event_filters.insert(i, events::compile_filter(&space, filter, &inner.decoding));
             }
         }
+        let space = inner.address_space.read();
         targets
             .into_iter()
             .zip(items)
@@ -917,8 +963,9 @@ pub(crate) fn delete_monitored_items(
                 None => StatusCode::BAD_MONITORED_ITEM_ID_INVALID,
             })
             .collect();
+        let deleted: HashSet<&u32> = ids.iter().collect();
         for item in st.items.values_mut() {
-            item.links.retain(|l| !ids.contains(l));
+            item.links.retain(|l| !deleted.contains(l));
         }
         st.release_events();
         results
@@ -956,7 +1003,7 @@ pub(crate) fn set_monitoring_mode(
         opcua_rs_types::UaString,
         QualifiedName,
     )> = Vec::new();
-    let (results, ctx) = {
+    let (results, ctx, access_epoch) = {
         let mut st = sub.state.lock();
         let results: Vec<StatusCode> = ids
             .iter()
@@ -966,7 +1013,7 @@ pub(crate) fn set_monitoring_mode(
                     item.mode = mode;
                     if mode == MonitoringMode::Disabled {
                         item.clear_queue();
-                        item.last_value = None;
+                        item.forget_last();
                     } else if was_disabled && item.event.is_none() {
                         reenabled.push((
                             item.id,
@@ -983,7 +1030,7 @@ pub(crate) fn set_monitoring_mode(
             })
             .collect();
         st.sampling_dirty = true;
-        (results, st.access.clone())
+        (results, st.access.clone(), st.access_epoch)
     };
     if !reenabled.is_empty() {
         let values: Vec<(u32, u64, DataValue)> = {
@@ -1005,7 +1052,9 @@ pub(crate) fn set_monitoring_mode(
                 .collect()
         };
         let mut st = sub.state.lock();
-        for (id, generation, dv) in values {
+        // read for the previous user: `Subscription::set_access` samples the items again
+        let current = st.access_epoch == access_epoch;
+        for (id, generation, dv) in values.into_iter().filter(|_| current) {
             if let Some(item) = st.items.get_mut(&id)
                 && item.generation == generation
             {
@@ -1023,15 +1072,20 @@ pub(crate) fn set_monitoring_mode(
 }
 
 /// SetTriggering.
-pub(crate) fn set_triggering(session: &Session, r: &SetTriggeringRequest) -> ServiceResponse {
+pub(crate) fn set_triggering(
+    inner: &ServerInner,
+    session: &Session,
+    r: &SetTriggeringRequest,
+) -> ServiceResponse {
     let h = &r.request_header;
     let Some(sub) = session.subscriptions.get(r.subscription_id) else {
         return fault(h, StatusCode::BAD_SUBSCRIPTION_ID_INVALID);
     };
     let add = r.links_to_add.as_deref().unwrap_or(&[]);
     let remove = r.links_to_remove.as_deref().unwrap_or(&[]);
-    if add.is_empty() && remove.is_empty() {
-        return fault(h, StatusCode::BAD_NOTHING_TO_DO);
+    let l = &inner.config.limits;
+    if let Err(s) = check_count(add.len() + remove.len(), l.max_monitored_items_per_call) {
+        return fault(h, s);
     }
     let mut st = sub.state.lock();
     if !st.items.contains_key(&r.triggering_item_id) {
@@ -1050,6 +1104,8 @@ pub(crate) fn set_triggering(session: &Session, r: &SetTriggeringRequest) -> Ser
             }
         })
         .collect();
+    // links of the whole subscription
+    let mut links: usize = st.items.values().map(|i| i.links.len()).sum();
     let add_results: Vec<StatusCode> = add
         .iter()
         .map(|id| {
@@ -1059,6 +1115,10 @@ pub(crate) fn set_triggering(session: &Session, r: &SetTriggeringRequest) -> Ser
             if let Some(i) = st.items.get_mut(&r.triggering_item_id)
                 && !i.links.contains(id)
             {
+                if links >= l.max_monitored_items_per_subscription {
+                    return StatusCode::BAD_TOO_MANY_MONITORED_ITEMS;
+                }
+                links += 1;
                 i.links.push(*id);
             }
             StatusCode::GOOD
@@ -1073,4 +1133,28 @@ pub(crate) fn set_triggering(session: &Session, r: &SetTriggeringRequest) -> Ser
         remove_diagnostic_infos: None,
     }
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use opcua_rs_address_space::{ChannelProtection, WellKnownRole};
+
+    #[test]
+    fn rights_kept_by_a_transfer() {
+        let operator = WellKnownRole::Operator.node_id();
+        let user = WellKnownRole::AuthenticatedUser.node_id();
+        let context = |roles: &[&NodeId], encrypted| {
+            AccessContext::anonymous()
+                .with_roles(roles.iter().map(|r| (*r).clone()).collect())
+                .with_channel(ChannelProtection {
+                    signed: true,
+                    encrypted,
+                })
+        };
+        let (more, less) = (context(&[&user, &operator], true), context(&[&user], true));
+        assert!(keeps_rights(&less, &more) && keeps_rights(&more, &more));
+        assert!(!keeps_rights(&more, &less));
+        assert!(!keeps_rights(&less, &context(&[&user], false)));
+    }
 }

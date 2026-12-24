@@ -1,7 +1,7 @@
 //! The [`AddressSpace`] container: node storage, references, namespaces, type hierarchy and
 //! value change notification (port of node-opcua `AddressSpace` / `NamespaceImpl`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use opcua_rs_types::{DataValue, DateTime, NodeClass, NodeId, StatusCode, Variant};
@@ -22,6 +22,9 @@ pub(crate) type NodeMap<V> = HashMap<NodeId, V, NodeHasher>;
 
 /// First numeric identifier generated for new nodes of a namespace (like node-opcua).
 pub(crate) const FIRST_GENERATED_ID: u32 = 1000;
+
+/// Default of [`AddressSpace::set_client_node_limit`].
+const DEFAULT_CLIENT_NODE_LIMIT: usize = 1_000_000;
 
 /// Maximum depth followed when walking a type hierarchy (protects against cycles).
 const MAX_TYPE_DEPTH: usize = 64;
@@ -58,6 +61,8 @@ pub struct AddressSpace {
     pub(crate) events: crate::events::EventHub,
     /// Conditions and alarms.
     pub(crate) alarms: crate::alarms::AlarmRegistry,
+    /// Nodes beyond which the AddNodes service is refused.
+    pub(crate) client_node_limit: usize,
 }
 
 impl fmt::Debug for AddressSpace {
@@ -93,6 +98,7 @@ impl AddressSpace {
             role_revision: 0,
             events: crate::events::EventHub::default(),
             alarms: crate::alarms::AlarmRegistry::default(),
+            client_node_limit: DEFAULT_CLIENT_NODE_LIMIT,
         }
     }
 
@@ -171,6 +177,12 @@ impl AddressSpace {
     /// Number of nodes.
     pub fn node_count(&self) -> usize {
         self.nodes.len()
+    }
+
+    /// Number of nodes, those of the application included, from which the AddNodes service answers
+    /// `BadResourceUnavailable` (default 1 000 000; an instance being made may exceed it).
+    pub fn set_client_node_limit(&mut self, nodes: usize) {
+        self.client_node_limit = nodes;
     }
 
     /// Iterate over all nodes (arbitrary order).
@@ -334,6 +346,12 @@ impl AddressSpace {
                 });
             }
         }
+        self.forget_node(id);
+        Ok(())
+    }
+
+    /// Drops everything attached to the NodeId of a deleted node: another node may get it.
+    pub(crate) fn forget_node(&mut self, id: &NodeId) {
         self.supertypes.remove(id);
         self.supertypes.retain(|_, parent| parent != id);
         self.watchers.get_mut().remove(id);
@@ -342,25 +360,22 @@ impl AddressSpace {
         self.events.structure_changed();
         self.observers.remove(id);
         self.user_values.remove(id);
-        Ok(())
     }
 
-    /// Delete a node and, recursively, its aggregated children (`HasComponent`,
-    /// `HasProperty` and other `Aggregates` subtypes) that have no other parent.
-    pub fn delete_node_recursive(&mut self, id: &NodeId) -> Result<(), AddressSpaceError> {
-        let mut stack = vec![id.clone()];
+    /// The node and, recursively, its aggregated children (`HasComponent`, `HasProperty` and
+    /// other `Aggregates` subtypes) that have no other parent, parents first.
+    pub(crate) fn deleted_with(&self, id: &NodeId) -> Vec<NodeId> {
+        let mut stack = vec![id];
+        let mut seen: HashSet<&NodeId> = HashSet::from([id]);
         let mut order = Vec::new();
         while let Some(cur) = stack.pop() {
-            let Some(node) = self.nodes.get(&cur) else {
+            let Some(node) = self.nodes.get(cur) else {
                 continue;
             };
-            if order.len() > self.nodes.len() {
-                break;
-            }
             for r in &node.references {
                 if r.is_forward
                     && self.is_subtype_of(&r.reference_type, &ids::AGGREGATES)
-                    && !order.contains(&r.target)
+                    && !seen.contains(&r.target)
                 {
                     let parents = self.nodes.get(&r.target).map_or(0, |t| {
                         t.references
@@ -372,19 +387,23 @@ impl AddressSpace {
                             .count()
                     });
                     if parents <= 1 {
-                        stack.push(r.target.clone());
+                        seen.insert(&r.target);
+                        stack.push(&r.target);
                     }
                 }
             }
-            order.push(cur);
+            order.push(cur.clone());
         }
-        for n in order.iter().rev() {
+        order
+    }
+
+    /// Delete a node and, recursively, its aggregated children (`HasComponent`,
+    /// `HasProperty` and other `Aggregates` subtypes) that have no other parent.
+    pub fn delete_node_recursive(&mut self, id: &NodeId) -> Result<(), AddressSpaceError> {
+        for n in self.deleted_with(id).iter().rev().filter(|n| *n != id) {
             let _ = self.delete_node(n);
         }
-        if self.nodes.contains_key(id) {
-            self.delete_node(id)?;
-        }
-        Ok(())
+        self.delete_node(id)
     }
 
     // ----------------------------------------------------------------- types

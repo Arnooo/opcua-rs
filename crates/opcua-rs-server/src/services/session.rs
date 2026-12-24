@@ -655,11 +655,15 @@ pub(crate) async fn activate_session(
         return fault(h, StatusCode::BAD_SESSION_ID_INVALID);
     }
     inner.update_channel_binding(info.channel_id);
+    let current_channel = || session.state.lock().channel_id;
+    for p in session.subscriptions.queue.set_channel(current_channel) {
+        tokio::spawn(p.fail(StatusCode::BAD_SECURE_CHANNEL_ID_INVALID));
+    }
     if rebind {
         inner.update_channel_binding(old_channel_id);
     }
-    if user_changed {
-        // browse results computed for the previous user
+    if previous_scope.is_some() {
+        // browse results computed for the previous user, or for a better protected channel
         session.continuation_points.lock().clear();
         session.history.clear();
     }
