@@ -555,16 +555,17 @@ impl CertificateManager {
                 return Err(e);
             }
         };
-        if !trusted {
-            if self.options.auto_accept_unknown && chain.last().is_some_and(Certificate::is_self_signed) {
-                tracing::warn!(thumbprint = %cert.thumbprint_hex(), "auto-accepting unknown certificate");
-                self.trust(cert)?;
-            } else {
-                self.store_rejected(cert);
-                return Err(CryptoError::CertificateUntrusted);
-            }
+        if !trusted && !self.options.auto_accept_unknown {
+            self.store_rejected(cert);
+            return Err(CryptoError::CertificateUntrusted);
         }
-        self.check_chain(&self.store.read(), cert, &chain, ctx)
+        self.check_chain(&self.store.read(), cert, &chain, ctx)?;
+        if !trusted {
+            // only once everything else is right: the certificate stays trusted
+            tracing::warn!(thumbprint = %cert.thumbprint_hex(), "auto-accepting unknown certificate");
+            self.trust(cert)?;
+        }
+        Ok(())
     }
 
     /// [`verify`](Self::verify) against another trust list, without side effect.

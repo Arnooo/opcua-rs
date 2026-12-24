@@ -516,3 +516,90 @@ async fn custom_structures() {
     s.close().await.unwrap();
     f.server.shutdown().await;
 }
+
+/// Issue 28: nothing will ever come for items that do not exist.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_without_item_ends() {
+    let f = start(|b| b).await;
+    let session = f.session(SecurityPolicy::None, "").await;
+    let sub = session
+        .create_subscription(SubscriptionOptions::default())
+        .await
+        .unwrap();
+    let missing = MonitoredItemRequest::value(NodeId::string(1, "missing"));
+    for requests in [vec![], vec![missing]] {
+        let mut items = sub.monitor(requests).await.unwrap();
+        let end = tokio::time::timeout(Duration::from_secs(2), items.recv()).await;
+        assert!(end.unwrap().is_none());
+    }
+    session.close().await.unwrap();
+}
+
+/// Issue 11: a session closed while it reconnects stays closed, without channel left.
+#[tokio::test(flavor = "multi_thread")]
+async fn close_during_a_reconnection() {
+    let f = start(|b| b).await;
+    let target = f.server.local_addr();
+    let relay = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = relay.local_addr().unwrap().port();
+    let cut = std::sync::Arc::new(tokio::sync::Notify::new());
+    let cut2 = cut.clone();
+    // slow enough to close the session in the middle of a reconnection
+    let relay = tokio::spawn(async move {
+        loop {
+            let (a, _) = relay.accept().await.unwrap();
+            let b = tokio::net::TcpStream::connect(target).await.unwrap();
+            let cut = cut2.clone();
+            tokio::spawn(async move {
+                let (mut ar, mut aw) = a.into_split();
+                let (mut br, mut bw) = b.into_split();
+                let answers = async {
+                    let mut buf = vec![0u8; 65536];
+                    while let Ok(n @ 1..) = tokio::io::AsyncReadExt::read(&mut br, &mut buf).await {
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                        if tokio::io::AsyncWriteExt::write_all(&mut aw, &buf[..n])
+                            .await
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                };
+                tokio::select! {
+                    _ = tokio::io::copy(&mut ar, &mut bw) => {}
+                    () = answers => {}
+                    () = cut.notified() => {}
+                }
+            });
+        }
+    });
+    for delay in (0..160).step_by(10) {
+        let session = f
+            .client()
+            .security(SecurityPolicy::None, MessageSecurityMode::None)
+            .reconnect(ReconnectPolicy {
+                initial_delay: Duration::from_millis(5),
+                ..Default::default()
+            })
+            .build()
+            .unwrap()
+            .connect(&format!("opc.tcp://localhost:{port}/e2e"))
+            .await
+            .unwrap();
+        let mut events = session.state_events();
+        cut.notify_waiters();
+        tokio::time::sleep(Duration::from_millis(delay)).await;
+        session.close().await.unwrap();
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        let mut closed = false;
+        while let Ok(event) = events.try_recv() {
+            assert!(!closed, "{event:?} after Closed ({delay} ms)");
+            closed = matches!(event, SessionEvent::Closed);
+        }
+        assert!(closed && !session.is_connected());
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(f.server.metrics().connections, 0);
+    relay.abort();
+    f.server.shutdown().await;
+}

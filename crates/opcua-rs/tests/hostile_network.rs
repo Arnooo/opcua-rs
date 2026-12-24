@@ -600,3 +600,56 @@ async fn data_types_are_bounded_in_size() {
     let n = requests.load(Ordering::SeqCst);
     assert!(n < 30, "{n} pages of 6 MB");
 }
+
+/// Issue 30: a subscription whose recreation failed stayed silent forever.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_recreation_is_tried_again() {
+    let created = Arc::new(AtomicU32::new(0));
+    let closed = Arc::new(AtomicU32::new(0));
+    let deleted = Arc::new(AtomicU32::new(0));
+    let (c, d) = (created.clone(), deleted.clone());
+    let session = scripted(move |r| match r {
+        // the second one, the first recreation, is refused
+        ServiceRequest::CreateSubscription(_) => Some(match c.fetch_add(1, Ordering::SeqCst) + 1 {
+            2 => ServiceResponse::fault(r.request_header(), StatusCode::BAD_TOO_MANY_SUBSCRIPTIONS),
+            id => CreateSubscriptionResponse {
+                subscription_id: id,
+                revised_publishing_interval: 1000.0,
+                revised_lifetime_count: 1000,
+                revised_max_keep_alive_count: 100,
+                ..Default::default()
+            }
+            .into(),
+        }),
+        ServiceRequest::Publish(_) if closed.fetch_add(1, Ordering::SeqCst) == 0 => {
+            let status = StatusChangeNotification {
+                status: StatusCode::BAD_TIMEOUT,
+                ..Default::default()
+            };
+            Some(publish(1, 1, vec![ExtensionObject::from_value(status)]))
+        }
+        ServiceRequest::DeleteSubscriptions(r) => {
+            let ids = r.subscription_ids.as_deref().unwrap_or_default();
+            d.fetch_add(ids.iter().sum(), Ordering::SeqCst);
+            None
+        }
+        _ => None,
+    })
+    .await;
+    let subscription = session.create_subscription(Default::default()).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while subscription.stats().recreated == 0 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(subscription.id(), 3);
+    assert_eq!(created.load(Ordering::SeqCst), 3);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(
+        deleted.load(Ordering::SeqCst),
+        1,
+        "the one the server may still have"
+    );
+}

@@ -219,6 +219,8 @@ pub(crate) struct MonitoredItem {
     /// State of an item with an aggregate filter: the samples go there, `queue` and `last_value`
     /// hold the results.
     pub aggregate: Option<Box<AggregateItem>>,
+    /// Dropped with the item: ends its watch (see [`WatchRegistration`](super::WatchRegistration)).
+    pub watch_alive: Option<tokio::sync::oneshot::Sender<()>>,
 }
 
 /// Notifications of one message.
@@ -350,8 +352,12 @@ impl MonitoredItem {
         }
     }
 
-    /// Queues the last value again (ResendData, initial value after re-enabling).
+    /// Queues the last value again (ResendData, transfer with initial values): for the reporting
+    /// items only (OPC 10000-5 §9.2).
     pub fn resend_last(&mut self) {
+        if self.mode != MonitoringMode::Reporting {
+            return;
+        }
         if let Some((dv, _)) = self.last_value.clone() {
             let ttr = self.timestamps;
             self.enqueue(filter_timestamps(dv, ttr));
@@ -421,6 +427,11 @@ impl MonitoredItem {
     /// `true` when values or events are waiting.
     pub fn has_queued(&self) -> bool {
         !self.queue.is_empty() || self.event.as_ref().is_some_and(|e| !e.is_empty())
+    }
+
+    /// Number of values and events in the queue.
+    pub fn queued(&self) -> usize {
+        self.queue.len() + self.event.as_ref().map_or(0, |e| e.len())
     }
 
     /// Drops the queued values and events (disabled item).
@@ -512,6 +523,7 @@ mod tests {
             links: Vec::new(),
             event: None,
             aggregate: None,
+            watch_alive: None,
         }
     }
 

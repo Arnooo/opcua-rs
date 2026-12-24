@@ -57,6 +57,8 @@ pub(crate) struct ServerInner {
     pub throttle: LoginThrottle,
     /// Concurrent user token decryptions / password verifications (CPU and memory bound).
     pub auth_permits: Semaphore,
+    /// Signatures of CreateSession running at once.
+    pub sign_permits: Semaphore,
     pub env: Arc<SubscriptionEnv>,
     pub next_subscription_id: AtomicU32,
     pub next_session_id: AtomicU32,
@@ -494,6 +496,7 @@ impl Server {
             sessions: SessionManager::default(),
             metrics,
             throttle: LoginThrottle::default(),
+            sign_permits: Semaphore::new(std::thread::available_parallelism().map_or(1, usize::from)),
             auth_permits: Semaphore::new(
                 std::thread::available_parallelism()
                     .map_or(2, std::num::NonZeroUsize::get)
@@ -727,6 +730,11 @@ impl ServerHandle {
         {
             tracing::warn!("connection tasks still running after shutdown");
         }
+        // created by the requests that were being processed
+        for session in inner.sessions.drain() {
+            inner.metrics.sessions.fetch_sub(1, Ordering::Relaxed);
+            inner.session_closed(&session, StatusCode::BAD_SHUTDOWN).await;
+        }
         tracing::info!("OPC UA server stopped");
     }
 }
@@ -738,12 +746,20 @@ impl Drop for ServerHandle {
             self.inner.shutdown.cancel();
             acceptor.abort();
             housekeeping.abort();
+            for session in self.inner.sessions.drain() {
+                self.inner.metrics.sessions.fetch_sub(1, Ordering::Relaxed);
+                session.subscriptions.stop_all(&self.inner.env);
+            }
         }
     }
 }
 
+/// Refused connections told why at the same time: each one keeps its socket until the peer reads.
+const MAX_REFUSALS: usize = 32;
+
 async fn accept_loop(inner: Arc<ServerInner>, listener: TcpListener, tracker: TaskTracker) {
     let permits = Arc::new(Semaphore::new(inner.config.limits.max_connections.max(1)));
+    let refusals = Arc::new(Semaphore::new(MAX_REFUSALS));
     loop {
         let accepted = tokio::select! {
             _ = inner.shutdown.cancelled() => break,
@@ -759,11 +775,17 @@ async fn accept_loop(inner: Arc<ServerInner>, listener: TcpListener, tracker: Ta
                 match permits.clone().try_acquire_owned() {
                     Ok(permit) => {
                         let span = tracing::info_span!("connection", %remote);
-                        tracker.spawn(connection(inner.clone(), stream, remote, permit).instrument(span));
+                        tracker.spawn(
+                            connection(inner.clone(), tracker.clone(), stream, remote, permit)
+                                .instrument(span),
+                        );
                     }
                     Err(_) => {
                         inner.metrics.rejected_connections.fetch_add(1, Ordering::Relaxed);
                         tracing::warn!(%remote, "connection refused: too many connections");
+                        let Ok(permit) = refusals.clone().try_acquire_owned() else {
+                            continue; // closed without explanation
+                        };
                         tracker.spawn(async move {
                             let mut stream = stream;
                             opcua_rs_transport::send_error_and_close(
@@ -772,6 +794,7 @@ async fn accept_loop(inner: Arc<ServerInner>, listener: TcpListener, tracker: Ta
                                 "too many connections",
                             )
                             .await;
+                            drop(permit);
                         });
                     }
                 }
@@ -795,6 +818,7 @@ pub(crate) struct Connection {
 
 async fn connection(
     inner: Arc<ServerInner>,
+    tracker: TaskTracker,
     stream: TcpStream,
     remote: SocketAddr,
     _permit: OwnedSemaphorePermit,
@@ -843,12 +867,16 @@ async fn connection(
                     break;
                 }
                 Some(Ok(request)) => {
-                    let Ok(permit) = in_flight.clone().acquire_owned().await else {
+                    let permit = tokio::select! {
+                        _ = inner.shutdown.cancelled() => break,
+                        p = in_flight.clone().acquire_owned() => p,
+                    };
+                    let Ok(permit) = permit else {
                         break;
                     };
                     let inner = inner.clone();
                     let conn = conn.clone();
-                    tokio::spawn(
+                    tracker.spawn(
                         async move {
                             services::handle(inner, conn, request.request_id, request.request).await;
                             // held until the response was handed to the writer (A-02)

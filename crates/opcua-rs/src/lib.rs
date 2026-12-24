@@ -20,11 +20,12 @@
 //! * `server` (default): [`server`] and [`address_space`];
 //! * `client` (default): [`client`].
 //!
-//! A client-only build: `opcua-rs = { version = "0.1", default-features = false, features = ["client"] }`.
+//! A client-only build: `opcua-rs = { ..., default-features = false, features = ["client"] }`.
 //!
 //! # Quick start: server
 //!
-//! ```no_run
+#![cfg_attr(feature = "server", doc = "```no_run")]
+#![cfg_attr(not(feature = "server"), doc = "```ignore")]
 //! use opcua_rs::prelude::*;
 //!
 //! #[tokio::main]
@@ -75,7 +76,8 @@
 //!
 //! # Quick start: client
 //!
-//! ```no_run
+#![cfg_attr(feature = "client", doc = "```no_run")]
+#![cfg_attr(not(feature = "client"), doc = "```ignore")]
 //! use std::time::Duration;
 //! use opcua_rs::prelude::*;
 //!
@@ -141,7 +143,19 @@
 //!
 //! No `unsafe` code in any crate; bounded decoders; aws-lc-rs cryptography. See the
 //! repository `SECURITY.md` and `docs/API-server.md` for the security defaults.
-
+//!
+#![cfg_attr(
+    not(feature = "server"),
+    doc = " [`server`]: https://github.com/Arnooo/opcua-rs"
+)]
+#![cfg_attr(
+    not(feature = "server"),
+    doc = " [`address_space`]: https://github.com/Arnooo/opcua-rs"
+)]
+#![cfg_attr(
+    not(feature = "client"),
+    doc = " [`client`]: https://github.com/Arnooo/opcua-rs"
+)]
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 

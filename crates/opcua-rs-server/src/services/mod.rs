@@ -146,7 +146,7 @@ async fn dispatch(
         ServiceRequest::CreateSession(r) if !discovery::accepts_sessions(inner) => {
             return Some(fault(&r.request_header, StatusCode::BAD_SERVICE_UNSUPPORTED));
         }
-        ServiceRequest::CreateSession(r) => return Some(session::create_session(inner, conn, *r)),
+        ServiceRequest::CreateSession(r) => return Some(session::create_session(inner, conn, *r).await),
         ServiceRequest::ActivateSession(r) => return Some(session::activate_session(inner, conn, *r).await),
         ServiceRequest::CloseSession(r) => return Some(session::close_session(inner, conn, &r).await),
         _ => {}
@@ -188,7 +188,7 @@ async fn service_request(
     memory: &mut ResponseMemory,
 ) -> Option<ServiceResponse> {
     let response = match request {
-        ServiceRequest::Cancel(r) => session::cancel(&r),
+        ServiceRequest::Cancel(r) => session::cancel(session, &r),
         ServiceRequest::Read(r) => attribute::read(inner, session, &r, memory),
         ServiceRequest::Write(r) => attribute::write(inner, session, &r),
         ServiceRequest::Browse(r) => view::browse(inner, session, &r, memory),

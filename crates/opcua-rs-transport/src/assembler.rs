@@ -54,7 +54,15 @@ pub struct ChunkAssembler {
     limits: AssemblerLimits,
     partial: HashMap<u32, Partial>,
     buffered: usize,
+    /// Number of buffered chunks.
+    chunks: usize,
 }
+
+/// Memory of a buffered chunk besides its content. Without limit on the number of chunks, empty ones
+/// would otherwise take memory without end.
+const CHUNK_OVERHEAD: usize = 64;
+/// Overhead always allowed, whatever the limit of the content.
+const MIN_OVERHEAD: usize = 64 * 1024;
 
 impl ChunkAssembler {
     /// Creates an assembler.
@@ -63,6 +71,7 @@ impl ChunkAssembler {
             limits,
             partial: HashMap::new(),
             buffered: 0,
+            chunks: 0,
         }
     }
 
@@ -133,6 +142,7 @@ impl ChunkAssembler {
                     return Ok(Some(body));
                 };
                 self.buffered = self.buffered.saturating_sub(p.size);
+                self.chunks = self.chunks.saturating_sub(p.chunks.len());
                 let mut out = BytesMut::with_capacity(new_size);
                 for c in &p.chunks {
                     out.extend_from_slice(c);
@@ -153,6 +163,12 @@ impl ChunkAssembler {
                         "too many bytes buffered for chunked messages".into(),
                     ));
                 }
+                let overhead = self.chunks.saturating_add(1).saturating_mul(CHUNK_OVERHEAD);
+                if overhead > max_buffered.max(MIN_OVERHEAD) {
+                    self.abort(request_id);
+                    return Err(Self::too_large("too many small chunks buffered".into()));
+                }
+                self.chunks += 1;
                 self.buffered += body.len();
                 let p = self.partial.entry(request_id).or_default();
                 p.size = new_size;
@@ -167,6 +183,7 @@ impl ChunkAssembler {
         match self.partial.remove(&request_id) {
             Some(p) => {
                 self.buffered = self.buffered.saturating_sub(p.size);
+                self.chunks = self.chunks.saturating_sub(p.chunks.len());
                 true
             }
             None => false,
@@ -187,6 +204,7 @@ impl ChunkAssembler {
     pub fn clear(&mut self) {
         self.partial.clear();
         self.buffered = 0;
+        self.chunks = 0;
     }
 }
 
@@ -215,6 +233,20 @@ mod tests {
         );
         assert_eq!(a.pending(), 0);
         assert_eq!(a.buffered_bytes(), 0);
+    }
+
+    /// Issue 15: chunks without content were not limited when `max_chunk_count` is 0.
+    #[test]
+    fn empty_chunks_are_limited() {
+        let mut a = ChunkAssembler::new(AssemblerLimits {
+            max_chunk_count: 0,
+            max_message_size: 1 << 20,
+            max_buffered_bytes: 1 << 20,
+            ..AssemblerLimits::default()
+        });
+        let refused = (0..100_000).position(|_| a.push(1, ChunkType::Intermediate, b(b"")).is_err());
+        assert_eq!(refused, Some((1 << 20) / CHUNK_OVERHEAD));
+        assert_eq!((a.pending(), a.chunks), (0, 0));
     }
 
     #[test]

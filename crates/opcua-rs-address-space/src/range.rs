@@ -122,7 +122,13 @@ impl IndexRange {
                     return Err(StatusCode::BAD_INDEX_RANGE_NO_DATA);
                 }
                 let indices = flat_indices(&shape, dims)?;
-                if indices.len() != v.values.len() {
+                // the same shape, not only the same number of elements
+                let selected = dims.iter().map(|(lo, hi)| u64::from(*hi) - u64::from(*lo) + 1);
+                let given = shape_of(v);
+                if indices.len() != v.values.len()
+                    || given.len() != dims.len()
+                    || !selected.eq(given.iter().map(|n| u64::try_from(*n).unwrap_or(u64::MAX)))
+                {
                     return Err(StatusCode::BAD_INDEX_RANGE_INVALID);
                 }
                 let mut out = (**t).clone();
@@ -307,6 +313,26 @@ mod tests {
         clippy::indexing_slicing
     )]
     use super::*;
+
+    /// Issue 27: a value with the right number of elements in another shape.
+    #[test]
+    fn write_needs_the_shape_of_the_range() {
+        let matrix = |rows, columns| {
+            let values = ArrayValues::Int32(vec![7; (rows * columns) as usize]);
+            let array = VariantArray::with_dimensions(values, vec![rows, columns]).unwrap();
+            Variant::Array(Box::new(array))
+        };
+        let range = IndexRange::parse("0:1,0:1").unwrap().unwrap();
+        let target = matrix(3, 3);
+        assert!(range.write(&target, &matrix(2, 2)).is_ok());
+        let flat = Variant::Array(Box::new(VariantArray::new(ArrayValues::Int32(vec![7; 4]))));
+        for other in [matrix(1, 4), flat] {
+            assert_eq!(
+                range.write(&target, &other),
+                Err(StatusCode::BAD_INDEX_RANGE_INVALID)
+            );
+        }
+    }
 
     #[test]
     fn parse_ranges() {

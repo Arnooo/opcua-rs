@@ -545,3 +545,36 @@ fn type_method_organized_by_the_instance() {
         assert_eq!(r.err(), Some(StatusCode::BAD_USER_ACCESS_DENIED));
     }
 }
+
+/// Issues 12 and 27: values that do not have the type or the shape of the variable.
+#[test]
+fn check_value_type_and_shape() {
+    let s = AddressSpace::new_standard().unwrap();
+    let byte: NodeId = DataTypeId::Byte.into();
+    let int: NodeId = DataTypeId::Int32.into();
+    let range: NodeId = DataTypeId::Range.into();
+    let bytes = |n: usize| Variant::ByteString(ByteString::from(vec![0u8; n]));
+    let ints = |n: usize| Variant::Array(Box::new(VariantArray::new(ArrayValues::Int32(vec![0; n]))));
+    let structure = |eo: ExtensionObject| Variant::ExtensionObject(Box::new(eo));
+    let unknown = ExtensionObject {
+        type_id: NodeId::numeric(99, 999),
+        body: ExtensionObjectBody::Binary(vec![1, 2, 3].into()),
+    };
+    let ok = |t: &NodeId, rank, dims: Option<&[u32]>, v: &Variant| s.check_value(t, rank, dims, v).is_good();
+    assert!(!ok(&byte, -1, None, &bytes(3)));
+    assert!(ok(&byte, 1, None, &bytes(3)));
+    assert!(ok(&byte, 1, Some(&[3]), &bytes(3)));
+    assert!(!ok(&byte, 1, Some(&[2]), &bytes(3)));
+    assert!(ok(&DataTypeId::ByteString.into(), -1, None, &bytes(3)));
+    assert!(ok(&int, 0, Some(&[0]), &ints(100)));
+    assert!(!ok(&int, 0, Some(&[3, 3]), &ints(100)));
+    assert!(ok(
+        &range,
+        -1,
+        None,
+        &structure(ExtensionObject::from_value(Range::default()))
+    ));
+    assert!(!ok(&range, -1, None, &structure(ExtensionObject::null())));
+    assert!(!ok(&range, -1, None, &structure(unknown.clone())));
+    assert!(ok(&DataTypeId::Structure.into(), -1, None, &structure(unknown)));
+}

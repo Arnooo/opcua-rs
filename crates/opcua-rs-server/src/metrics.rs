@@ -51,9 +51,17 @@ impl Metrics {
         .then(|| self.diagnostics_enabled())
     }
 
-    pub fn subscription_created(&self) {
-        self.subscriptions.fetch_add(1, Ordering::Relaxed);
-        self.cumulated_subscriptions.fetch_add(1, Ordering::Relaxed);
+    /// Counts a new subscription, `false` when there are already `max` of them.
+    pub fn try_add_subscription(&self, max: usize) -> bool {
+        let mut added = false;
+        update(&self.subscriptions, |v| {
+            added = v < max;
+            v + usize::from(added)
+        });
+        if added {
+            self.cumulated_subscriptions.fetch_add(1, Ordering::Relaxed);
+        }
+        added
     }
 
     pub fn subscription_deleted(&self) {

@@ -30,6 +30,16 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - run: cargo test -p opcua-rs-nodesets --features all
+      # client only, server only, neither
+      - name: Single features
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          for features in "" client server; do
+            cargo clippy -p opcua-rs --all-targets --no-default-features --features "$features" -- -D warnings
+            cargo test -p opcua-rs --no-default-features --features "$features"
+            cargo doc -p opcua-rs --no-deps --no-default-features --features "$features"
+          done
       # mDNS, in a network namespace (allowed to unprivileged users first)
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - run: cargo clippy -p opcua-rs-discovery -p opcua-rs --all-targets --features opcua-rs-discovery/mdns,opcua-rs/discovery -- -D warnings

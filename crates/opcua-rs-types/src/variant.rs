@@ -499,6 +499,9 @@ impl VariantArray {
     /// Check that the dimensions (if any) match the number of elements.
     pub fn validate(&self) -> EncodingResult<()> {
         if let Some(dims) = &self.dimensions {
+            if dims.is_empty() {
+                return Err(EncodingError::InvalidData("an array has at least one dimension"));
+            }
             let product = dims
                 .iter()
                 .try_fold(1usize, |acc, &d| acc.checked_mul(usize::try_from(d).ok()?));

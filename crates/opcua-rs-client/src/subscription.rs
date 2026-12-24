@@ -436,6 +436,12 @@ pub(crate) struct SubscriptionState {
     stats: Mutex<SubscriptionStats>,
     last_message: Mutex<Instant>,
     timeout_reported: AtomicBool,
+    /// Session the subscription belongs to on the server.
+    session_id: Mutex<NodeId>,
+    /// The last recreation failed.
+    needs_recreation: AtomicBool,
+    /// One recreation at a time.
+    recreating: tokio::sync::Mutex<()>,
     /// Last recreation after a bad status.
     recreated_at: Mutex<Option<Instant>>,
     deleted: AtomicBool,
@@ -493,7 +499,9 @@ impl SubscriptionState {
         self.timeout_reported.store(false, Ordering::SeqCst);
     }
 
-    pub(crate) fn on_transferred(&self) {
+    pub(crate) fn on_transferred(&self, session_id: &NodeId) {
+        *self.session_id.lock() = session_id.clone();
+        self.needs_recreation.store(false, Ordering::SeqCst);
         self.stats.lock().transferred += 1;
         self.touch();
     }
@@ -569,11 +577,13 @@ impl SubscriptionState {
         status_changes
     }
 
+    /// Creates the items on the server, without those removed meanwhile. Results in the order of
+    /// `handles`, `None` for the items removed.
     async fn create_items(
         &self,
         session: &SessionInner,
         handles: &[u32],
-    ) -> ClientResult<Vec<MonitoredItemCreateResult>> {
+    ) -> ClientResult<Vec<Option<MonitoredItemCreateResult>>> {
         let requests: Vec<MonitoredItemCreateRequest> = {
             let items = self.items.lock();
             handles
@@ -581,9 +591,6 @@ impl SubscriptionState {
                 .filter_map(|h| items.get(h).map(|e| e.request.to_create_request(*h)))
                 .collect()
         };
-        if requests.len() != handles.len() {
-            return Err(ClientError::Closed);
-        }
         let mut results = Vec::with_capacity(handles.len());
         // stay below the usual server operation limits
         for chunk in requests.chunks(1000) {
@@ -608,18 +615,43 @@ impl SubscriptionState {
             }
             results.extend(rs);
         }
-        let mut items = self.items.lock();
-        for (h, r) in handles.iter().zip(&results) {
-            if let Some(e) = items.get_mut(h) {
-                e.server_id = r.monitored_item_id;
-                e.status = r.status_code;
+        let mut created: HashMap<u32, MonitoredItemCreateResult> = requests
+            .iter()
+            .map(|r| r.requested_parameters.client_handle)
+            .zip(results)
+            .collect();
+        let mut orphans = Vec::new();
+        {
+            let mut items = self.items.lock();
+            created.retain(|h, r| match items.get_mut(h) {
+                Some(e) => {
+                    e.server_id = r.monitored_item_id;
+                    e.status = r.status_code;
+                    true
+                }
+                None => {
+                    // removed while the server created it
+                    orphans.extend(r.status_code.is_good().then_some(r.monitored_item_id));
+                    false
+                }
+            });
+        }
+        if !orphans.is_empty() && !self.deleted.load(Ordering::SeqCst) {
+            let request = DeleteMonitoredItemsRequest {
+                subscription_id: self.id(),
+                monitored_item_ids: Some(orphans),
+                ..Default::default()
+            };
+            if let Err(e) = session.send(request.into(), true).await {
+                tracing::debug!(error = %e, "monitored items not deleted");
             }
         }
-        Ok(results)
+        Ok(handles.iter().map(|h| created.remove(h)).collect())
     }
 
     async fn create_on_server(&self, session: &SessionInner) -> ClientResult<()> {
         let o = *self.options.lock();
+        let session_id = session.session_id();
         let r = session
             .send(
                 CreateSubscriptionRequest {
@@ -639,6 +671,7 @@ impl SubscriptionState {
             return Err(ClientError::Status(StatusCode::BAD_UNKNOWN_RESPONSE));
         };
         self.id.store(r.subscription_id, Ordering::SeqCst);
+        *self.session_id.lock() = session_id;
         *self.revised.lock() = Revised {
             publishing_interval: r.revised_publishing_interval,
             lifetime_count: r.revised_lifetime_count,
@@ -650,18 +683,57 @@ impl SubscriptionState {
     }
 
     /// Recreates the subscription and all its monitored items (same client handles) on the
-    /// current session.
+    /// current session. After a failure, [`SessionInner::publish_loop`] tries again.
     pub(crate) async fn recreate(&self, session: &Arc<SessionInner>) -> ClientResult<()> {
+        let _one = self.recreating.lock().await;
+        self.recreate_locked(session).await
+    }
+
+    /// [`recreate`](Self::recreate) if the last one failed.
+    async fn recreate_failed(&self, session: &Arc<SessionInner>) -> ClientResult<()> {
+        let _one = self.recreating.lock().await;
+        if self.needs_recreation.load(Ordering::SeqCst) {
+            self.recreate_locked(session).await
+        } else {
+            Ok(())
+        }
+    }
+
+    async fn recreate_locked(&self, session: &Arc<SessionInner>) -> ClientResult<()> {
         if self.deleted.load(Ordering::SeqCst) {
             return Ok(());
         }
+        let again = self.needs_recreation.swap(true, Ordering::SeqCst);
         let old = self.id();
+        let old_session = self.session_id.lock().clone();
         self.create_on_server(session).await?;
+        let mut left = Vec::new();
+        if again && old_session == *self.session_id.lock() && old != self.id() {
+            // may have been created by the attempt that failed
+            left.push(old);
+        }
+        if self.deleted.load(Ordering::SeqCst) {
+            left.push(self.id());
+        }
+        if !left.is_empty() {
+            let request = DeleteSubscriptionsRequest {
+                subscription_ids: Some(left),
+                ..Default::default()
+            };
+            // the server may be slow: the notifications do not wait for it
+            let session = session.clone();
+            tokio::spawn(async move {
+                if let Err(e) = session.send(request.into(), false).await {
+                    tracing::debug!(error = %e, "previous subscription not deleted");
+                }
+            });
+        }
         let mut handles: Vec<u32> = self.items.lock().keys().copied().collect();
         handles.sort_unstable();
         if !handles.is_empty() {
             self.create_items(session, &handles).await?;
         }
+        self.needs_recreation.store(false, Ordering::SeqCst);
         self.stats.lock().recreated += 1;
         tracing::info!(
             old,
@@ -697,6 +769,9 @@ impl Subscription {
             stats: Mutex::new(SubscriptionStats::default()),
             last_message: Mutex::new(Instant::now()),
             timeout_reported: AtomicBool::new(false),
+            session_id: Mutex::new(NodeId::NULL),
+            needs_recreation: AtomicBool::new(false),
+            recreating: tokio::sync::Mutex::new(()),
             recreated_at: Mutex::new(None),
             deleted: AtomicBool::new(false),
         });
@@ -763,6 +838,9 @@ impl Subscription {
         let queue = ChangeQueue::new(self.session.inner().client.config.data_change_queue_size);
         let sinks = requests.iter().map(|_| Sink::Data(queue.clone())).collect();
         let (items, _) = self.create_items(requests, sinks).await?;
+        if self.nothing_to_wait_for(&items) {
+            queue.close();
+        }
         Ok(MonitoredItems {
             items,
             stream: DataChangeStream::new(queue),
@@ -784,6 +862,9 @@ impl Subscription {
             .collect::<Option<Vec<_>>>()
             .ok_or_else(|| ClientError::Config("monitor_events needs event filters".into()))?;
         let (items, results) = self.create_items(requests, sinks).await?;
+        if self.nothing_to_wait_for(&items) {
+            queue.close();
+        }
         let options = &self.session.inner().decoding;
         Ok(EventItems {
             items,
@@ -793,6 +874,11 @@ impl Subscription {
                 .collect(),
             queue,
         })
+    }
+
+    /// `true` when no item will ever feed the stream of `items`.
+    fn nothing_to_wait_for(&self, items: &[MonitoredItem]) -> bool {
+        items.iter().all(|i| i.status.is_bad()) || self.state.deleted.load(Ordering::SeqCst)
     }
 
     /// Server id of an item (it changes when the subscription is recreated).
@@ -826,7 +912,16 @@ impl Subscription {
                 );
             }
         }
-        let results = match self.state.create_items(inner, &handles).await {
+        let results = self
+            .state
+            .create_items(inner, &handles)
+            .await
+            .and_then(|results| {
+                // an item is missing when the subscription was deleted meanwhile
+                let all: Option<Vec<MonitoredItemCreateResult>> = results.into_iter().collect();
+                all.ok_or(ClientError::Closed)
+            });
+        let results = match results {
             Ok(r) => r,
             Err(e) => {
                 let mut items = self.state.items.lock();
@@ -983,7 +1078,9 @@ impl SessionInner {
             .max()
             .unwrap_or_default();
         let n = u32::try_from(self.client.config.max_publish_requests).unwrap_or(u32::MAX);
-        let hint = period.saturating_mul(n.saturating_add(1)) + self.request_timeout();
+        let hint = period
+            .saturating_mul(n.saturating_add(1))
+            .saturating_add(self.request_timeout());
         u32::try_from(hint.as_millis()).unwrap_or(u32::MAX)
     }
 
@@ -1033,7 +1130,10 @@ impl SessionInner {
                     }
                 }
                 _ = self.publish_wake.notified() => pause_until = None,
-                _ = tick.tick() => self.check_lifetimes(),
+                _ = tick.tick() => {
+                    self.check_lifetimes();
+                    self.retry_recreations().await;
+                }
             }
         }
     }
@@ -1180,6 +1280,18 @@ impl SessionInner {
         }
     }
 
+    /// Creates again the subscriptions whose recreation failed: they would stay silent otherwise.
+    async fn retry_recreations(self: &Arc<Self>) {
+        for s in self.active_subscriptions() {
+            if self.is_connected()
+                && s.needs_recreation.load(Ordering::SeqCst)
+                && let Err(e) = s.recreate_failed(self).await
+            {
+                tracing::warn!(error = %e, "cannot recreate the subscription");
+            }
+        }
+    }
+
     fn check_lifetimes(&self) {
         if !self.is_connected() {
             return;
@@ -1191,7 +1303,7 @@ impl SessionInner {
             }
             // keep-alives are expected every keep-alive period: no message during the whole
             // lifetime means the subscription expired on the server
-            if s.last_message.lock().elapsed() > lifetime + s.keep_alive_period()
+            if s.last_message.lock().elapsed() > lifetime.saturating_add(s.keep_alive_period())
                 && !s.timeout_reported.swap(true, Ordering::SeqCst)
             {
                 tracing::warn!(

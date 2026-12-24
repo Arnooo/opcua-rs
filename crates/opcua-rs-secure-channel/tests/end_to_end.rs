@@ -17,7 +17,10 @@ use common::*;
 use futures::StreamExt;
 use opcua_rs_secure_channel::*;
 use opcua_rs_transport::{ChunkType, ErrorMessage, HelloMessage, MessageHeader, MessageType, TcpCodec};
-use opcua_rs_types::{ByteString, DataValue, NodeId, RequestHeader, Variant, WriteRequest, WriteValue};
+use opcua_rs_types::{
+    ByteString, DataValue, NodeId, OpenSecureChannelRequest, RequestHeader, SecurityTokenRequestType,
+    ServiceRequest, Variant, WriteRequest, WriteValue,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_util::codec::FramedRead;
@@ -746,4 +749,135 @@ async fn a_client_that_does_not_read_is_closed() {
     .await
     .expect("close() waits for the client");
     assert!(sender.is_closed());
+}
+
+/// Issue 10: closing with an error took 5 s.
+#[tokio::test]
+async fn close_with_an_error_is_quick() {
+    let config = Arc::new(server_config(None));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let (_rx, tx) = accept(stream, config).await.unwrap().split();
+        let start = std::time::Instant::now();
+        tx.close(StatusCode::BAD_SHUTDOWN).await;
+        start.elapsed()
+    });
+    let cc = client_config(addr, SecurityPolicy::None, MessageSecurityMode::None, None, None);
+    let _channel = ClientChannel::connect(cc).await.unwrap();
+    assert!(server.await.unwrap() < Duration::from_secs(2));
+}
+
+/// OpenSecureChannel over None.
+fn raw_open(
+    channel_id: u32,
+    sequence_number: u32,
+    request_type: SecurityTokenRequestType,
+) -> bytes::BytesMut {
+    let request: ServiceRequest = OpenSecureChannelRequest {
+        request_header: RequestHeader::new(NodeId::NULL, sequence_number, 10_000),
+        request_type,
+        security_mode: opcua_rs_types::MessageSecurityMode::None,
+        requested_lifetime: 3_600_000,
+        ..Default::default()
+    }
+    .into();
+    let mut body = Vec::new();
+    request.encode_with_type_id(&mut body).unwrap();
+    let seal = chunk::AsymmetricSeal {
+        channel_id,
+        sequence_number,
+        request_id: sequence_number,
+        policy: SecurityPolicy::None,
+        sender_certificate: None,
+        sender_key: None,
+        receiver_certificate: None,
+    };
+    chunk::seal_asymmetric(&seal, &body, 65536).unwrap()
+}
+
+async fn next_raw(stream: &mut TcpStream) -> Vec<u8> {
+    let mut message = vec![0u8; 8];
+    stream.read_exact(&mut message).await.unwrap();
+    let size = u32::from_le_bytes(message[4..8].try_into().unwrap()) as usize;
+    message.resize(size, 0);
+    stream.read_exact(&mut message[8..]).await.unwrap();
+    message
+}
+
+fn u32_at(message: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes(message[at..at + 4].try_into().unwrap())
+}
+
+/// Issue 17: after two renewals without message in between, the server still used the first token,
+/// which the client has forgotten.
+#[tokio::test]
+async fn two_renewals_in_a_row() {
+    let config = Arc::new(server_config(None));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut stream = TcpStream::connect(listener.local_addr().unwrap()).await.unwrap();
+    let (go, wait) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let (mut rx, tx) = accept(stream, config).await.unwrap().split();
+        let request = rx.recv().await.unwrap().unwrap();
+        wait.await.unwrap();
+        tx.send(request.request_id, respond(&request.request))
+            .await
+            .unwrap();
+        rx.recv().await
+    });
+    raw_hello(&mut stream).await;
+    stream
+        .write_all(&raw_open(0, 1, SecurityTokenRequestType::Issue))
+        .await
+        .unwrap();
+    let channel_id = u32_at(&next_raw(&mut stream).await, 8);
+    // a request with the first token (id 1), answered after the renewals
+    let mut body = bytes::BytesMut::zeroed(chunk::SYMMETRIC_HEADROOM);
+    read_request(1, 1).encode_with_type_id(&mut body).unwrap();
+    let info = chunk::ChunkInfo {
+        message_type: MessageType::Message,
+        chunk_type: ChunkType::Final,
+        channel_id,
+        token_id: 1,
+        sequence_number: 2,
+        request_id: 2,
+    };
+    let keys = SecurityPolicy::None.derive_keys(&[], &[]);
+    chunk::seal_symmetric(
+        &mut body,
+        &info,
+        SecurityPolicy::None,
+        MessageSecurityMode::None,
+        &keys,
+    )
+    .unwrap();
+    stream.write_all(&body).await.unwrap();
+    for sequence_number in [3, 4] {
+        let renew = raw_open(channel_id, sequence_number, SecurityTokenRequestType::Renew);
+        stream.write_all(&renew).await.unwrap();
+        assert_eq!(&next_raw(&mut stream).await[..3], b"OPN");
+    }
+    go.send(()).unwrap();
+    let response = next_raw(&mut stream).await;
+    assert_eq!(&response[..3], b"MSG");
+    assert_eq!(u32_at(&response, 12), 2, "token of the response");
+    drop(stream);
+    server.await.unwrap();
+}
+
+/// Issue 31: a channel being opened has no id yet.
+#[tokio::test]
+async fn first_open_with_a_channel_id_is_refused() {
+    let server = start_server(server_config(None)).await;
+    let mut stream = TcpStream::connect(server.addr).await.unwrap();
+    raw_hello(&mut stream).await;
+    stream
+        .write_all(&raw_open(7, 1, SecurityTokenRequestType::Issue))
+        .await
+        .unwrap();
+    let error = read_err(&mut stream).await;
+    assert_eq!(error.error, StatusCode::BAD_SECURE_CHANNEL_ID_INVALID);
 }

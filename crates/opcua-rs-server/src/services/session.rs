@@ -64,7 +64,7 @@ fn signature_algorithm(policy: SecurityPolicy) -> UaString {
 }
 
 /// CreateSession.
-pub(crate) fn create_session(
+pub(crate) async fn create_session(
     inner: &ServerInner,
     conn: &Connection,
     r: CreateSessionRequest,
@@ -108,7 +108,16 @@ pub(crate) fn create_session(
         };
         let mut data = cert.as_der().to_vec();
         data.extend_from_slice(r.client_nonce.as_bytes());
-        match policy.asymmetric_sign(&own.key, &data) {
+        // a private key operation takes about 1 ms (RSA 2048): not on the threads of the runtime, and
+        // not more at once than there are CPUs
+        let signed = {
+            let Ok(_permit) = inner.sign_permits.acquire().await else {
+                return fault(h, StatusCode::BAD_INTERNAL_ERROR);
+            };
+            let key = own.key.clone();
+            blocking(move || policy.asymmetric_sign(&key, &data)).await
+        };
+        match signed.and_then(|s| s.map_err(|_| StatusCode::BAD_SECURITY_CHECKS_FAILED)) {
             Ok(sig) => SignatureData {
                 algorithm: signature_algorithm(policy),
                 signature: ByteString::from(sig),
@@ -177,6 +186,9 @@ pub(crate) fn create_session(
             user_history: Vec::new(),
         },
     ));
+    if inner.shutdown.is_cancelled() {
+        return fault(h, StatusCode::BAD_SERVER_HALTED);
+    }
     match inner
         .sessions
         .insert(session.clone(), inner.config.limits.max_sessions)
@@ -466,8 +478,6 @@ async fn identify(
         if sec.is_none() {
             return Err(StatusCode::BAD_IDENTITY_TOKEN_REJECTED);
         }
-        let cert = Certificate::from_der(t.certificate_data.as_bytes())
-            .map_err(|_| StatusCode::BAD_IDENTITY_TOKEN_INVALID)?;
         let own = conn
             .security
             .identities
@@ -478,23 +488,40 @@ async fn identify(
         }
         let mut data = own.certificate.as_der().to_vec();
         data.extend_from_slice(server_nonce);
-        sec.asymmetric_verify(&cert, &data, user_token_signature.signature.as_bytes())
-            .map_err(|_| StatusCode::BAD_USER_SIGNATURE_INVALID)?;
-        let thumbprint = cert.thumbprint();
-        let subject = cert.subject().to_string();
+        let signature = user_token_signature.signature.clone();
         let ip = info.remote_addr.map(|a| a.ip());
-        let result = blocking(move || {
-            let user = authenticator.authenticate_certificate(&cert)?;
-            let roles = authenticator.roles(&user);
-            Ok::<_, StatusCode>((user, roles))
-        });
-        return match result.await? {
-            Ok((user, roles)) => Ok(Authenticated {
-                identity: SessionIdentity::Certificate(user, thumbprint),
-                subject: Some(subject),
-                roles,
-            }),
+        let delay = inner.throttle.delay(ip);
+        if !delay.is_zero() {
+            tokio::time::sleep(delay).await;
+        }
+        let result = {
+            let _permit = inner
+                .auth_permits
+                .acquire()
+                .await
+                .map_err(|_| StatusCode::BAD_INTERNAL_ERROR)?;
+            blocking(move || {
+                let cert = Certificate::from_der(t.certificate_data.as_bytes())
+                    .map_err(|_| StatusCode::BAD_IDENTITY_TOKEN_INVALID)?;
+                sec.asymmetric_verify(&cert, &data, signature.as_bytes())
+                    .map_err(|_| StatusCode::BAD_USER_SIGNATURE_INVALID)?;
+                let user = authenticator.authenticate_certificate(&cert)?;
+                let roles = authenticator.roles(&user);
+                Ok::<_, StatusCode>(Authenticated {
+                    identity: SessionIdentity::Certificate(user, cert.thumbprint()),
+                    subject: Some(cert.subject().to_string()),
+                    roles,
+                })
+            })
+            .await?
+        };
+        return match result {
+            Ok(authenticated) => {
+                inner.throttle.success(ip);
+                Ok(authenticated)
+            }
             Err(status) => {
+                inner.throttle.failure(ip);
                 inner.metrics.failed_logins.fetch_add(1, Ordering::Relaxed);
                 tracing::warn!(remote = ?ip, %status, "X.509 user certificate refused");
                 Err(if status.is_bad() {
@@ -719,11 +746,16 @@ pub(crate) async fn close_session(
     .into()
 }
 
-/// Cancel: requests are not cancellable (they complete quickly); answers `cancelCount = 0`.
-pub(crate) fn cancel(r: &CancelRequest) -> ServiceResponse {
+/// Cancel: of the waiting Publish requests. The other requests complete quickly.
+pub(crate) fn cancel(session: &Session, r: &CancelRequest) -> ServiceResponse {
+    let cancelled = session.subscriptions.queue.cancel(r.request_handle);
+    let cancel_count = u32::try_from(cancelled.len()).unwrap_or(u32::MAX);
+    for p in cancelled {
+        tokio::spawn(p.fail(StatusCode::BAD_REQUEST_CANCELLED_BY_CLIENT));
+    }
     CancelResponse {
         response_header: ResponseHeader::new(&r.request_header, StatusCode::GOOD),
-        cancel_count: 0,
+        cancel_count,
     }
     .into()
 }

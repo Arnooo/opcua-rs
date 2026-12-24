@@ -244,6 +244,7 @@ impl ResponseSender {
             WriterCommand::Error {
                 status,
                 reason: "closed by the server".into(),
+                done: Some(done_tx),
             }
         };
         // a peer that does not read keeps the queue of the writer full: the time to queue the
@@ -509,6 +510,12 @@ async fn open_first<R: AsyncRead + Unpin>(
     {
         return Err(protocol_error("expected an OpenSecureChannel request"));
     }
+    if chunk.secure_channel_id() != Some(0) {
+        return Err(status(
+            StatusCode::BAD_SECURE_CHANNEL_ID_INVALID,
+            "the channel id of an Issue request must be 0",
+        ));
+    }
     let (header, header_len) =
         AsymmetricSecurityHeader::decode(chunk.data.get(SECURE_MESSAGE_HEADER_SIZE..).unwrap_or_default())?;
     let policy = SecurityPolicy::from_uri(&header.security_policy_uri).ok_or_else(|| {
@@ -651,7 +658,11 @@ impl<S: AsyncRead + Send + 'static> ServerReader<S> {
         let result = self.read_loop().await;
         let cmd = match &result {
             Err(e) => match reportable(e) {
-                Some((status, reason)) => WriterCommand::Error { status, reason },
+                Some((status, reason)) => WriterCommand::Error {
+                    status,
+                    reason,
+                    done: None,
+                },
                 None => WriterCommand::Close { done: None },
             },
             Ok(()) => WriterCommand::Close { done: None },
@@ -932,6 +943,11 @@ impl<S: AsyncRead + Send + 'static> ServerReader<S> {
         };
         let revised = self.config.revise_lifetime(request.requested_lifetime);
         let (server_nonce, recv_keys, send_keys) = server_keys(self.policy, self.mode, &client_nonce)?;
+        // renewed again before the client used the last token: it has forgotten the one before, which
+        // must not be used to send any more
+        if self.pending_send.is_some() {
+            self.activate_new_token().await?;
+        }
         let old = std::mem::replace(&mut self.current, RecvToken::new(token_id, recv_keys, revised));
         self.previous = Some(old);
         self.pending_send = Some((token_id, send_keys));

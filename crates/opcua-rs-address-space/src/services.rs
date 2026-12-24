@@ -122,6 +122,12 @@ impl AddressSpace {
         }
     }
 
+    fn has_encoding(&self, data_type: &NodeId) -> bool {
+        self.nodes
+            .get(data_type)
+            .is_some_and(|n| n.forward_targets(ids::HAS_ENCODING).next().is_some())
+    }
+
     fn element_type_ok(&self, expected: Expected, data_type: &NodeId, value: &Variant) -> bool {
         let t = value.type_id();
         match expected {
@@ -138,7 +144,7 @@ impl AddressSpace {
             Expected::Exact(e) => {
                 e == t
                     // a ByteString may be written to a Byte array (Part 4 §7.20 note)
-                    || (e == VariantTypeId::Byte && t == VariantTypeId::ByteString)
+                    || (e == VariantTypeId::Byte && matches!(value, Variant::ByteString(_)))
             }
             Expected::Structure => {
                 if t != VariantTypeId::ExtensionObject {
@@ -147,7 +153,12 @@ impl AddressSpace {
                 let check =
                     |eo: &opcua_rs_types::ExtensionObject| match self.data_type_of_encoding(&eo.type_id) {
                         Some(dt) => self.is_subtype_of(dt, data_type),
-                        None => true, // unknown encoding: cannot check
+                        // unknown encoding: accepted only when there is nothing to compare it with, an
+                        // abstract Structure or a data type without encoding node
+                        None => {
+                            *data_type == ids::STRUCTURE
+                                || (!eo.type_id.is_null() && !self.has_encoding(data_type))
+                        }
                     };
                 match value {
                     Variant::ExtensionObject(eo) => check(eo),
@@ -187,7 +198,7 @@ impl AddressSpace {
         let rank_ok = match value_rank {
             -3 => rank == -1 || rank == 1,
             -2 => true,
-            -1 => rank == -1,
+            -1 => rank == -1 && !is_bytestring_as_array,
             0 => rank >= 1 || is_bytestring_as_array,
             n => rank == n || (n == 1 && is_bytestring_as_array),
         };
@@ -197,15 +208,17 @@ impl AddressSpace {
         if !self.element_type_ok(expected, data_type, value) {
             return StatusCode::BAD_TYPE_MISMATCH;
         }
-        if let (Some(dims), Variant::Array(a)) = (array_dimensions, value) {
-            let actual: Vec<u32> = match &a.dimensions {
-                Some(d) => d.clone(),
-                None => vec![u32::try_from(a.values.len()).unwrap_or(u32::MAX)],
-            };
-            if dims.len() == actual.len() && dims.iter().zip(&actual).any(|(max, got)| *max != 0 && got > max)
-            {
-                return StatusCode::BAD_TYPE_MISMATCH;
-            }
+        let length = |n: usize| vec![u32::try_from(n).unwrap_or(u32::MAX)];
+        let actual = match value {
+            Variant::Array(a) => Some(a.dimensions.clone().unwrap_or_else(|| length(a.values.len()))),
+            Variant::ByteString(b) if is_bytestring_as_array => Some(length(b.as_bytes().len())),
+            _ => None,
+        };
+        if let (Some(dims), Some(actual)) = (array_dimensions.filter(|d| !d.is_empty()), actual)
+            && (dims.len() != actual.len()
+                || dims.iter().zip(&actual).any(|(max, got)| *max != 0 && got > max))
+        {
+            return StatusCode::BAD_TYPE_MISMATCH;
         }
         StatusCode::GOOD
     }
@@ -706,6 +719,11 @@ impl AddressSpace {
                 opcua_rs_types::ArrayValues::UInt32(d) => t.array_dimensions = Some(d.clone()),
                 _ => return mismatch,
             },
+            (A::ArrayDimensions, NodeKind::VariableType(t), Variant::Array(a)) => match &a.values {
+                opcua_rs_types::ArrayValues::UInt32(d) => t.array_dimensions = Some(d.clone()),
+                _ => return mismatch,
+            },
+            (A::AccessLevelEx | A::DataTypeDefinition, ..) => return StatusCode::BAD_WRITE_NOT_SUPPORTED,
             (A::Executable, NodeKind::Method(m), Variant::Boolean(b)) => m.executable = *b,
             (A::UserExecutable, NodeKind::Method(m), Variant::Boolean(b)) => m.user_executable = *b,
             (_, _, _) => {
