@@ -695,7 +695,16 @@ impl JsonEncode for QualifiedName {
         let ns = self.namespace_index;
         if enc.encoding().is_105() {
             let s = if ns == 0 {
-                name.to_owned()
+                // A name that itself looks like a prefixed one ("5:Pump") needs the explicit index.
+                let ambiguous = match split_nsu(name) {
+                    Some((uri, _)) => enc.context().namespace_index(&uri).is_some(),
+                    None => name.parse::<QualifiedName>().ok().as_ref() != Some(self),
+                };
+                if ambiguous && !name.is_empty() {
+                    format!("0:{name}")
+                } else {
+                    name.to_owned()
+                }
             } else {
                 match enc.context().namespace_uri(ns) {
                     Some(uri) if uri != OPC_UA_NAMESPACE_URI => format!("nsu={};{name}", encode_uri(uri)),

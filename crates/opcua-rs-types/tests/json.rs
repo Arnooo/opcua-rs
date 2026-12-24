@@ -87,6 +87,25 @@ fn numbers_and_dates() {
 }
 
 #[test]
+fn qualified_names_that_look_prefixed_survive_a_json_cycle() {
+    for (name, json) in [
+        ("5:Pump", r#""0:5:Pump""#),
+        ("99952:41.1", r#""0:99952:41.1""#),
+        ("nsu=urn:a;Pump", r#""0:nsu=urn:a;Pump""#),
+        ("nsu=urn:unknown;Pump", r#""nsu=urn:unknown;Pump""#),
+        ("a:b", r#""a:b""#),
+        (":b", r#"":b""#),
+        ("Pump", r#""Pump""#),
+    ] {
+        let q = QualifiedName::new(0, name);
+        for e in [JsonEncoding::Compact, JsonEncoding::Verbose] {
+            assert_eq!(enc(&q, e), json);
+        }
+        assert_eq!(dec::<QualifiedName>(json).unwrap(), q);
+    }
+}
+
+#[test]
 fn node_ids_and_names() {
     let id = NodeId::string(2, "x;y");
     assert_eq!(enc(&id, JsonEncoding::Compact), r#""nsu=urn:b%3Bc;s=x;y""#);

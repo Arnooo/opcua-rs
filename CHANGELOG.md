@@ -35,6 +35,7 @@ All notable changes to this project are documented in this file. The format foll
   subscriptions, sequence numbers and ResendData ([#33]); shutdown waits for the requests being processed ([#21]).
 - Nodesets: subtypes of a structure with optional fields keep them (AutoID and Machine Vision were affected); out of
   range dates are refused ([#26]).
+- JSON: a QualifiedName of namespace 0 whose name looks prefixed (`5:Pump`) is read back unchanged.
 - Arrays with an empty list of dimensions are refused ([#18]); ArrayDimensions of a VariableType can be written
   ([#34]); the documentation and the examples build with a single feature ([#36]).
 
