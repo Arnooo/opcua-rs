@@ -881,3 +881,37 @@ async fn first_open_with_a_channel_id_is_refused() {
     let error = read_err(&mut stream).await;
     assert_eq!(error.error, StatusCode::BAD_SECURE_CHANNEL_ID_INVALID);
 }
+
+/// Issue 4: a certificate that is not trusted any more kept its channel, renewal after renewal.
+#[tokio::test]
+async fn renewal_checks_the_client_certificate_again() {
+    let (server_pki, client_pki) = trusted_pair(2048, 2048);
+    let mut config = server_config(Some(&server_pki));
+    config.min_token_lifetime = Duration::from_millis(1000);
+    config.max_token_lifetime = Duration::from_millis(2000);
+    let server = start_server(config).await;
+    let mut cc = client_config(
+        server.addr,
+        SecurityPolicy::Basic256Sha256,
+        MessageSecurityMode::SignAndEncrypt,
+        Some(&client_pki),
+        Some(&server_pki),
+    );
+    cc.requested_lifetime = Duration::from_secs(3600);
+    let channel = ClientChannel::connect(cc).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1800)).await;
+    channel.send(read_request(1, 1)).await.unwrap(); // renewed once
+    server_pki.manager.reject(&client_pki.cert).unwrap();
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while channel.is_connected() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let errors = server.channel_errors.lock().unwrap();
+    assert!(
+        errors.iter().any(|e| format!("{e:?}").contains("Untrusted")),
+        "{errors:?}"
+    );
+}

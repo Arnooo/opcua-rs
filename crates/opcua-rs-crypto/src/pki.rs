@@ -23,8 +23,8 @@ use std::time::{Duration, SystemTime};
 use aws_lc_rs::signature::UnparsedPublicKey;
 use parking_lot::{Mutex, RwLock};
 use rcgen::{
-    BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, Ia5String, IsCa,
-    KeyUsagePurpose, SanType, SerialNumber,
+    CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, Ia5String, IsCa, KeyUsagePurpose,
+    SanType, SerialNumber,
 };
 use x509_parser::prelude::FromDer;
 use x509_parser::revocation_list::CertificateRevocationList;
@@ -973,7 +973,9 @@ pub fn create_self_signed_certificate_for(
         *first = (*first & 0x7f) | 0x01;
     }
     cp.serial_number = Some(SerialNumber::from_slice(&serial));
-    cp.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
+    // Not a CA: with another stack, whoever trusts this certificate would trust the certificates its
+    // owner signs. keyCertSign is for its own signature.
+    cp.is_ca = IsCa::ExplicitNoCa;
     cp.key_usages = key_usages(key_type);
     cp.key_usages.push(KeyUsagePurpose::KeyCertSign);
     cp.extended_key_usages = EXTENDED_KEY_USAGES.to_vec();

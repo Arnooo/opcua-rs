@@ -883,6 +883,23 @@ impl<S: AsyncRead + Send + 'static> ServerReader<S> {
         }
     }
 
+    /// The client certificate may have expired, or been revoked or removed from the trust list since
+    /// the channel was opened: it is checked again at each renewal (OPC 10000-4 §5.5.2).
+    fn check_client_certificate(&self, sender: Option<&[u8]>) -> ChannelResult<()> {
+        let (Some(leaf), Some(pki)) = (&self.asym.remote_certificate, &self.config.certificate_manager)
+        else {
+            return Ok(()); // policy None: a secure channel is never opened without them
+        };
+        let chain = Certificate::chain_from_der(sender.unwrap_or_default())?;
+        let ctx = VerifyContext {
+            security_policy: Some(self.policy),
+            usage: Some(CertificateUsage::Client),
+            chain: chain.into_iter().skip(1).collect(),
+            ..Default::default()
+        };
+        Ok(pki.verify(leaf, &ctx)?)
+    }
+
     async fn on_renew(&mut self, chunk: Chunk) -> ChannelResult<()> {
         self.check_channel_id(&chunk)?;
         if chunk.header.chunk_type != ChunkType::Final {
@@ -937,6 +954,7 @@ impl<S: AsyncRead + Send + 'static> ServerReader<S> {
             ));
         }
         check_nonce(self.policy, &client_nonce)?;
+        self.check_client_certificate(header.sender_certificate.as_deref())?;
         let token_id = match self.current.id.wrapping_add(1) {
             0 => 1,
             id => id,
