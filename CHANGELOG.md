@@ -17,6 +17,10 @@ All notable changes to this project are documented in this file. The format foll
   structure for a concrete data type; ArrayDimensions and the shape of an index range are checked ([#12], [#27]).
 - PKI: with `auto_accept_unknown`, a certificate that is expired, revoked or of another application is no longer
   added to the trust list ([#13]).
+- Secure channel: the client certificate is checked again at each renewal: once revoked, expired or no longer
+  trusted, it cannot keep its channel ([#4]).
+- Self-signed application certificates are no longer CA certificates (`cA = FALSE`) ([#2]). The existing ones keep
+  working; create new ones if the other side uses another OPC UA stack.
 - Secure channel: expired tokens are refused by the client ([#16]), the channel id of the first
   OpenSecureChannel is checked ([#31]); empty chunks are limited even without limit on their number ([#15]).
 
@@ -34,6 +38,8 @@ All notable changes to this project are documented in this file. The format foll
 - Arrays with an empty list of dimensions are refused ([#18]); ArrayDimensions of a VariableType can be written
   ([#34]); the documentation and the examples build with a single feature ([#36]).
 
+[#2]: https://github.com/Arnooo/opcua-rs/issues/2
+[#4]: https://github.com/Arnooo/opcua-rs/issues/4
 [#8]: https://github.com/Arnooo/opcua-rs/issues/8
 [#10]: https://github.com/Arnooo/opcua-rs/issues/10
 [#11]: https://github.com/Arnooo/opcua-rs/issues/11
