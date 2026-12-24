@@ -14,8 +14,7 @@ You will get an answer within 7 days.
 - No `unsafe` code (`unsafe_code = "forbid"` for the whole workspace).
 - Every decoder is bounded: string / byte string / array lengths, nesting depth, message and
   chunk sizes and the estimated decoded memory of a message are limited and checked *before*
-  allocating. Encoding is not depth-limited: it only sees values that were decoded under
-  these limits or built by the application.
+  allocating. The depth of the encoded values is limited too.
 - Cryptography uses [aws-lc-rs](https://github.com/aws/aws-lc-rs) (constant-time RSA); the
   `rsa` crate (RUSTSEC-2023-0071), OpenSSL and `ring` are banned in `deny.toml`.
 - Private keys, derived channel keys and decrypted user passwords are held in zeroizing

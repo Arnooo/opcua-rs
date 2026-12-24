@@ -64,6 +64,18 @@ First published release. It covers most of node-opcua: see the feature matrix of
   `MonitoredItemRequest`, `MonitoredItem`, `SubscriptionStats`; `SecurityPolicy` has new variants.
 - Minimum supported Rust version: 1.88.
 
+### Security
+
+An independent audit of the whole 0.2 code found and fixed, before this release
+([docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md)):
+
+- Client: an attacker on the network could make `security_auto()` choose an endpoint without security, or
+  receive the password of a session that reconnects. With a client certificate, `security_auto()` now
+  fails on a server that only offers `None`; a session reconnects to the same application only, with at least
+  the same protection, and "trust on first use" applies to the first connection only.
+- PKI: a trusted application certificate can no longer sign other certificates; `pathLenConstraint` is checked.
+- Client, JSON and packet decoder: sizes chosen by a hostile peer are bounded.
+
 ### Known limitations
 
 - No condition branches: only the latest state of an alarm can be acknowledged.
