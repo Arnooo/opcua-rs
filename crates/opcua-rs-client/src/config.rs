@@ -280,7 +280,8 @@ impl ClientBuilder {
         self
     }
 
-    /// Pick the most secure endpoint offered by the server.
+    /// Pick the most secure endpoint offered by the server; with a client certificate
+    /// ([`pki_dir`](Self::pki_dir)), never one without security.
     pub fn security_auto(mut self) -> Self {
         self.config.security = SecurityChoice::Auto;
         self
@@ -318,7 +319,8 @@ impl ClientBuilder {
 
     /// Trust an unknown server certificate on first use (default `false`: an unknown
     /// certificate is copied to `rejected/` and the connection fails with
-    /// `BadCertificateUntrusted`).
+    /// `BadCertificateUntrusted`). It applies to [`Client::connect`](crate::Client::connect)
+    /// only: a session never reconnects to a server with an unknown certificate.
     pub fn trust_server_certificate_on_first_use(mut self, trust: bool) -> Self {
         self.config.trust_server_certificate_on_first_use = trust;
         self
@@ -356,7 +358,8 @@ impl ClientBuilder {
         self
     }
 
-    /// Capacity of each data change stream (default 1024).
+    /// Capacity of each data change stream (default 1024); a stream also keeps 64 MiB of encoded
+    /// values at most.
     pub fn data_change_queue_size(mut self, n: usize) -> Self {
         self.config.data_change_queue_size = n.max(1);
         self

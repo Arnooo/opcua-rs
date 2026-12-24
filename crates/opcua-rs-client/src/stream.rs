@@ -13,7 +13,7 @@ use std::task::{Context, Poll};
 
 use futures::Stream;
 use futures::task::AtomicWaker;
-use opcua_rs_types::DataValue;
+use opcua_rs_types::{BinaryEncode, DataValue};
 use parking_lot::Mutex;
 
 /// Client handle of a monitored item (unique within a session, stable across
@@ -38,10 +38,24 @@ pub struct DataChange {
     pub overflow: bool,
 }
 
+/// Encoded size of the values kept in a stream at most: their number is limited, but one value may
+/// be as large as a message.
+pub(crate) const MAX_QUEUED_BYTES: usize = 64 * 1024 * 1024;
+
 #[derive(Debug, Default)]
 struct Inner {
-    items: VecDeque<DataChange>,
+    /// The changes and their encoded sizes.
+    items: VecDeque<(usize, DataChange)>,
+    bytes: usize,
     closed: bool,
+}
+
+impl Inner {
+    fn pop(&mut self) -> Option<DataChange> {
+        let (size, change) = self.items.pop_front()?;
+        self.bytes = self.bytes.saturating_sub(size);
+        Some(change)
+    }
 }
 
 /// Shared queue between the publish engine (producer) and a [`DataChangeStream`].
@@ -70,20 +84,27 @@ impl ChangeQueue {
             if inner.closed {
                 return;
             }
+            let size = value.byte_len();
             let mut overflow = false;
-            if inner.items.len() >= self.capacity {
-                inner.items.pop_front();
+            while inner.items.len() >= self.capacity
+                || inner.bytes.saturating_add(size) > MAX_QUEUED_BYTES && !inner.items.is_empty()
+            {
+                inner.pop();
                 self.dropped.fetch_add(1, Ordering::Relaxed);
                 match inner.items.front_mut() {
-                    Some(front) => front.overflow = true,
+                    Some((_, front)) => front.overflow = true,
                     None => overflow = true,
                 }
             }
-            inner.items.push_back(DataChange {
-                item,
-                value,
-                overflow,
-            });
+            inner.bytes += size;
+            inner.items.push_back((
+                size,
+                DataChange {
+                    item,
+                    value,
+                    overflow,
+                },
+            ));
         }
         self.waker.wake();
     }
@@ -104,7 +125,7 @@ impl ChangeQueue {
 
     fn try_pop(&self) -> Option<Poll<Option<DataChange>>> {
         let mut inner = self.inner.lock();
-        match inner.items.pop_front() {
+        match inner.pop() {
             Some(v) => Some(Poll::Ready(Some(v))),
             None if inner.closed => Some(Poll::Ready(None)),
             None => None,
@@ -120,6 +141,7 @@ impl ChangeQueue {
 /// [`Subscription::monitor`](crate::Subscription::monitor) call.
 ///
 /// Bounded ([`ClientBuilder::data_change_queue_size`](crate::ClientBuilder::data_change_queue_size)):
+/// and at most 64 MiB of encoded values:
 /// a lagging consumer loses the oldest values (see [`dropped`](Self::dropped)), the publish
 /// loop is never blocked. The stream keeps working across reconnections and ends (`None`)
 /// when the subscription is deleted, the items are removed or the session is closed.

@@ -9,7 +9,6 @@ use opcua_rs_crypto::{
 };
 use opcua_rs_secure_channel::{
     ChannelSecurity, ClientChannel, ClientChannelConfig, MessageSecurityMode, SecurityPolicy,
-    security_mode_to_wire,
 };
 use opcua_rs_transport::parse_endpoint_url;
 use opcua_rs_types::additional_header::{EcdhKey, ecdh_policy_uri_header, read_ecdh_key};
@@ -22,7 +21,7 @@ use opcua_rs_types::{
 use parking_lot::Mutex;
 
 use crate::config::{ClientBuilder, ClientConfig};
-use crate::endpoint::{endpoint_security, select_endpoint};
+use crate::endpoint::{endpoint_security, is_confirmed, mode_rank, select_endpoint};
 use crate::error::{ClientError, ClientResult};
 use crate::identity::{TokenContext, build_identity_token, client_signature, verify_server_signature};
 use crate::session::Session;
@@ -37,8 +36,11 @@ pub(crate) struct ClientInner {
     params: OwnCertificateParams,
     ecc: Mutex<Vec<OwnIdentity>>,
     next_handle: AtomicU32,
-    /// Application URI the server must have ([`Client::connect_with_discovery`]).
+    /// Application URI the server must have ([`Client::connect_with_discovery`], reconnections).
     server_uri: Option<String>,
+    /// Security of the session being reconnected: the new channel must be as protected, and
+    /// "first use" is over.
+    reconnected_mode: Option<MessageSecurityMode>,
 }
 
 /// OPC UA client (node-opcua `OPCUAClient`). Cheap to clone; create sessions with
@@ -160,6 +162,7 @@ impl Client {
                 ecc: Mutex::new(Vec::new()),
                 next_handle: AtomicU32::new(1),
                 server_uri: None,
+                reconnected_mode: None,
             }),
         })
     }
@@ -209,7 +212,7 @@ impl Client {
             }
         };
         Ok(Session::start(
-            self.inner.clone(),
+            Arc::new(self.inner.for_reconnections(&connected)),
             url.to_string(),
             connected,
             data,
@@ -228,6 +231,29 @@ impl ClientInner {
             ecc: Mutex::new(self.ecc.lock().clone()),
             next_handle: AtomicU32::new(1),
             server_uri: Some(server_uri.to_owned()),
+            reconnected_mode: self.reconnected_mode,
+        }
+    }
+
+    /// The same client, for the reconnections of a session opened on `c`: to the same application
+    /// (as far as something proves its identity), with the same protection at least, and without
+    /// trusting an unknown certificate.
+    fn for_reconnections(&self, c: &ConnectedChannel) -> Self {
+        let uri = c.endpoint.server.application_uri.as_str();
+        let proven = !c.policy.is_none()
+            || self.config.identity.token_type() != opcua_rs_types::UserTokenType::Anonymous;
+        Self {
+            config: self.config.clone(),
+            pki: self.pki.clone(),
+            own: self.own.clone(),
+            params: self.params.clone(),
+            ecc: Mutex::new(self.ecc.lock().clone()),
+            next_handle: AtomicU32::new(self.next_handle.load(Ordering::Relaxed)),
+            server_uri: self
+                .server_uri
+                .clone()
+                .or_else(|| (proven && !uri.is_empty()).then(|| uri.to_owned())),
+            reconnected_mode: Some(c.mode),
         }
     }
 
@@ -338,7 +364,8 @@ impl ClientInner {
             Ok(()) => Ok(()),
             Err(e)
                 if e.status_code_name() == "BadCertificateUntrusted"
-                    && self.config.trust_server_certificate_on_first_use =>
+                    && self.config.trust_server_certificate_on_first_use
+                    && self.reconnected_mode.is_none() =>
             {
                 tracing::warn!(
                     thumbprint = %cert.thumbprint_hex(),
@@ -346,7 +373,11 @@ impl ClientInner {
                     "trusting the server certificate on first use"
                 );
                 pki.trust(cert)?;
-                pki.verify(cert, &ctx)?;
+                if let Err(e) = pki.verify(cert, &ctx) {
+                    // refused for another reason: it must not stay trusted
+                    pki.reject(cert)?;
+                    return Err(e.into());
+                }
                 Ok(())
             }
             Err(e) => {
@@ -373,6 +404,16 @@ impl ClientInner {
         )?;
         let (policy, mode) = endpoint_security(&endpoint)
             .ok_or(ClientError::Status(StatusCode::BAD_SECURITY_POLICY_REJECTED))?;
+        if self
+            .reconnected_mode
+            .is_some_and(|m| mode_rank(mode) < mode_rank(m))
+        {
+            tracing::warn!(
+                ?mode,
+                "the server now offers less protection than the session had"
+            );
+            return Err(ClientError::Status(StatusCode::BAD_SECURITY_MODE_INSUFFICIENT));
+        }
         let cert_bytes = endpoint.server_certificate.as_bytes();
         let server_certificate = if cert_bytes.is_empty() {
             if !policy.is_none() {
@@ -470,13 +511,17 @@ impl ClientInner {
                 &client_nonce,
                 &r.server_signature,
             )?;
-            // the endpoint list must still offer what was selected (downgrade protection)
+            // the endpoint list must still offer what was selected, and nothing better when the
+            // choice was free (downgrade protection)
             if let Some(eps) = r.server_endpoints.as_ref().filter(|e| !e.is_empty())
-                && !eps.iter().any(|e| {
-                    e.security_policy_uri == c.endpoint.security_policy_uri
-                        && e.security_mode == security_mode_to_wire(c.mode)
-                })
+                && !is_confirmed(
+                    eps,
+                    self.config.security,
+                    self.config.identity.token_type(),
+                    (c.policy, c.mode),
+                )
             {
+                tracing::warn!("the endpoints announced by GetEndpoints are not those of the server");
                 return Err(ClientError::Status(StatusCode::BAD_SECURITY_CHECKS_FAILED));
             }
         }

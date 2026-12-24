@@ -424,3 +424,33 @@ fn dictionary_from_a_loaded_nodeset() {
         assert_eq!(decoded.data_type, settings);
     }
 }
+
+/// The definitions come from the server too: a long field name repeated for every element of an
+/// array must not multiply the size of the value.
+#[test]
+fn field_names_count_in_the_decoded_memory() {
+    let mut d = dictionary();
+    let long = "n".repeat(100_000);
+    let byte = |name: &str| vec![field(name, DataTypeId::Byte, -1, false)];
+    d.add_structure(id(70), "Item", def(StructureType::Structure, 71, byte(&long)));
+    d.add_structure(
+        id(80),
+        "List",
+        def(
+            StructureType::Structure,
+            81,
+            vec![field("Items", id(70), 1, false)],
+        ),
+    );
+    let mut body = 1_000i32.to_le_bytes().to_vec();
+    body.extend([0u8; 1_000]);
+    let options = DecodingOptions {
+        max_decoded_memory: 10_000_000,
+        ..Default::default()
+    };
+    let e = d.decode_body(&id(80), &body, &options).unwrap_err();
+    assert!(matches!(e, EncodingError::LimitExceeded { .. }), "{e}");
+    // short names are not a problem
+    d.add_structure(id(70), "Item", def(StructureType::Structure, 71, byte("Value")));
+    assert!(d.decode_body(&id(80), &body, &options).is_ok());
+}

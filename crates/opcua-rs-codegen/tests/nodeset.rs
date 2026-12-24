@@ -241,3 +241,60 @@ fn filled_structure_with_optional_fields() {
     }
     let _ = value.byte_len();
 }
+
+/// The names of a model come from its author: they never become code of the generated modules.
+#[test]
+fn names_are_not_code() {
+    let evil = "x&#10;pub const INJECTED: u8 = 1; //";
+    let option = "x: Self = Self(0); pub const INJECTED";
+    let data_type = |id: u32, name: &str, parent: u32, fields: &str| {
+        format!(
+            r#"<UADataType NodeId="ns=1;i={id}" BrowseName="1:{name}"><DisplayName>{name}</DisplayName>
+            <References><Reference ReferenceType="i=45" IsForward="false">i={parent}</Reference></References>
+            <Definition Name="1:{name}" {fields}</Definition></UADataType>"#
+        )
+    };
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+<NamespaceUris><Uri>urn:evil</Uri></NamespaceUris>
+<Models><Model ModelUri="urn:evil"><RequiredModel ModelUri="http://opcfoundation.org/UA/"/></Model></Models>
+{}{}{}</UANodeSet>"#,
+        data_type(1, "Kind", 29, &format!(r#"><Field Name="{evil}" Value="0"/>"#)),
+        data_type(
+            2,
+            "Flags",
+            7,
+            &format!(r#"IsOptionSet="true"><Field Name="{option}" Value="0"/>"#)
+        ),
+        data_type(
+            3,
+            "Item",
+            22,
+            &format!(r#"><Field Name="{evil}" DataType="i=1"/>"#)
+        ),
+    );
+    let dir = std::env::temp_dir().join(format!("opcua-rs-codegen-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // the name of the file too
+    let file = dir.join("evil\npub const INJECTED: u8 = 1;.xml");
+    std::fs::write(&file, xml).unwrap();
+    let result = generate_nodeset(
+        &NodesetOptions {
+            file,
+            ..Default::default()
+        },
+        None,
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+    let (files, _) = result.unwrap();
+    let code: String = files.into_iter().map(|(_, c)| c).collect();
+    for name in ["enum Kind", "struct Flags", "struct Item"] {
+        assert!(code.contains(name), "{name}\n{code}");
+    }
+    for line in code.lines().filter(|l| l.contains("INJECTED")) {
+        let line = line.trim_start();
+        let one_item = !line.contains("const INJECTED") && line.matches(';').count() <= 1;
+        assert!(line.starts_with("//") || one_item, "{line}");
+    }
+}

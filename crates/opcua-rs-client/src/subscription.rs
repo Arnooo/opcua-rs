@@ -436,8 +436,14 @@ pub(crate) struct SubscriptionState {
     stats: Mutex<SubscriptionStats>,
     last_message: Mutex<Instant>,
     timeout_reported: AtomicBool,
+    /// Last recreation after a bad status.
+    recreated_at: Mutex<Option<Instant>>,
     deleted: AtomicBool,
 }
+
+/// Shortest time between two recreations of a subscription: a server closing it at once must not
+/// make the client loop.
+const MIN_RECREATION_INTERVAL: Duration = Duration::from_secs(1);
 
 fn new_client_handle(counter: &AtomicU32) -> u32 {
     loop {
@@ -691,6 +697,7 @@ impl Subscription {
             stats: Mutex::new(SubscriptionStats::default()),
             last_message: Mutex::new(Instant::now()),
             timeout_reported: AtomicBool::new(false),
+            recreated_at: Mutex::new(None),
             deleted: AtomicBool::new(false),
         });
         let inner = session.inner().clone();
@@ -1147,17 +1154,28 @@ impl SessionInner {
         if let Some(data) = current {
             status_changes.extend(sub.deliver(data));
         }
+        let mut closed = false;
         for status in status_changes {
             tracing::info!(subscription_id = sub.id(), %status, "subscription status changed");
             let _ = self.events.send(SessionEvent::SubscriptionStatus {
                 subscription_id: sub.id(),
                 status,
             });
-            if status.is_bad() {
-                // the server deleted the subscription (lifetime expired, ...): recreate it
-                if let Err(e) = sub.recreate(self).await {
-                    tracing::warn!(error = %e, "cannot recreate the subscription");
+            closed |= status.is_bad();
+        }
+        if closed {
+            // the server deleted the subscription (lifetime expired, ...): recreate it, once
+            // whatever the number of status changes
+            let last = sub.recreated_at.lock().replace(Instant::now());
+            if let Some(last) = last {
+                tokio::select! {
+                    () = tokio::time::sleep_until(last + MIN_RECREATION_INTERVAL) => {}
+                    () = self.cancel.cancelled() => return,
                 }
+                *sub.recreated_at.lock() = Some(Instant::now());
+            }
+            if let Err(e) = sub.recreate(self).await {
+                tracing::warn!(error = %e, "cannot recreate the subscription");
             }
         }
     }

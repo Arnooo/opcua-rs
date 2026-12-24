@@ -93,7 +93,8 @@ session.close().await?;
    with a supported policy (None, Basic256Sha256, Aes128_Sha256_RsaOaep, Aes256_Sha256_RsaPss)
    and a user token policy for the configured identity. `.security(policy, mode)` needs an
    exact match; `.security_auto()` takes the highest `securityLevel`, then SignAndEncrypt >
-   Sign > None, then the strongest policy (None only when there is no client certificate).
+   Sign, then the strongest policy. With a client certificate it never selects None, even when the
+   server offers nothing else; without one it only selects None.
    The client always connects to the URL given by the application (not the host name of the
    endpoint URL).
 2. **Server certificate verification** with the PKI (`opcua-rs-crypto` `CertificateManager`):
@@ -109,7 +110,8 @@ session.close().await?;
 4. **CreateSession**: 32-byte client nonce, own certificate; the response must carry the
    endpoint certificate, a valid server signature of `clientCertificate || clientNonce`, a
    server nonce of ≥ 32 bytes (secure policies), and a `serverEndpoints` list still offering
-   the selected policy and mode (downgrade protection).
+   the selected policy and mode and, with `.security_auto()`, nothing better (downgrade
+   protection: GetEndpoints is not protected).
 5. **ActivateSession**: client signature of `serverCertificate || serverNonce`; identity token
    per its user token policy (policy of the token, else of the endpoint):
    * user name: password encrypted with `encrypt_user_secret` (RSA-OAEP, legacy format with
@@ -117,6 +119,12 @@ session.close().await?;
      channel that is not SignAndEncrypt) is refused with `Config` unless
      `.allow_insecure_password()`. Passwords are `Zeroizing<String>` and redacted in `Debug`.
    * X.509: certificate + signature of `serverCertificate || serverNonce` with the user key.
+
+A reconnection only accepts the application the session was opened with (same application URI,
+unless policy None and anonymous), a message security mode at least as strong, and a certificate
+that is trusted already: `trust_server_certificate_on_first_use` only applies to
+`Client::connect`. When the server changes its certificate, trust the new one before, or connect
+again.
 
 A secure policy without `pki_dir` is a `Config` error at `build()`. The own certificate is
 created in `<pki_dir>/own` (RSA 2048, SAN URI = application URI, DNS = host name and

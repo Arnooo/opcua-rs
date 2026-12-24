@@ -192,7 +192,7 @@ impl CrawledNode {
     }
 }
 
-fn value_size(v: &DataValue) -> usize {
+pub(crate) fn value_size(v: &DataValue) -> usize {
     std::mem::size_of::<DataValue>().saturating_add(v.byte_len())
 }
 

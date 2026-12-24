@@ -198,6 +198,71 @@ NodeManagement and the RoleSet methods are off by default.
 Totals (0.1): 2 High, 3 Medium (+2 accepted Medium), 3 Low fixed (+6 accepted Low / Info),
 1 Info fixed. Every fix has a regression test; all fixes are in separate commits.
 
+## 0.2 audit: client, protocol and tools
+
+Independent review before 0.2.0 of what changed since 0.1 in the crates types, transport, secure channel,
+crypto, client, discovery, command line and code generator, and of the dependencies and workflows. The server,
+the address space, the history and the nodesets are audited separately. The statements of the
+sections above were checked in the code: the one about `.security_auto()` was wrong (T-01).
+
+| id | severity | component | description | status |
+|---|---|---|---|---|
+| T-01 | High | client, cli | **Downgrade to None.** GetEndpoints is not protected. With `.security_auto()` and `--policy auto`, the default of the command line, an attacker on the network only had to give the highest `securityLevel` to the endpoint without security, or to hide the others: the session was opened in clear, with the user name and an authentication token that anyone on the path could reuse. | Fixed: with a client certificate, None is never selected (`hostile_network.rs::auto_is_never_downgraded_to_none`, `cli.rs::a_server_without_security_is_refused_by_default`). |
+| T-02 | Medium | client | **Downgrade to Sign**, in the same way: CreateSession only had to confirm the selected endpoint, not that nothing better was hidden. | Fixed: the endpoint list received on the secure channel must hold no better endpoint (`auto_is_never_downgraded_to_sign`). |
+| T-03 | High | client | **Reconnection to another server.** An attacker able to cut the connection could take the place of the server: with `trust_server_certificate_on_first_use` every reconnection was a "first use" and trusted any new certificate; without it, another trusted server was accepted (its host name being checked, unless `verify_server_host_name(false)`). The client sent it the password. | Fixed: a session keeps the application URI of its server, and first use ends with `Client::connect` (`first_use_does_not_apply_to_reconnections`, `a_session_stays_with_its_server`). A server that changes its certificate must be trusted before, or connected to again. |
+| T-04 | Medium | client | **Weaker reconnection.** With `.security_auto()` a session could come back from SignAndEncrypt to Sign, after the application (or `update_certificate`, which sends a private key) had checked its security. | Fixed: a reconnection is at least as protected (`reconnection_keeps_the_encryption`). |
+| T-05 | Low | client | On first use, a certificate refused for its host name, its validity or its URI stayed in `trusted/`. | Fixed (`first_use_of_a_refused_certificate`). |
+| T-06 | Medium | crypto | **An application acting as a CA.** Self-signed application certificates carry `cA` and `keyCertSign`: with `ignore_missing_crl`, the owner of a trusted one could sign a certificate for any other application, accepted as trusted. Without the option, the missing CRL refused it. `pathLenConstraint` was not checked. | Fixed: an application certificate is not an issuer, path length checked (`pki.rs::application_certificate_is_not_a_ca`, `path_length_is_checked`). |
+| T-07 | Low | crypto | The temporary file of a private key was opened if it existed: a link or a readable file left there received the key. Needs write access to `own/private` (mode 0700), for example obtained before it was closed. | Fixed: always a new file (`private_key_is_never_written_to_an_existing_file`). |
+| T-08 | Medium | client | **Subscription loop.** Each StatusChangeNotification with a bad status recreated the subscription at once: a hostile server made the client create thousands of subscriptions per second. | Fixed: once per message and per second (`subscriptions_are_not_recreated_in_a_loop`). |
+| T-09 | Medium | client | **Streams limited in number only**: 1024 values of up to 16 MB each while the application is late. | Fixed: 64 MiB of encoded values per stream (`waiting_values_are_bounded_in_size`). Arrays of null values take more memory than their encoding. |
+| T-10 | Medium | client | `Session::browse` and the data types read from the server (for the custom structures, also by the command line) were limited in number, not in size: several GB. | Fixed: 1 KiB per reference allowed; the types together are limited to `max_decoded_memory` (`browse_is_bounded_in_size`, `data_types_are_bounded_in_size`). |
+| T-11 | Medium | address-space, client | **Amplification by the names of a structure.** The field names come from the server and were copied for each element of an array: a 64 KB name and a value of 1 MB made about 20 GB. | Fixed: they count in the decoded memory (`dynamic.rs::field_names_count_in_the_decoded_memory`). |
+| T-12 | Low | types | Non-reversible JSON of a matrix without elements: dimensions `[4294967295, 0]` are valid, and wrote billions of empty rows. | Fixed (`json.rs::empty_matrix_is_not_expanded`). |
+| T-13 | Low | cli | `decode`: the text of each message was limited, not the whole: a capture of 64 MiB took several GB. | Fixed: 64 MiB of text (`total_text_is_bounded`). |
+| T-14 | Medium | codegen | **Code in a model.** `opcua-rs-codegen nodeset` wrote names of the model in comments of the generated Rust module; a line break in a name left the comment, and its author ran code in the build of whoever generated and compiled it. | Fixed (`nodeset.rs::names_are_not_code`). Generated code of a model received from someone else should still be read. |
+| T-15 | Low | supply chain | GitHub Actions used movable tags and branches. The workflows have read permissions and no secret. | Fixed: pinned by commit, `persist-credentials: false`, version of cargo-fuzz fixed. The pins must be updated from time to time (Dependabot can do it). |
+| T-16 | Info | cli | When no endpoint matched, the error advised `--policy None` without a word about its meaning. | Fixed. |
+| T-17 | Low | client | The history helpers are limited by the number of values the caller asks for, not by their size, and the helpers following references or pages (types, arguments, history) have a time limit per request, not for the whole: a hostile server can use as much memory as it sends, and keep a call busy for hours. | Accepted: give a small `limit`, wrap the calls in a `timeout`. |
+| T-18 | Low | cli | `pki trust` accepts the first 8 characters of a thumbprint (32 bits): an attacker can make a certificate starting with them, found if the right one is not in `rejected/`. The command shown to the user has the whole thumbprint. | Accepted: compare the whole thumbprint, printed again when it is trusted. |
+| T-19 | Info | client | Not zeroized: the private key given to `update_certificate` and the password when only the channel protects it, in the request being sent (see A-05). `Debug` of a decoded `UserNameIdentityToken` shows its password; nothing in the crates logs one, `opcua-rs decode` prints it on purpose. | Accepted. |
+| T-20 | Info | client | On an endpoint chosen explicitly without security, the password is encrypted for a verified certificate but the session is not protected: someone on the path can use it (A-04). | Inherent to `None`. |
+
+Checked without finding: points of the ephemeral keys validated by aws-lc (wrong length, not on the curve, zero); a
+new ephemeral key for each OpenSecureChannel request, response and user secret; one label and salt per direction,
+keys of `Sign` derived for signing only; policy, certificate, thumbprint, request id and nonce length of the
+OpenSecureChannel answer; a policy cannot be used with a key of the other family; the signature algorithm sent by the
+peer never selects anything, and may be absent for the ECC policies only; ECC secrets verified before being decrypted,
+nonces and MACs compared in constant time; signature of the ephemeral key of the server verified before a password
+is encrypted for it, no password without it; CreateSession certificate, signature and nonce; discovery: a server
+registers its own URI only, mDNS records are bounded and validated, FindServers does not use them; no secret in
+logs, errors, `Debug` of the configuration or arguments; text printed by the command line and its errors filtered;
+JSON reader bounded in depth, size and memory; permissions and atomicity of the installed keys, never a key with
+the certificate of another; revocation applied before any other change of a trust list.
+
+Supply chain: `cargo deny check` and `cargo audit` (also for `fuzz/Cargo.lock`) without advisory; the new direct
+dependencies are clap, rpassword, miniz_oxide, and simple-dns, socket2, rusqlite behind features that are off by default.
+The archives of the crates hold test keys (`opcua-rs-crypto/tests/fixtures`, made for tests), no other private file.
+
+Not covered: side channels of aws-lc, formal conformance of the ECC policies (checked against
+node-opcua only), Windows permissions of the PKI folder, the generated code of the standard types read
+line by line, long fuzzing.
+
+Fuzzing, 4 minutes per target, two at a time on the shared VPS, after the fixes of the types and of the command
+line (a new corpus from `gen_seeds`; no crash, timeout or memory limit reached):
+
+| target | execs | exec/s | coverage (edges / features) | corpus | crashes |
+|---|---|---|---|---|---|
+| `json_decode` | 2 157 257 | 8 951 | 24 206 / 36 236 | 2 406 | 0 |
+| `ecc_open` | 1 645 751 | 6 828 | 4 472 / 7 354 | 869 | 0 |
+| `ecc_secret` | 1 437 317 | 5 963 | 2 930 / 5 321 | 635 | 0 |
+| `additional_header` | 2 635 679 | 10 936 | 8 586 / 12 090 | 2 229 | 0 |
+| `asymmetric_open` | 2 194 644 | 9 106 | 4 753 / 8 510 | 1 051 | 0 |
+| `symmetric_open` | 2 678 096 | 11 112 | 6 122 / 9 940 | 2 328 | 0 |
+| `mdns_packets` | 342 216 | 1 419 | 2 445 / 7 236 | 685 | 0 |
+| `decode` | 1 422 682 | 5 903 | 11 169 / 22 545 | 3 876 | 0 |
+| `transport` | 1 866 949 | 7 746 | 609 / 3 109 | 452 | 0 |
+
 ## Fuzzing
 
 Setup: `fuzz/` (cargo-fuzz, libFuzzer + AddressSanitizer, nightly), seeds generated by

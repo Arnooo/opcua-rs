@@ -43,6 +43,7 @@ tempfile = { workspace = true }
 rcgen = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
+tokio-util = { workspace = true }
 
 [package.metadata.docs.rs]
 all-features = true
@@ -81,6 +82,10 @@ required-features = ["server", "client"]
 
 [[test]]
 name = "tools"
+required-features = ["server", "client"]
+
+[[test]]
+name = "hostile_network"
 required-features = ["server", "client"]
 
 [[test]]

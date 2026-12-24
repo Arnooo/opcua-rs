@@ -193,6 +193,8 @@ fn mismatch() -> EncodingError {
 
 struct DecodeState {
     values: usize,
+    /// Bytes of the names and type ids copied from the definitions.
+    names: usize,
 }
 
 impl TypeDictionary {
@@ -460,8 +462,26 @@ impl TypeDictionary {
         data_type: &NodeId,
         dec: &mut Decoder<'_>,
     ) -> Result<DynamicStructure, EncodingError> {
-        let mut state = DecodeState { values: 0 };
+        let mut state = DecodeState { values: 0, names: 0 };
         self.decode_struct(data_type, dec, 0, &mut state)
+    }
+
+    /// Accounts for a name or a type id copied from a definition: they come from the peer too,
+    /// and are repeated for every element of an array.
+    fn count_name(
+        state: &mut DecodeState,
+        len: usize,
+        options: &DecodingOptions,
+    ) -> Result<(), EncodingError> {
+        state.names = state.names.saturating_add(len);
+        if state.names > options.max_decoded_memory {
+            return Err(EncodingError::LimitExceeded {
+                what: "dynamic structure names",
+                length: state.names,
+                limit: options.max_decoded_memory,
+            });
+        }
+        Ok(())
     }
 
     fn count(&self, state: &mut DecodeState, n: usize) -> Result<(), EncodingError> {
@@ -496,6 +516,7 @@ impl TypeDictionary {
         let fields = def.fields.as_deref().unwrap_or_default();
         let mut out = DynamicStructure::new(data_type.clone());
         self.count(state, 1)?;
+        Self::count_name(state, data_type.byte_len(), dec.options())?;
         match def.structure_type {
             StructureType::Union | StructureType::UnionWithSubtypedValues => {
                 let switch = u32::decode(dec)?;
@@ -561,6 +582,7 @@ impl TypeDictionary {
         state: &mut DecodeState,
     ) -> Result<DynamicValue, EncodingError> {
         let kind = self.effective_kind(f, subtyped)?;
+        Self::count_name(state, f.name.as_str().len(), dec.options())?;
         match f.value_rank {
             r if r > 1 => {
                 let dims: Option<Vec<i32>> = dec.decode()?;

@@ -171,7 +171,8 @@ any mix of RSA / P-256 / P-384 issuers) → security policy (RSA policies: RSA k
 ECC policies: key on the policy curve) → trust list (leaf or any CA of the chain in
 `trusted/certs`) → validity periods → host name → application URI → key usage (leaf
 `digitalSignature`, `keyEncipherment|dataEncipherment` for the RSA policies only, extKeyUsage vs
-`usage`; issuers must be CAs with `keyCertSign`) → revocation (CRL of every CA,
+`usage`; issuers must be CAs with `keyCertSign`, within their
+`pathLenConstraint`, and not self-signed application certificates) → revocation (CRL of every CA,
 signature-checked). Created ECC certificates (`create_self_signed_certificate_for`) are signed
 with ECDSA-SHA256 (P-256) / ECDSA-SHA384 (P-384) and carry digitalSignature, nonRepudiation,
 keyAgreement and keyCertSign, as node-opcua's. `KeyUsage::key_agreement` is new.

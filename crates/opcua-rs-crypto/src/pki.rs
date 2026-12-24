@@ -230,11 +230,16 @@ pub(crate) fn read_bounded(path: &Path, max: usize) -> Result<Vec<u8>, CryptoErr
     Ok(buf)
 }
 
-/// Writes a file atomically (temporary file + rename). `private` files get mode 0600.
+/// Writes a file atomically (temporary file + rename). `private` files get mode 0600. The temporary
+/// file is always a new one: something left at its place (link, readable file) is not used.
 pub(crate) fn write_file(path: &Path, data: &[u8], private: bool) -> Result<(), CryptoError> {
     let tmp = path.with_extension("tmp");
     let mut opts = fs::OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
+    opts.write(true).create_new(true);
+    match fs::remove_file(&tmp) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(CryptoError::io(&tmp, e)),
+        _ => {}
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -841,9 +846,19 @@ fn check_usage(chain: &[Certificate], ctx: &VerifyContext) -> Result<(), CryptoE
             ));
         }
     }
-    for ca in issuers {
-        if !ca.is_ca() {
+    for (below, ca) in issuers.iter().enumerate() {
+        // self-signed application certificates have cA and keyCertSign, for their own signature:
+        // trusting one does not trust what its owner would sign for other applications
+        if !ca.is_ca() || ca.is_application() {
             return Err(CryptoError::CertificateIssuerUseNotAllowed("issuer is not a CA"));
+        }
+        if ca
+            .path_length()
+            .is_some_and(|max| usize::try_from(max).is_ok_and(|max| below > max))
+        {
+            return Err(CryptoError::CertificateIssuerUseNotAllowed(
+                "chain longer than the pathLenConstraint of a CA",
+            ));
         }
         if ca.key_usage().is_some_and(|ku| !ku.key_cert_sign) {
             return Err(CryptoError::CertificateIssuerUseNotAllowed("keyCertSign missing"));

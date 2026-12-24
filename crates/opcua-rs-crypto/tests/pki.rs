@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime};
 
 use opcua_rs_crypto::{
     Certificate, CertificateManager, CertificateUsage, CryptoError, OwnCertificateParams, PkiOptions,
-    PrivateKey, SecurityPolicy, VerifyContext,
+    PrivateKey, SecurityPolicy, VerifyContext, create_self_signed_certificate,
 };
 use rcgen::{
     BasicConstraints, CertificateParams, CertificateRevocationListParams, DistinguishedName, DnType,
@@ -626,4 +626,110 @@ fn concurrent_verification() {
     for h in handles {
         h.join().unwrap();
     }
+}
+
+/// The self-signed certificate of an application is made with `cA` and `keyCertSign`: trusting it
+/// must not let its owner make certificates for other applications.
+#[test]
+fn application_certificate_is_not_a_ca() {
+    let dir = tempfile::tempdir().unwrap();
+    let m = CertificateManager::new(
+        dir.path(),
+        PkiOptions {
+            ignore_missing_crl: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let (app, key) =
+        create_self_signed_certificate(&OwnCertificateParams::new("urn:test:pump", "pump")).unwrap();
+    m.trust(&app).unwrap();
+    m.verify(&app, &VerifyContext::default()).unwrap();
+    // same name, same key
+    let mut p = CertificateParams::default();
+    p.distinguished_name = dn("pump");
+    let key = rcgen_key(&key);
+    let issuer = Ca {
+        cert: p.self_signed(&key).unwrap(),
+        key,
+        ours: app,
+    };
+    let forged = LeafSpec {
+        uri: "urn:test:control-room",
+        ..Default::default()
+    };
+    let (forged, _) = make_leaf(Some(&issuer), &forged);
+    forged.is_signed_by(&issuer.ours).unwrap();
+    assert_eq!(
+        status(m.verify(&forged, &VerifyContext::default())),
+        "BadCertificateIssuerUseNotAllowed"
+    );
+}
+
+/// pathLenConstraint: a CA restricted to end certificates cannot make another CA.
+#[test]
+fn path_length_is_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let m = CertificateManager::new(
+        dir.path(),
+        PkiOptions {
+            ignore_missing_crl: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let root = make_ca("root");
+    let restricted = |is_ca, cn: &str, issuer: &Ca| {
+        let key = rcgen_key(&PrivateKey::generate(2048).unwrap());
+        let mut p = CertificateParams::default();
+        p.distinguished_name = dn(cn);
+        p.is_ca = IsCa::Ca(is_ca);
+        p.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+        p.not_before = (SystemTime::now() - DAY).into();
+        p.not_after = (SystemTime::now() + 365 * DAY).into();
+        let cert = p.signed_by(&key, &issuer.cert, &issuer.key).unwrap();
+        let ours = Certificate::from_der(cert.der()).unwrap();
+        Ca { cert, key, ours }
+    };
+    let workshop = restricted(BasicConstraints::Constrained(0), "workshop", &root);
+    let rogue = restricted(BasicConstraints::Unconstrained, "rogue", &workshop);
+    m.trust(&root.ours).unwrap();
+    let ctx = VerifyContext {
+        chain: vec![workshop.ours.clone(), rogue.ours.clone()],
+        ..Default::default()
+    };
+    let (good, _) = make_leaf(Some(&workshop), &LeafSpec::default());
+    m.verify(&good, &ctx).unwrap();
+    let (bad, _) = make_leaf(Some(&rogue), &LeafSpec::default());
+    assert_eq!(status(m.verify(&bad, &ctx)), "BadCertificateIssuerUseNotAllowed");
+}
+
+/// The temporary file of a private key is always a new one: what another user left at its place
+/// (readable file, open descriptor, link) does not receive the key.
+#[cfg(unix)]
+#[test]
+fn private_key_is_never_written_to_an_existing_file() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let dir = tempfile::tempdir().unwrap();
+    let m = CertificateManager::new(dir.path().join("pki"), PkiOptions::default()).unwrap();
+    let left = m.own_private_key_path().with_extension("tmp");
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::write(&elsewhere, b"").unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &left).unwrap();
+    m.ensure_own_certificate(&OwnCertificateParams::new("urn:test", "test"))
+        .unwrap();
+    assert!(std::fs::read(&elsewhere).unwrap().is_empty());
+    let key = std::fs::symlink_metadata(m.own_private_key_path()).unwrap();
+    assert!(key.is_file());
+
+    std::fs::write(&left, b"").unwrap();
+    std::fs::set_permissions(&left, PermissionsExt::from_mode(0o666)).unwrap();
+    let inode = std::fs::metadata(&left).unwrap().ino();
+    std::fs::remove_file(m.own_private_key_path()).unwrap();
+    std::fs::remove_file(m.own_certificate_path()).unwrap();
+    m.ensure_own_certificate(&OwnCertificateParams::new("urn:test", "test"))
+        .unwrap();
+    let key = std::fs::metadata(m.own_private_key_path()).unwrap();
+    assert_eq!(key.permissions().mode() & 0o777, 0o600);
+    assert_ne!(key.ino(), inode);
 }
