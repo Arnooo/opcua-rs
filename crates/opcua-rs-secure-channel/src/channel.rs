@@ -52,7 +52,11 @@ pub(crate) enum WriterCommand {
     /// Switch the sending token.
     InstallToken { token_id: u32, keys: SymmetricKeys },
     /// Send `ERR` and stop.
-    Error { status: StatusCode, reason: String },
+    Error {
+        status: StatusCode,
+        reason: String,
+        done: Option<oneshot::Sender<()>>,
+    },
     /// Flush and stop.
     Close { done: Option<oneshot::Sender<()>> },
 }
@@ -383,12 +387,12 @@ impl<W: AsyncWrite + Unpin> Writer<W> {
                 self.token_id = token_id;
                 self.keys = keys;
             }
-            WriterCommand::Error { status, reason } => {
+            WriterCommand::Error { status, reason, done } => {
                 tracing::debug!(channel_id = self.channel_id, %status, "sending ERR");
                 self.out
                     .write_all(&ErrorMessage::new(status, reason).encode())
                     .await?;
-                return Ok(Flow::Stop(None));
+                return Ok(Flow::Stop(done));
             }
             WriterCommand::Close { done } => return Ok(Flow::Stop(done)),
         }

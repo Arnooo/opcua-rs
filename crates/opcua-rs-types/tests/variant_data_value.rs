@@ -260,3 +260,11 @@ fn numeric_array_block_encoding() {
         Err(EncodingError::BufferFull)
     ));
 }
+
+/// Issue 18: an array with an empty list of dimensions has no valid ValueRank.
+#[test]
+fn array_without_dimension_is_refused() {
+    let bytes = [0xC6, 1, 0, 0, 0, 0x2A, 0, 0, 0, 0, 0, 0, 0];
+    assert!(decode_from_slice::<Variant>(&bytes, &DecodingOptions::default()).is_err());
+    assert!(VariantArray::with_dimensions(ArrayValues::Int32(vec![1]), vec![]).is_err());
+}

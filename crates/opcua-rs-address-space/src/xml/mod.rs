@@ -304,7 +304,7 @@ fn build_definition(
         .and_then(|d| d.inner_as::<StructureDefinition>())
         .and_then(|d| d.fields.clone())
         .unwrap_or_default();
-    let mut optional = false;
+    let mut optional = fields.iter().any(|f| f.is_optional);
     for f in def.children_named("Field") {
         let is_optional = attr_bool(f, "IsOptional", false)?;
         optional |= is_optional;

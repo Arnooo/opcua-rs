@@ -20,7 +20,7 @@ use opcua_rs_types::{
     StatusChangeNotification, StatusCode, TimestampsToReturn, TransferResult, TransferSubscriptionsRequest,
     TransferSubscriptionsResponse, Variant,
 };
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 
 use super::attribute::index_range;
 use super::{check_count, fault};
@@ -48,7 +48,7 @@ pub(crate) fn create_subscription(
     let h = &r.request_header;
     let l = &inner.config.limits;
     if session.subscriptions.count() >= l.max_subscriptions_per_session
-        || inner.metrics.subscriptions.load(Ordering::Relaxed) >= l.max_subscriptions
+        || !inner.metrics.try_add_subscription(l.max_subscriptions)
     {
         return fault(h, StatusCode::BAD_TOO_MANY_SUBSCRIPTIONS);
     }
@@ -63,8 +63,12 @@ pub(crate) fn create_subscription(
     );
     let id = inner.next_subscription_id.fetch_add(1, Ordering::Relaxed);
     let sub = Subscription::start(id, params, session.access(), &session.subscriptions, &inner.env);
-    if !session.subscriptions.insert(&sub, &inner.env) {
-        return fault(h, StatusCode::BAD_SESSION_CLOSED);
+    if let Err(status) = session
+        .subscriptions
+        .insert(&sub, l.max_subscriptions_per_session)
+    {
+        sub.stop(&inner.env);
+        return fault(h, status);
     }
     // the roles or the user may have changed since the context was read
     session.propagate_access(&inner.env, false);
@@ -256,24 +260,31 @@ pub(crate) async fn transfer_subscriptions(
             session.subscriptions.get(*id)
         } else {
             let sub = source.subscriptions.subscriptions.lock().remove(id);
+            let max = inner.config.limits.max_subscriptions_per_session;
+            if let Some(sub) = &sub
+                && let Err(status) = session.subscriptions.insert(sub, max)
+            {
+                // filled or closed meanwhile: back to the other session
+                if source.subscriptions.insert(sub, usize::MAX).is_err() {
+                    sub.stop(&inner.env);
+                }
+                results.push(TransferResult {
+                    status_code: status,
+                    available_sequence_numbers: None,
+                });
+                continue;
+            }
             if let Some(sub) = &sub {
                 // before the first Publish of this session can take a value read with the rights
                 // of the other one
                 let forget = !keeps_rights(&sub.state.lock().access, &access);
                 sub.set_access(&inner.env, access.clone(), forget);
-                session.subscriptions.insert(sub, &inner.env);
                 sub.set_owner(&session.subscriptions);
-                let seq = sub
-                    .state
-                    .lock()
-                    .available_sequence_numbers()
-                    .last()
-                    .copied()
-                    .unwrap_or(0);
+                let seq = sub.state.lock().next_sequence_number();
                 source.subscriptions.queue.push_ready(
                     *id,
                     NotificationMessage {
-                        sequence_number: seq.wrapping_add(1).max(1),
+                        sequence_number: seq,
                         publish_time: DateTime::now(),
                         notification_data: Some(vec![ExtensionObject::from_value(
                             StatusChangeNotification {
@@ -738,17 +749,21 @@ pub(crate) fn create_monitored_items(
                 links: Vec::new(),
                 event: new.event,
                 aggregate: new.aggregate,
+                watch_alive: None,
             };
             drop(new.memory);
             if !is_event {
                 item.on_sample(new.initial);
             }
-            if let Some(mut rx) = new.watch {
-                rx.borrow_and_update();
+            if let Some(receiver) = new.watch {
+                // a value written since `prepare_item` is still to be seen
+                let (alive, item_dropped) = oneshot::channel();
+                item.watch_alive = Some(alive);
                 st.new_watchers.push(WatchRegistration {
                     item_id: id,
                     generation,
-                    receiver: rx,
+                    receiver,
+                    item_dropped,
                 });
             }
             if item.source == ItemSource::Sampled {

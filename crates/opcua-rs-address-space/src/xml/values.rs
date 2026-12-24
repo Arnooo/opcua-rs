@@ -660,7 +660,8 @@ pub(crate) fn parse_date_time(s: &str) -> Option<DateTime> {
     let year: i64 = d.next()?.parse().ok()?;
     let month: i64 = d.next()?.parse().ok()?;
     let day: i64 = d.next()?.parse().ok()?;
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+    // bounded: no overflow in what follows
+    if !(-9999..=9999).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
     }
     let (clock, offset_secs) = if let Some(c) = time.strip_suffix('Z') {
@@ -669,10 +670,11 @@ pub(crate) fn parse_date_time(s: &str) -> Option<DateTime> {
         let (c, off) = time.split_at(pos);
         let sign = if off.starts_with('-') { -1 } else { 1 };
         let (oh, om) = off.get(1..)?.split_once(':')?;
-        (
-            c,
-            sign * (oh.parse::<i64>().ok()? * 3600 + om.parse::<i64>().ok()? * 60),
-        )
+        let (oh, om): (i64, i64) = (oh.parse().ok()?, om.parse().ok()?);
+        if !(0..=23).contains(&oh) || !(0..=59).contains(&om) {
+            return None;
+        }
+        (c, sign * (oh * 3600 + om * 60))
     } else {
         (time, 0)
     };
@@ -682,6 +684,10 @@ pub(crate) fn parse_date_time(s: &str) -> Option<DateTime> {
     let sec_str = t.next().unwrap_or("0");
     let (sec, frac) = sec_str.split_once('.').unwrap_or((sec_str, ""));
     let sec: i64 = sec.parse().ok()?;
+    // 24:00:00 and leap seconds are valid
+    if !(0..=24).contains(&h) || !(0..=59).contains(&m) || !(0..=60).contains(&sec) {
+        return None;
+    }
     let mut frac_ticks = 0i64;
     for (i, c) in frac.bytes().take(7).enumerate() {
         if !c.is_ascii_digit() {
@@ -728,6 +734,15 @@ mod tests {
     fn date_times() {
         let d = parse_date_time("1970-01-01T00:00:00Z").unwrap();
         assert_eq!(d.to_unix_millis(), 0);
+        for bad in [
+            "9999999999999999-01-01T00:00:00Z",
+            "2026-01-01T9223372036854775807:00:00Z",
+            "2026-01-01T00:99:00Z",
+            "2026-01-01T00:00:00+9223372036854775807:00",
+            "2026-01-01T00:00:00-01:-5",
+        ] {
+            assert!(parse_date_time(bad).is_none(), "{bad}");
+        }
         let d = parse_date_time("2026-07-30T00:00:01.5+01:00").unwrap();
         assert_eq!(d.to_unix_millis(), 1_785_369_601_500 - 3_600_000);
         assert!(parse_date_time("2026-13-01T00:00:00Z").is_none());

@@ -520,7 +520,8 @@ impl Session {
         if inner.closed.swap(true, Ordering::SeqCst) {
             return Ok(());
         }
-        let channel = inner.conn.read().clone();
+        // taken: a reconnection in progress sees `closed` under the same lock
+        let channel = inner.conn.write().take();
         let mut result = Ok(());
         if let Some(c) = channel {
             if c.channel.is_connected() {
@@ -570,6 +571,10 @@ impl SessionInner {
                 .read()
                 .as_ref()
                 .is_some_and(|c| c.channel.is_connected())
+    }
+
+    pub(crate) fn session_id(&self) -> NodeId {
+        self.data.lock().session_id.clone()
     }
 
     pub(crate) fn request_timeout(&self) -> Duration {
@@ -704,6 +709,7 @@ impl SessionInner {
     async fn supervise(self: Arc<Self>) {
         loop {
             let interval = self.keep_alive_interval();
+            let mut lost = false;
             tokio::select! {
                 _ = self.cancel.cancelled() => return,
                 _ = self.lost.notified() => {}
@@ -727,6 +733,7 @@ impl SessionInner {
                             Ok(_) => {}
                             Err(ClientError::Timeout) => {
                                 tracing::warn!("keep-alive timed out: considering the connection lost");
+                                lost = true;
                                 self.needs_recovery.store(true, Ordering::SeqCst);
                             }
                             Err(e) => tracing::debug!(error = %e, "keep-alive failed"),
@@ -745,7 +752,7 @@ impl SessionInner {
             if channel_up && !self.needs_recovery.load(Ordering::SeqCst) {
                 continue;
             }
-            if channel_up && !self.session_invalid.load(Ordering::SeqCst) {
+            if channel_up && !lost && !self.session_invalid.load(Ordering::SeqCst) {
                 // a request failed with a connection error but the channel looks fine:
                 // check it with a keep-alive read before tearing everything down
                 self.needs_recovery.store(false, Ordering::SeqCst);
@@ -788,7 +795,13 @@ impl SessionInner {
                 _ = self.cancel.cancelled() => return false,
                 _ = tokio::time::sleep(delay) => {}
             }
-            match self.reconnect_once().await {
+            let result = tokio::select! {
+                // the channel being opened is closed when it is dropped
+                _ = self.cancel.cancelled() => return false,
+                r = self.reconnect_once() => r,
+            };
+            match result {
+                Ok(_) if self.closed.load(Ordering::SeqCst) => return false,
                 Ok(event) => {
                     tracing::info!(?event, attempt, "reconnected");
                     let _ = self.events.send(event);
@@ -828,17 +841,30 @@ impl SessionInner {
                 }
             };
         }
+        let session_id = data.session_id.clone();
         *self.data.lock() = data;
-        *self.conn.write() = Some(c);
+        let refused = {
+            let mut conn = self.conn.write();
+            if self.closed.load(Ordering::SeqCst) {
+                Some(c)
+            } else {
+                *conn = Some(c);
+                self.connected_tx.send_replace(true);
+                None
+            }
+        };
+        if let Some(c) = refused {
+            c.channel.close().await;
+            return Err(ClientError::Closed);
+        }
         self.session_invalid.store(false, Ordering::SeqCst);
         self.needs_recovery.store(false, Ordering::SeqCst);
         *self.last_activity.lock() = Instant::now();
         for s in self.subscriptions.lock().iter() {
             s.touch();
         }
-        self.connected_tx.send_replace(true);
         let transferred = if recreated {
-            self.restore_subscriptions().await
+            self.restore_subscriptions(&session_id).await
         } else {
             false
         };
@@ -852,7 +878,7 @@ impl SessionInner {
     /// After a new session was created: TransferSubscriptions (with initial values), and
     /// recreation of the subscriptions that could not be transferred. Returns `true` when
     /// all were transferred.
-    async fn restore_subscriptions(self: &Arc<Self>) -> bool {
+    async fn restore_subscriptions(self: &Arc<Self>, session_id: &NodeId) -> bool {
         let subs: Vec<Arc<SubscriptionState>> = self.subscriptions.lock().clone();
         if subs.is_empty() {
             return false;
@@ -882,11 +908,11 @@ impl SessionInner {
             let ok = results.get(i).is_some_and(|r| r.status_code.is_good());
             if ok {
                 tracing::info!(subscription_id = sub.id(), "subscription transferred");
-                sub.on_transferred();
+                sub.on_transferred(session_id);
             } else {
                 all = false;
                 if let Err(e) = sub.recreate(self).await {
-                    tracing::warn!(error = %e, "cannot recreate the subscription");
+                    tracing::warn!(error = %e, "cannot recreate the subscription: tried again later");
                 }
             }
         }

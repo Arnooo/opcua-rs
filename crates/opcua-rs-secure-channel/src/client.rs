@@ -538,6 +538,7 @@ where
     out.flush().await?;
     let chunk = next_chunk(&mut framed).await?;
     let mut recv_seq = SequenceValidator::for_policy(policy);
+    let header_channel_id = chunk.secure_channel_id();
     let (response_id, response, server_nonce) = match chunk.header.message_type {
         MessageType::OpenSecureChannel => read_open_response(chunk, &asym, &mut recv_seq, &config.decoding)?,
         MessageType::Error => return Err(ErrorMessage::decode(chunk.body())?.into_error().into()),
@@ -550,6 +551,12 @@ where
     }
     let response = into_open_response(response, policy, &server_nonce)?;
     let token = &response.security_token;
+    if header_channel_id != Some(token.channel_id) {
+        return Err(status(
+            StatusCode::BAD_SECURE_CHANNEL_ID_INVALID,
+            "the message and the security token have different channel ids",
+        ));
+    }
     let (send_keys, recv_keys) = client_nonce.keys(policy, mode, &server_nonce)?;
     drop((client_nonce, server_nonce));
     let channel_id = token.channel_id;
@@ -738,6 +745,13 @@ impl<S: AsyncRead + Send + 'static> ClientReader<S> {
         }
     }
 
+    /// End of the current token. A lifetime shorter than the delay between two renewals does not
+    /// count: the client could not follow it.
+    fn current_end(&self) -> Instant {
+        let shortest = self.current.created + 2 * MIN_RENEWAL_DELAY;
+        self.current.expires_with_grace().max(shortest)
+    }
+
     fn on_message(&mut self, chunk: Chunk) -> ChannelResult<()> {
         if chunk.secure_channel_id() != Some(self.channel_id) {
             return Err(status(
@@ -746,7 +760,7 @@ impl<S: AsyncRead + Send + 'static> ClientReader<S> {
             ));
         }
         let token_id = symmetric_token_id(&chunk.data).ok_or_else(|| protocol_error("chunk too short"))?;
-        let keys = if token_id == self.current.id {
+        let keys = if token_id == self.current.id && Instant::now() <= self.current_end() {
             &self.current.keys
         } else {
             match &self.previous {

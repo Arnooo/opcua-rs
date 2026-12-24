@@ -738,3 +738,31 @@ fn private_key_is_never_written_to_an_existing_file() {
     std::io::Read::read_to_end(&mut open, &mut received).unwrap();
     assert!(received.is_empty());
 }
+
+/// Issue 13: an unknown certificate is trusted once everything else is right, not before.
+#[test]
+fn auto_accept_does_not_keep_an_invalid_certificate() {
+    let tmp = tempfile::tempdir().unwrap();
+    let options = PkiOptions {
+        auto_accept_unknown: true,
+        ..Default::default()
+    };
+    let m = CertificateManager::new(tmp.path(), options).unwrap();
+    let now = SystemTime::now();
+    let (expired, _) = make_leaf(
+        None,
+        &LeafSpec {
+            not_before: now - 10 * DAY,
+            not_after: now - DAY,
+            ..Default::default()
+        },
+    );
+    assert!(m.verify(&expired, &VerifyContext::default()).is_err());
+    let (valid, _) = make_leaf(None, &LeafSpec::default());
+    let other_uri = VerifyContext {
+        application_uri: Some("urn:another".into()),
+        ..Default::default()
+    };
+    assert!(m.verify(&valid, &other_uri).is_err());
+    assert!(!m.is_trusted(&expired) && !m.is_trusted(&valid));
+}

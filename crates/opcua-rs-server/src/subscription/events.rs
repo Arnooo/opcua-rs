@@ -120,6 +120,10 @@ impl EventItem {
         self.queue.is_empty() && self.overflow.is_none()
     }
 
+    pub fn len(&self) -> usize {
+        self.queue.len() + usize::from(self.overflow.is_some())
+    }
+
     pub fn clear(&mut self) {
         self.queue.clear();
         self.overflow = None;

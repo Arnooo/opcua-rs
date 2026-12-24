@@ -926,3 +926,165 @@ async fn huge_minimum_sampling_interval_is_capped() {
     // the subscription task is still alive: the initial value is published
     assert_eq!(values(&c.collect(1, 1, 5 * SECOND).await), vec![1.0]);
 }
+
+/// Issue 25: the triggered items that do not fit in the message are sent in the next ones.
+#[tokio::test]
+async fn triggered_items_wait_for_the_next_message() {
+    let server = start_with(|b| {
+        b.allow_anonymous(true).limits(ServerLimits {
+            max_notifications_per_publish: 1,
+            ..Default::default()
+        })
+    })
+    .await;
+    let c = Client::anonymous(&server).await;
+    let id = c.create_subscription(50.0, 600, 10).await.subscription_id;
+    let none = ExtensionObject::null();
+    let trigger = c
+        .monitor(id, &server.nodes.double, 1, 0.0, 10, none.clone())
+        .await;
+    let linked = c.monitor(id, &server.nodes.text, 2, 0.0, 10, none).await;
+    let _ = c.collect(2, 1, 5 * SECOND).await;
+    c.send(SetMonitoringModeRequest {
+        request_header: c.header(),
+        subscription_id: id,
+        monitoring_mode: MonitoringMode::Sampling,
+        monitored_item_ids: Some(vec![linked.monitored_item_id]),
+    })
+    .await;
+    c.send(SetTriggeringRequest {
+        request_header: c.header(),
+        subscription_id: id,
+        triggering_item_id: trigger.monitored_item_id,
+        links_to_add: Some(vec![linked.monitored_item_id]),
+        links_to_remove: None,
+    })
+    .await;
+    server.set_value(&server.nodes.text, "a");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    server.set_value(&server.nodes.text, "b");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    server.set_value(&server.nodes.double, 7.0f64);
+    let mut got = Vec::new();
+    for _ in 0..3 {
+        let r = c.publish(vec![]).await.unwrap();
+        got.extend(data_changes(&r.notification_message, 1));
+        got.extend(data_changes(&r.notification_message, 2));
+    }
+    let got: Vec<Variant> = got.into_iter().filter_map(|d| d.value).collect();
+    assert_eq!(got, [7.0f64.into(), Variant::from("a"), Variant::from("b")]);
+    // triggered once: later samples wait for the trigger
+    server.set_value(&server.nodes.text, "c");
+    assert!(c.collect(2, 1, SECOND).await.is_empty());
+}
+
+/// Issue 32: Cancel answers the waiting Publish requests that have the handle.
+#[tokio::test]
+async fn cancel_publish() {
+    let server = start().await;
+    let c = Client::anonymous(&server).await;
+    c.create_subscription(1000.0, 600, 100).await;
+    let _ = c.publish(vec![]).await.unwrap(); // first keep-alive
+    let mut request = c.publish_request(vec![]);
+    request.request_header.request_handle = 4242;
+    let channel = c.channel.clone();
+    let parked = tokio::spawn(async move { channel.send(request.into()).await.unwrap() });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    for (handle, count) in [(1, 0), (4242, 1), (4242, 0)] {
+        let r = c
+            .send(CancelRequest {
+                request_header: c.header(),
+                request_handle: handle,
+            })
+            .await;
+        let ServiceResponse::Cancel(r) = r else {
+            panic!("{r:?}")
+        };
+        assert_eq!(r.cancel_count, count);
+    }
+    assert_eq!(
+        parked.await.unwrap().service_result(),
+        StatusCode::BAD_REQUEST_CANCELLED_BY_CLIENT
+    );
+}
+
+/// Issue 20: overlapping requests do not exceed the limits.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn subscription_limits_hold_under_concurrency() {
+    let server = start_with(|b| {
+        b.allow_anonymous(true).limits(ServerLimits {
+            max_subscriptions_per_session: 5,
+            max_subscriptions: 8,
+            ..Default::default()
+        })
+    })
+    .await;
+    let clients = [Client::anonymous(&server).await, Client::anonymous(&server).await];
+    for _ in 0..5 {
+        let mut tasks = Vec::new();
+        for c in &clients {
+            for _ in 0..30 {
+                let request = CreateSubscriptionRequest {
+                    request_header: c.header(),
+                    requested_publishing_interval: 1000.0,
+                    requested_lifetime_count: 100,
+                    requested_max_keep_alive_count: 10,
+                    publishing_enabled: true,
+                    ..Default::default()
+                };
+                let channel = c.channel.clone();
+                tasks.push(tokio::spawn(async move {
+                    channel.send(request.into()).await.unwrap()
+                }));
+            }
+        }
+        let mut ids = Vec::new();
+        for t in tasks {
+            if let ServiceResponse::CreateSubscription(r) = t.await.unwrap() {
+                ids.push(r.subscription_id);
+            }
+        }
+        assert_eq!(ids.len(), 8);
+        assert_eq!(server.handle.metrics().subscriptions, 8);
+        for c in &clients {
+            c.send(DeleteSubscriptionsRequest {
+                request_header: c.header(),
+                subscription_ids: Some(ids.clone()),
+            })
+            .await;
+        }
+        assert_eq!(server.handle.metrics().subscriptions, 0);
+    }
+}
+
+/// Issue 33: ResendData is for the reporting items only.
+#[tokio::test]
+async fn resend_data_ignores_sampling_items() {
+    let server = start().await;
+    let c = Client::anonymous(&server).await;
+    let id = c.create_subscription(50.0, 600, 10).await.subscription_id;
+    let none = ExtensionObject::null();
+    c.monitor(id, &server.nodes.double, 1, 0.0, 10, none.clone())
+        .await;
+    let sampling = c.monitor(id, &server.nodes.text, 2, 0.0, 10, none).await;
+    let _ = c.collect(2, 1, 5 * SECOND).await;
+    let mode = |monitoring_mode| SetMonitoringModeRequest {
+        request_header: c.header(),
+        subscription_id: id,
+        monitoring_mode,
+        monitored_item_ids: Some(vec![sampling.monitored_item_id]),
+    };
+    c.send(mode(MonitoringMode::Sampling)).await;
+    c.send(CallRequest {
+        request_header: c.header(),
+        methods_to_call: Some(vec![CallMethodRequest {
+            object_id: ObjectId::Server.into(),
+            method_id: MethodId::Server_ResendData.into(),
+            input_arguments: Some(vec![id.into()]),
+        }]),
+    })
+    .await;
+    assert_eq!(values(&c.collect(1, 1, 5 * SECOND).await), [0.0]);
+    c.send(mode(MonitoringMode::Reporting)).await;
+    assert!(c.collect(2, 1, SECOND).await.is_empty());
+}

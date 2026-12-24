@@ -4,6 +4,62 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/) (0.x: minor versions may break the API).
 
+## [Unreleased]
+
+### Security
+
+- Server: creating and deleting monitored items on a value that never changes took memory that was never
+  released: an authenticated client could exhaust it ([#8]). Upgrade.
+- Server: overlapping CreateSubscription requests could exceed the limits ([#20]); refused connections are
+  limited to 32 at once ([#23]); signatures and user certificates are checked outside of the threads of the
+  runtime, with the same delay as passwords after a failure ([#22]).
+- Written values and method arguments: a ByteString is no longer accepted for a Byte, nor an unknown or null
+  structure for a concrete data type; ArrayDimensions and the shape of an index range are checked ([#12], [#27]).
+- PKI: with `auto_accept_unknown`, a certificate that is expired, revoked or of another application is no longer
+  added to the trust list ([#13]).
+- Secure channel: expired tokens are refused by the client ([#16]), the channel id of the first
+  OpenSecureChannel is checked ([#31]); empty chunks are limited even without limit on their number ([#15]).
+
+### Fixed
+
+- Closing a channel with an error took 5 s ([#10]); two renewals in a row broke the channel ([#17]).
+- Client: a session closed while it reconnects stays closed ([#11]); a subscription whose recreation failed is
+  created again ([#30]); the stream of monitored items that were all refused ends ([#28]); faster detection of a dead
+  connection ([#35]).
+- Server: triggered items that do not fit in a message are sent in the next ones ([#25]); a value written while its
+  monitored item is created is not missed ([#24]); Cancel works for Publish requests ([#32]); transferred
+  subscriptions, sequence numbers and ResendData ([#33]); shutdown waits for the requests being processed ([#21]).
+- Nodesets: subtypes of a structure with optional fields keep them (AutoID and Machine Vision were affected); out of
+  range dates are refused ([#26]).
+- Arrays with an empty list of dimensions are refused ([#18]); ArrayDimensions of a VariableType can be written
+  ([#34]); the documentation and the examples build with a single feature ([#36]).
+
+[#8]: https://github.com/Arnooo/opcua-rs/issues/8
+[#10]: https://github.com/Arnooo/opcua-rs/issues/10
+[#11]: https://github.com/Arnooo/opcua-rs/issues/11
+[#12]: https://github.com/Arnooo/opcua-rs/issues/12
+[#13]: https://github.com/Arnooo/opcua-rs/issues/13
+[#15]: https://github.com/Arnooo/opcua-rs/issues/15
+[#16]: https://github.com/Arnooo/opcua-rs/issues/16
+[#17]: https://github.com/Arnooo/opcua-rs/issues/17
+[#18]: https://github.com/Arnooo/opcua-rs/issues/18
+[#20]: https://github.com/Arnooo/opcua-rs/issues/20
+[#21]: https://github.com/Arnooo/opcua-rs/issues/21
+[#22]: https://github.com/Arnooo/opcua-rs/issues/22
+[#23]: https://github.com/Arnooo/opcua-rs/issues/23
+[#24]: https://github.com/Arnooo/opcua-rs/issues/24
+[#25]: https://github.com/Arnooo/opcua-rs/issues/25
+[#26]: https://github.com/Arnooo/opcua-rs/issues/26
+[#27]: https://github.com/Arnooo/opcua-rs/issues/27
+[#28]: https://github.com/Arnooo/opcua-rs/issues/28
+[#30]: https://github.com/Arnooo/opcua-rs/issues/30
+[#31]: https://github.com/Arnooo/opcua-rs/issues/31
+[#32]: https://github.com/Arnooo/opcua-rs/issues/32
+[#33]: https://github.com/Arnooo/opcua-rs/issues/33
+[#34]: https://github.com/Arnooo/opcua-rs/issues/34
+[#35]: https://github.com/Arnooo/opcua-rs/issues/35
+[#36]: https://github.com/Arnooo/opcua-rs/issues/36
+
 ## [0.2.0] — 2026-12-24
 
 First published release. It covers most of node-opcua: see the feature matrix of the

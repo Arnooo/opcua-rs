@@ -246,7 +246,7 @@ Plus the transport / decoding limits of the secure channel (`docs/API-secure-cha
 | Service | Notes |
 |---|---|
 | GetEndpoints, FindServers | endpoints filtered by `profileUris`; server certificate in every endpoint; FindServers filtered by `serverUris` |
-| CreateSession, ActivateSession, CloseSession, Cancel | see security above; CloseSession always deletes the subscriptions (`deleteSubscriptions = false` is not honoured); Cancel answers `cancelCount = 0` |
+| CreateSession, ActivateSession, CloseSession, Cancel | see security above; CloseSession always deletes the subscriptions (`deleteSubscriptions = false` is not honoured); Cancel answers the waiting Publish requests with `BadRequestCancelledByClient` |
 | Read | `maxAge` < 0 → `BadMaxAgeInvalid`, timestamps, index ranges, data encoding (address space) |
 | Write | batch; access with the session identity (`AccessLevel & UserAccessLevel` for non-admins) |
 | Browse, BrowseNext | continuation points per session (released by BrowseNext with release, CloseSession, exhaustion) |
@@ -431,7 +431,7 @@ crawl from RootFolder (≈1 700 nodes, 11 000 references in both directions with
 * Diagnostics: the array variables have no child node per element; counters that the server does
   not keep (discarded messages, queue overflows, `ServerViewCount`) read 0.
 * ECC: NIST P-256 and P-384 with CBC only; no ECC user tokens over a `None` or RSA channel.
-* `Cancel` cancels nothing; `maxAge` is ignored (values are always current).
+* `Cancel` applies to Publish requests only; `maxAge` is ignored (values are always current).
 * Change-driven monitored items report every change the subscription task observes (they
   do not throttle to the sampling interval); bursts faster than the task wake-up are
   coalesced to the latest value.
