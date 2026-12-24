@@ -445,7 +445,7 @@ async fn subscriptions_are_not_recreated_in_a_loop() {
                 return None;
             }
             let closed = StatusChangeNotification {
-                status: StatusCode::BAD_TIMEOUT.into(),
+                status: StatusCode::BAD_TIMEOUT,
                 ..Default::default()
             };
             Some(publish(id, 1, vec![ExtensionObject::from_value(closed); 200]))
