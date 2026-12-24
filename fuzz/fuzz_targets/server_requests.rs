@@ -25,8 +25,9 @@ use opcua_rs_server::files::{FileAccess, FileOptions, MemoryFile, install_file};
 use opcua_rs_server::history::{HistoryOptions, MemoryEventHistoryOptions};
 use opcua_rs_server::{MessageSecurityMode, SecurityPolicy, Server, ServerHandle, ServerLimits};
 use opcua_rs_types::{
-    AccessLevelType, ActivateSessionRequest, AnonymousIdentityToken, CreateSessionRequest, CreateSubscriptionRequest, DataTypeId,
-    DataValue, Decoder, DecodingOptions, ExtensionObject, NodeId, ObjectId, QualifiedName, ServiceRequest, ServiceResponse,
+    AccessLevelType, ActivateSessionRequest, AnonymousIdentityToken, CreateSessionRequest,
+    CreateSubscriptionRequest, DataTypeId, DataValue, Decoder, DecodingOptions, ExtensionObject, NodeId,
+    ObjectId, QualifiedName, ServiceRequest, ServiceResponse,
 };
 use tokio::runtime::Runtime;
 
@@ -102,11 +103,7 @@ fn env() -> &'static Env {
             server.start().await.expect("start")
         });
         let url = server.endpoint_url();
-        Env {
-            rt,
-            server,
-            url,
-        }
+        Env { rt, server, url }
     })
 }
 
@@ -116,7 +113,9 @@ fn optional_features(server: &Server, space: &mut opcua_rs_address_space::Addres
     let history = server.history();
     for i in 1..=2 {
         let options = HistoryOptions::default().writable(true).annotations(true);
-        history.install(space, &NodeId::numeric(1, i), options).expect("history");
+        history
+            .install(space, &NodeId::numeric(1, i), options)
+            .expect("history");
     }
     let events = MemoryEventHistoryOptions {
         max_events: 200,

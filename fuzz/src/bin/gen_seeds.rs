@@ -1015,7 +1015,11 @@ fn optional_requests() -> Vec<ServiceRequest> {
         ),
         write(50.0),
         publish(),
-        monitor(double.clone(), AttributeId::Value, ExtensionObject::from_message(&average)),
+        monitor(
+            double.clone(),
+            AttributeId::Value,
+            ExtensionObject::from_message(&average),
+        ),
         write(0.0),
         publish(),
         call(file.clone(), MethodId::FileType_Open, vec![Variant::Byte(3)]),
