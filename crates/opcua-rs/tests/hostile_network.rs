@@ -505,7 +505,7 @@ async fn waiting_values_are_bounded_in_size() {
         .unwrap();
     // 120 MiB sent, never read
     tokio::time::timeout(Duration::from_secs(20), async {
-        while subscription.stats().data_changes < 116 {
+        while subscription.stats().data_changes < 120 {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     })
