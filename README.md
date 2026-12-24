@@ -17,7 +17,7 @@ opcua-rs brings the architecture and concepts of node-opcua to Rust, aiming at:
 
 ## Status
 
-> **0.2.0.** Server and client cover most of node-opcua and interoperate with it in both
+> **0.2.1.** Server and client cover most of node-opcua and interoperate with it in both
 > directions (see [Interoperability](#interoperability)). The project is young: APIs may still
 > change before 1.0, it has no known production deployment yet, and it is not certified by the
 > OPC Foundation.
@@ -76,7 +76,7 @@ The node-opcua → opcua-rs equivalences are in [docs/API-server.md](docs/API-se
 ```toml
 [dependencies]
 # not on crates.io yet
-opcua-rs = { git = "https://github.com/Arnooo/opcua-rs", tag = "v0.2.0" }   # features "server" and "client" (default)
+opcua-rs = { git = "https://github.com/Arnooo/opcua-rs", tag = "v0.2.1" }   # features "server" and "client" (default)
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
 ```
 
@@ -223,7 +223,7 @@ Details: [docs/API-server.md](docs/API-server.md#configuration-and-security-defa
 ## Command line
 
 ```sh
-cargo install --git https://github.com/Arnooo/opcua-rs --tag v0.2.0 opcua-rs-cli
+cargo install --git https://github.com/Arnooo/opcua-rs --tag v0.2.1 opcua-rs-cli
 opcua-rs browse opc.tcp://localhost:4840 /Objects
 opcua-rs subscribe opc.tcp://localhost:4840 "ns=2;s=Level" -n 10
 ```

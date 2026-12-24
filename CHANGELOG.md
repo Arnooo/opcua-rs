@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/) (0.x: minor versions may break the API).
 
-## [Unreleased]
+## [0.2.1] — 2026-12-24
 
 ### Security
 
@@ -35,6 +35,7 @@ All notable changes to this project are documented in this file. The format foll
   subscriptions, sequence numbers and ResendData ([#33]); shutdown waits for the requests being processed ([#21]).
 - Nodesets: subtypes of a structure with optional fields keep them (AutoID and Machine Vision were affected); out of
   range dates are refused ([#26]).
+- JSON: a QualifiedName of namespace 0 whose name looks prefixed (`5:Pump`) is read back unchanged.
 - Arrays with an empty list of dimensions are refused ([#18]); ArrayDimensions of a VariableType can be written
   ([#34]); the documentation and the examples build with a single feature ([#36]).
 
@@ -188,4 +189,5 @@ First release: an OPC UA server and client in safe, async Rust, ported from node
 - Interoperability suite `tests/interop` against node-opcua 2.197.1, both directions, run
   in CI; rustdoc job with `-D warnings`.
 
+[0.2.1]: https://github.com/Arnooo/opcua-rs/releases/tag/v0.2.1
 [0.2.0]: https://github.com/Arnooo/opcua-rs/releases/tag/v0.2.0

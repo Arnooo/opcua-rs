@@ -322,7 +322,7 @@ json::from_json_slice::<Variant>(bytes, &opts, &ctx)?;                          
   * StatusCode is `{"Code":n,"Symbol":".."}` in 1.05, with Symbol in Verbose only and Good as
     `{}`. In Reversible it is a number.
   * QualifiedName is `"Name"`, `"nsu=<uri>;Name"` or `"<ns>:Name"` in 1.05, and
-    `{"Name","Uri"}` in 1.04.
+    `{"Name","Uri"}` in 1.04. A name of namespace 0 that looks prefixed is written `"0:<name>"`.
   * LocalizedText is `{"Locale","Text"}`, or the text only in NonReversible.
   * ExpandedNodeId is `svu=<server uri>;` (or `svr=<index>;` when the URI is unknown) followed
     by the `nsu=` form.
