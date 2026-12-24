@@ -176,6 +176,9 @@ fails, values are lost, logged and counted (`HistoryManager::lost_values`).
 optional age limit; the oldest values are dropped first. An insertion older than everything kept
 by a full store answers `BadOutOfRange`.
 
+By default `SqliteHistory` keeps every value: set `max_values` or `max_age` when clients may write the
+history (`writable`), they could fill the disk.
+
 **`SqliteHistory`** (feature `sqlite` of `opcua-rs-history`, `history-sqlite` of the server and of
 the facade): SQLite is compiled in (public domain; rusqlite is MIT). The feature needs **Rust
 1.89**, the requirement of the first rusqlite release (0.41) with a SQLite free of RUSTSEC-2026-0459;

@@ -222,7 +222,9 @@ space lock. Server code must never take the address space lock while holding one
 | `max_nodes_per_read` / `write` | 10 000 | `BadTooManyOperations` (empty → `BadNothingToDo`) |
 | `max_nodes_per_browse` / `method_call` / `translate_browse_paths` / `register_nodes` | 1000 | `BadTooManyOperations` |
 | `max_nodes_per_node_management` | 1000 | `BadTooManyOperations` |
-| `max_total_request_memory` | 512 MiB (server-wide) | `BadOutOfMemory` |
+| `max_total_request_memory` | 512 MiB (server-wide, responses above 64 KiB included) | `BadOutOfMemory` |
+| `max_response_size` | 64 MiB (approximate size in memory) | `BadResponseTooLarge` |
+| `max_session_memory` | 256 MiB (server-wide): queued values, messages for Republish, browse continuation points | queues shortened (overflow bit), large values replaced by `BadOutOfMemory`, no Republish, `BadNoContinuationPoints` |
 | `max_aggregate_values_per_item` | 10 000 | samples dropped, result uncertain and partial |
 | `max_aggregate_memory` | 64 MiB (server-wide) | same |
 | `max_request_size` | 16 MiB | transport `MaxMessageSize` |

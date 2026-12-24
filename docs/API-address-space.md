@@ -231,6 +231,10 @@ let results: Vec<StatusCode> = space.delete_references(&items, &ctx);
 The RoleSet, the roles and their properties can only be changed by SecurityAdmin (AddNodes,
 AddReferences, DeleteNodes, DeleteReferences).
 
+An inverse reference needs the permission on its target too, and the children deleted with a node need
+the DeleteNode permission as well. Members cannot be added to the types of namespace 0. From
+1 000 000 nodes (`set_client_node_limit`), AddNodes answers `BadResourceUnavailable`.
+
 Default policy: when no RolePermissions apply, AddNode / DeleteNode / AddReference /
 RemoveReference are granted to the ConfigureAdmin and SecurityAdmin roles only (and so to
 administrators): anonymous and plain authenticated users get `BadUserAccessDenied`.
