@@ -589,7 +589,8 @@ async fn close_during_a_reconnection() {
         let mut events = session.state_events();
         cut.notify_waiters();
         tokio::time::sleep(Duration::from_millis(delay)).await;
-        session.close().await.unwrap();
+        // an error when the cut was not noticed yet: the server does not receive the request
+        let _ = session.close().await;
         tokio::time::sleep(Duration::from_millis(150)).await;
         let mut closed = false;
         while let Ok(event) = events.try_recv() {
