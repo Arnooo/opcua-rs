@@ -7,10 +7,11 @@ use std::sync::atomic::Ordering;
 use opcua_rs_address_space::{AccessContext, AddressSpace, CompiledEventFilter, IndexRange};
 use opcua_rs_crypto::Certificate;
 use opcua_rs_types::{
-    AttributeId, CreateMonitoredItemsRequest, CreateMonitoredItemsResponse, CreateSubscriptionRequest,
-    CreateSubscriptionResponse, DataTypeId, DataValue, DateTime, DeleteMonitoredItemsRequest,
-    DeleteMonitoredItemsResponse, DeleteSubscriptionsRequest, DeleteSubscriptionsResponse, DiagnosticInfo,
-    ExtensionObject, ModifyMonitoredItemsRequest, ModifyMonitoredItemsResponse, ModifySubscriptionRequest,
+    AttributeId, BinaryEncode, CreateMonitoredItemsRequest, CreateMonitoredItemsResponse,
+    CreateSubscriptionRequest, CreateSubscriptionResponse, DataTypeId, DataValue, DateTime,
+    DeleteMonitoredItemsRequest, DeleteMonitoredItemsResponse, DeleteSubscriptionsRequest,
+    DeleteSubscriptionsResponse, DiagnosticInfo, ExtensionObject, MemoryReservation,
+    ModifyMonitoredItemsRequest, ModifyMonitoredItemsResponse, ModifySubscriptionRequest,
     ModifySubscriptionResponse, MonitoredItemCreateRequest, MonitoredItemCreateResult,
     MonitoredItemModifyResult, MonitoringMode, MonitoringParameters, NodeClass, NodeId, NotificationMessage,
     PublishRequest, QualifiedName, Range, ReferenceTypeId, RepublishRequest, RepublishResponse,
@@ -32,6 +33,9 @@ use crate::subscription::item::{ItemFilter, ItemSource, MonitoredItem, parse_fil
 use crate::subscription::{
     PendingPublish, Subscription, SubscriptionParams, WatchRegistration, next_generation,
 };
+
+/// Items prepared per lock acquisition: compiling an event filter may take some ms.
+const LOCK_BATCH: usize = 16;
 
 // ------------------------------------------------------------------ subscriptions
 
@@ -357,7 +361,8 @@ pub(crate) async fn publish(
         sender: conn.sender.clone(),
     };
     if let Some((id, message)) = subs.queue.pop_ready() {
-        pending.deliver(id, Vec::new(), false, message).await;
+        let none = MemoryReservation::none();
+        pending.deliver(id, Vec::new(), false, message, none).await;
         return None;
     }
     if subs.count() == 0 {
@@ -469,6 +474,8 @@ struct NewItem {
     event: Option<Box<EventItem>>,
     aggregate: Option<Box<AggregateItem>>,
     filter_result: ExtensionObject,
+    /// Of the initial value, until the item exists.
+    memory: MemoryReservation,
 }
 
 /// Filter of an item that does not report events: a data change filter, or the state of an
@@ -550,6 +557,7 @@ fn prepare_item(
             event: Some(Box::new(EventItem::new(filter, space.last_event_sequence()))),
             aggregate: None,
             filter_result,
+            memory: MemoryReservation::none(),
         });
     }
     let range_str = index_range(&rv.index_range);
@@ -574,6 +582,11 @@ fn prepare_item(
     ) {
         return Err(status.into());
     }
+    let memory = inner
+        .env
+        .session_memory
+        .try_reserve(initial.byte_len())
+        .map_err(|_| StatusCode::BAD_OUT_OF_MEMORY)?;
     let sampling = revise_sampling(
         inner,
         r.requested_parameters.sampling_interval,
@@ -606,6 +619,7 @@ fn prepare_item(
         event: None,
         aggregate,
         filter_result,
+        memory,
     })
 }
 
@@ -643,13 +657,15 @@ pub(crate) fn create_monitored_items(
         .iter()
         .any(|i| i.item_to_monitor.attribute_id == AttributeId::EventNotifier.as_u32())
         .then(|| events::subscribe(&sub, &inner.env));
-    let prepared: Vec<Result<NewItem, Refused>> = {
+    let mut prepared: Vec<Result<NewItem, Refused>> = Vec::with_capacity(items.len());
+    for batch in items.chunks(LOCK_BATCH) {
         let space = inner.address_space.read();
-        items
-            .iter()
-            .map(|i| prepare_item(inner, &space, &ctx, i, publishing_ms))
-            .collect()
-    };
+        prepared.extend(
+            batch
+                .iter()
+                .map(|i| prepare_item(inner, &space, &ctx, i, publishing_ms)),
+        );
+    }
     let ok_count = prepared.iter().filter(|p| p.is_ok()).count();
     let mut reserved = inner
         .metrics
@@ -717,11 +733,13 @@ pub(crate) fn create_monitored_items(
                 queue_size,
                 discard_oldest: params.discard_oldest,
                 last_value: None,
+                memory: inner.env.session_memory.try_reserve(0).unwrap_or_default(),
                 generation,
                 links: Vec::new(),
                 event: new.event,
                 aggregate: new.aggregate,
             };
+            drop(new.memory);
             if !is_event {
                 item.on_sample(new.initial);
             }
@@ -833,13 +851,14 @@ pub(crate) fn modify_monitored_items(
     };
     let mut event_filters: HashMap<usize, _> = HashMap::new();
     let filters: Vec<Option<Result<(f64, DataFilter), StatusCode>>> = {
-        let space = inner.address_space.read();
         for (i, (t, m)) in targets.iter().zip(items).enumerate() {
             if matches!(t, Some((_, AttributeId::EventNotifier))) {
                 let filter = &m.requested_parameters.filter;
+                let space = inner.address_space.read();
                 event_filters.insert(i, events::compile_filter(&space, filter, &inner.decoding));
             }
         }
+        let space = inner.address_space.read();
         targets
             .into_iter()
             .zip(items)
@@ -994,7 +1013,7 @@ pub(crate) fn set_monitoring_mode(
                     item.mode = mode;
                     if mode == MonitoringMode::Disabled {
                         item.clear_queue();
-                        item.last_value = None;
+                        item.forget_last();
                     } else if was_disabled && item.event.is_none() {
                         reenabled.push((
                             item.id,

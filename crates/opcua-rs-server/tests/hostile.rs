@@ -593,3 +593,67 @@ async fn translating_paths_is_bounded() {
     assert_eq!(results[0].status_code, StatusCode::GOOD);
     assert_eq!(results[99].status_code, StatusCode::BAD_TOO_MANY_MATCHES);
 }
+
+/// Queues of 1000 values in 100 000 items, or a large value in each of them: what the server keeps
+/// for the sessions has a limit, and is released with them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn memory_of_the_sessions_is_bounded() {
+    let limit = 20 << 20;
+    let s = start_with(|b| {
+        b.allow_anonymous(true).limits(ServerLimits {
+            max_session_memory: limit,
+            ..Default::default()
+        })
+    })
+    .await;
+    let c = activated(&s).await;
+    let sub = c.create_subscription(50.0, 1000, 10).await.subscription_id;
+    let create = CreateMonitoredItemsRequest {
+        request_header: c.header(),
+        subscription_id: sub,
+        timestamps_to_return: TimestampsToReturn::Both,
+        items_to_create: Some(vec![
+            MonitoredItemCreateRequest {
+                item_to_monitor: ReadValueId::value_of(large_value()),
+                monitoring_mode: MonitoringMode::Reporting,
+                requested_parameters: MonitoringParameters {
+                    client_handle: 7,
+                    queue_size: 1000,
+                    ..Default::default()
+                },
+            };
+            100
+        ]),
+    };
+    let ServiceResponse::CreateMonitoredItems(r) = c.send(create).await else {
+        panic!("no response")
+    };
+    let results = r.results.unwrap();
+    let created = results.iter().filter(|r| r.status_code.is_good()).count();
+    assert!(created > 0 && created < 100, "{created}");
+    assert!(
+        results
+            .iter()
+            .all(|r| r.status_code.is_good() || r.status_code == StatusCode::BAD_OUT_OF_MEMORY)
+    );
+    let (used, max) = s.handle.session_memory();
+    assert!(used > limit / 2 && used <= max, "{used}");
+    // the other clients still get their (small) values
+    let other = activated(&s).await;
+    let sub = other.create_subscription(50.0, 1000, 10).await.subscription_id;
+    let item = other.monitor(sub, &s.nodes.double, 1, 50.0, 10, ExtensionObject::null());
+    assert!(item.await.status_code.is_good());
+    let values = other.collect(1, 1, Duration::from_secs(5)).await;
+    assert!(double(&values[0]).abs() < f64::EPSILON);
+    let values = c.collect(7, created, Duration::from_secs(5)).await;
+    assert_eq!(values.len(), created);
+    for c in [&c, &other] {
+        let close = CloseSessionRequest {
+            request_header: c.header(),
+            delete_subscriptions: true,
+        };
+        c.send(close).await;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(s.handle.session_memory().0, 0);
+}

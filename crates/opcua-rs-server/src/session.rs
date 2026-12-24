@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 use opcua_rs_address_space::{AccessContext, RoleClaims, SessionScope};
 use opcua_rs_crypto::Certificate;
 use opcua_rs_secure_channel::{MessageSecurityMode, SecurityPolicy};
-use opcua_rs_types::{ApplicationDescription, DateTime, NodeId, ReferenceDescription, StatusCode, UaString};
+use opcua_rs_types::{
+    ApplicationDescription, DateTime, MemoryReservation, NodeId, ReferenceDescription, StatusCode, UaString,
+};
 use parking_lot::{Mutex, RwLock};
 
 use crate::auth::SessionIdentity;
@@ -55,6 +57,8 @@ pub(crate) struct ContinuationPoint {
     pub id: Vec<u8>,
     pub remaining: VecDeque<ReferenceDescription>,
     pub max: usize,
+    /// Memory of `remaining`.
+    pub memory: MemoryReservation,
 }
 
 /// An OPC UA session.

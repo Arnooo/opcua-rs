@@ -473,6 +473,7 @@ impl Server {
             limits: config.limits.clone(),
             metrics: metrics.clone(),
             aggregate_memory: MemoryBudget::new(config.limits.max_aggregate_memory),
+            session_memory: MemoryBudget::new(config.limits.max_session_memory),
         });
         let inner = Arc::new(ServerInner {
             address_space,
@@ -646,6 +647,13 @@ impl ServerHandle {
     /// ([`ServerLimits::max_total_request_memory`]; `None` = no limit).
     pub fn request_memory(&self) -> Option<(usize, usize)> {
         self.inner.memory.as_ref().map(|m| (m.used(), m.limit()))
+    }
+
+    /// Memory kept for the sessions (queued values, messages for Republish, continuation points),
+    /// and its limit ([`ServerLimits::max_session_memory`]).
+    pub fn session_memory(&self) -> (usize, usize) {
+        let m = &self.inner.env.session_memory;
+        (m.used(), m.limit())
     }
 
     /// The server certificate at startup. See [`current_certificate`](Self::current_certificate)

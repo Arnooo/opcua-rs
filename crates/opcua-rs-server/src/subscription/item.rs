@@ -4,9 +4,10 @@ use std::collections::VecDeque;
 
 use opcua_rs_address_space::IndexRange;
 use opcua_rs_types::{
-    ArrayValues, AttributeId, DataChangeFilter, DataChangeTrigger, DataValue, DateTime, DecodingOptions,
-    EventFieldList, ExtensionObject, MonitoredItemNotification, MonitoringMode, NodeId, QualifiedName, Range,
-    StatusCode, TimestampsToReturn, UaString, UaStructure, Variant,
+    ArrayValues, AttributeId, BinaryEncode, DataChangeFilter, DataChangeTrigger, DataValue, DateTime,
+    DecodingOptions, EventFieldList, ExtensionObject, MemoryReservation, MonitoredItemNotification,
+    MonitoringMode, NodeId, QualifiedName, Range, StatusCode, TimestampsToReturn, UaString, UaStructure,
+    Variant,
 };
 
 use super::aggregate::AggregateItem;
@@ -201,11 +202,14 @@ pub(crate) struct MonitoredItem {
     pub sampling_interval: f64,
     pub source: ItemSource,
     pub filter: ItemFilter,
-    pub queue: VecDeque<DataValue>,
+    /// Values, and what each one takes of `memory`.
+    pub queue: VecDeque<(DataValue, usize)>,
     pub queue_size: usize,
     pub discard_oldest: bool,
     /// Last sampled value (range applied, both timestamps), compared by the filter.
-    pub last_value: Option<DataValue>,
+    pub last_value: Option<(DataValue, usize)>,
+    /// Memory of `queue` and `last_value`.
+    pub memory: MemoryReservation,
     /// Changes when the watch registration must be dropped (deleted / re-created).
     pub generation: u64,
     /// Items reported when this item reports (SetTriggering).
@@ -224,12 +228,38 @@ pub(crate) struct Notifications {
     pub events: Vec<EventFieldList>,
     /// Number of event fields.
     fields: usize,
+    /// Approximate size.
+    pub bytes: usize,
+}
+
+/// Size of the values from which a message is considered full: the others go in the next one.
+const MAX_BYTES_PER_MESSAGE: usize = 8 * 1024 * 1024;
+/// Values up to this size are kept even when the memory for the sessions is exhausted, one per item
+/// for the comparisons and one to report.
+const SMALL_VALUE: usize = 256;
+
+fn size_of(dv: &DataValue) -> usize {
+    std::mem::size_of::<DataValue>().saturating_add(dv.byte_len())
+}
+
+/// What replaces a value that cannot be kept.
+fn without_value(dv: &DataValue) -> DataValue {
+    DataValue {
+        value: None,
+        status: Some(StatusCode::BAD_OUT_OF_MEMORY),
+        source_timestamp: dv.source_timestamp,
+        source_picoseconds: dv.source_picoseconds,
+        server_timestamp: dv.server_timestamp,
+        server_picoseconds: dv.server_picoseconds,
+    }
 }
 
 impl Notifications {
     /// `true` when nothing can be added to a message of `max` notifications.
     pub fn is_full(&self, max: usize) -> bool {
-        self.data.len() + self.events.len() >= max || self.fields >= MAX_FIELDS_PER_MESSAGE
+        self.data.len() + self.events.len() >= max
+            || self.fields >= MAX_FIELDS_PER_MESSAGE
+            || self.bytes >= MAX_BYTES_PER_MESSAGE
     }
 }
 
@@ -243,23 +273,60 @@ impl MonitoredItem {
             a.push(dv);
             return;
         }
-        if let Some(last) = &self.last_value
+        if let Some((last, _)) = &self.last_value
             && !self.passes(last, &dv)
         {
             return;
         }
-        self.last_value = Some(dv.clone());
+        self.report(dv);
+    }
+
+    /// Remembers a value and queues it.
+    fn report(&mut self, dv: DataValue) {
+        self.forget_last();
+        let size = size_of(&dv);
+        let (dv, charged) = if size <= SMALL_VALUE {
+            (dv, 0)
+        } else if self.memory.grow(size).is_ok() {
+            (dv, size)
+        } else {
+            (without_value(&dv), 0)
+        };
+        self.last_value = Some((dv.clone(), charged));
         let ttr = self.timestamps;
         self.enqueue(filter_timestamps(dv, ttr));
+    }
+
+    /// Forgets the last value: the next sample is reported whatever its value.
+    pub fn forget_last(&mut self) {
+        if let Some((_, charged)) = self.last_value.take() {
+            self.memory.shrink(charged);
+        }
+    }
+
+    /// Drops the queued values.
+    pub fn clear_values(&mut self) {
+        while self.discard(true).is_some() {}
+    }
+
+    /// Takes the first (or last) queued value out.
+    fn discard(&mut self, first: bool) -> Option<(DataValue, usize)> {
+        let removed = if first {
+            self.queue.pop_front()
+        } else {
+            self.queue.pop_back()
+        };
+        if let Some((_, charged)) = &removed {
+            self.memory.shrink(*charged);
+        }
+        removed
     }
 
     /// Queues the aggregates of the intervals that ended before `now`.
     pub fn close_intervals(&mut self, now: DateTime) {
         let Some(a) = &mut self.aggregate else { return };
         for dv in a.close(now, self.queue_size) {
-            self.last_value = Some(dv.clone());
-            let ttr = self.timestamps;
-            self.enqueue(filter_timestamps(dv, ttr));
+            self.report(dv);
         }
     }
 
@@ -268,7 +335,7 @@ impl MonitoredItem {
         self.filter = filter;
         if self.aggregate.is_some() != aggregate.is_some() {
             // a sample is not comparable to a result
-            self.last_value = None;
+            self.forget_last();
         }
         let old = std::mem::replace(&mut self.aggregate, aggregate);
         if let (Some(old), Some(new)) = (old, &mut self.aggregate) {
@@ -285,7 +352,7 @@ impl MonitoredItem {
 
     /// Queues the last value again (ResendData, initial value after re-enabling).
     pub fn resend_last(&mut self) {
-        if let Some(dv) = self.last_value.clone() {
+        if let Some((dv, _)) = self.last_value.clone() {
             let ttr = self.timestamps;
             self.enqueue(filter_timestamps(dv, ttr));
         }
@@ -311,22 +378,33 @@ impl MonitoredItem {
 
     fn enqueue(&mut self, mut dv: DataValue) {
         if self.queue_size <= 1 {
-            self.queue.clear();
-            self.queue.push_back(dv);
-            return;
+            self.clear_values();
+        } else if self.queue.len() >= self.queue_size {
+            self.overflow(&mut dv);
         }
-        if self.queue.len() >= self.queue_size {
-            if self.discard_oldest {
-                self.queue.pop_front();
-                if let Some(front) = self.queue.front_mut() {
-                    set_overflow(front);
+        // the memory for the sessions is exhausted: as when the queue is full
+        let size = size_of(&dv);
+        let mut charged = size;
+        while self.memory.grow(size).is_err() {
+            if self.queue.is_empty() {
+                charged = 0;
+                if size > SMALL_VALUE {
+                    dv = without_value(&dv);
                 }
-            } else {
-                self.queue.pop_back();
-                set_overflow(&mut dv);
+                break;
             }
+            self.overflow(&mut dv);
         }
-        self.queue.push_back(dv);
+        self.queue.push_back((dv, charged));
+    }
+
+    /// Discards a queued value to make room for `dv`.
+    fn overflow(&mut self, dv: &mut DataValue) {
+        self.discard(self.discard_oldest);
+        match self.queue.front_mut() {
+            Some((front, _)) if self.discard_oldest => set_overflow(front),
+            _ => set_overflow(dv),
+        }
     }
 
     /// Changes the queue size, keeping the newest (discardOldest) or oldest values.
@@ -336,11 +414,7 @@ impl MonitoredItem {
             e.truncate(self.queue_size, self.discard_oldest);
         }
         while self.queue.len() > self.queue_size {
-            if self.discard_oldest {
-                self.queue.pop_front();
-            } else {
-                self.queue.pop_back();
-            }
+            self.discard(self.discard_oldest);
         }
     }
 
@@ -351,7 +425,7 @@ impl MonitoredItem {
 
     /// Drops the queued values and events (disabled item).
     pub fn clear_queue(&mut self) {
-        self.queue.clear();
+        self.clear_values();
         self.forget_samples();
         if let Some(e) = &mut self.event {
             e.clear();
@@ -368,13 +442,15 @@ impl MonitoredItem {
                 break;
             };
             out.fields += fields.event_fields.as_ref().map_or(0, Vec::len);
+            out.bytes = out.bytes.saturating_add(fields.byte_len());
             out.events.push(fields);
             n += 1;
         }
         while !out.is_full(max) {
-            let Some(value) = self.queue.pop_front() else {
+            let Some((value, _)) = self.discard(true) else {
                 break;
             };
+            out.bytes = out.bytes.saturating_add(size_of(&value));
             out.data.push(MonitoredItemNotification {
                 client_handle: self.client_handle,
                 value,
@@ -428,6 +504,7 @@ mod tests {
             source: ItemSource::Watch,
             filter: ItemFilter::default(),
             queue: VecDeque::new(),
+            memory: MemoryReservation::none(),
             queue_size,
             discard_oldest,
             last_value: None,
@@ -444,7 +521,7 @@ mod tests {
         for i in 0..5 {
             it.on_sample(DataValue::new(f64::from(i)));
         }
-        let v: Vec<_> = it.queue.iter().map(|d| d.value.clone()).collect();
+        let v: Vec<_> = it.queue.iter().map(|(d, _)| d.value.clone()).collect();
         assert_eq!(
             v,
             vec![
@@ -453,8 +530,8 @@ mod tests {
                 Some(Variant::Double(4.0))
             ]
         );
-        assert_eq!(it.queue[0].status().bits() & OVERFLOW_BITS, OVERFLOW_BITS);
-        assert_eq!(it.queue[1].status().bits(), 0);
+        assert_eq!(it.queue[0].0.status().bits() & OVERFLOW_BITS, OVERFLOW_BITS);
+        assert_eq!(it.queue[1].0.status().bits(), 0);
     }
 
     #[test]
@@ -463,9 +540,9 @@ mod tests {
         for i in 0..4 {
             it.on_sample(DataValue::new(f64::from(i)));
         }
-        assert_eq!(it.queue[0].value, Some(Variant::Double(0.0)));
-        assert_eq!(it.queue[1].value, Some(Variant::Double(3.0)));
-        assert_eq!(it.queue[1].status().bits() & OVERFLOW_BITS, OVERFLOW_BITS);
+        assert_eq!(it.queue[0].0.value, Some(Variant::Double(0.0)));
+        assert_eq!(it.queue[1].0.value, Some(Variant::Double(3.0)));
+        assert_eq!(it.queue[1].0.status().bits() & OVERFLOW_BITS, OVERFLOW_BITS);
     }
 
     #[test]
@@ -475,7 +552,7 @@ mod tests {
         for v in [0.0, 0.5, 1.0, 1.5, 2.1, -5.0] {
             it.on_sample(DataValue::new(v));
         }
-        let v: Vec<_> = it.queue.iter().map(|d| d.value.clone()).collect();
+        let v: Vec<_> = it.queue.iter().map(|(d, _)| d.value.clone()).collect();
         assert_eq!(
             v,
             vec![
@@ -502,5 +579,61 @@ mod tests {
         it.on_sample(DataValue::new(1i32));
         it.on_sample(DataValue::new(1i32));
         assert_eq!(it.queue.len(), 1);
+    }
+
+    fn budgeted(limit: usize) -> (MonitoredItem, std::sync::Arc<opcua_rs_types::MemoryBudget>) {
+        let budget = opcua_rs_types::MemoryBudget::new(limit);
+        let mut it = item(1000, true);
+        it.memory = budget.try_reserve(0).unwrap();
+        (it, budget)
+    }
+
+    /// Without memory left, the queue is shortened: the newest values stay.
+    #[test]
+    fn queue_within_the_memory_budget() {
+        let (mut it, budget) = budgeted(2_000);
+        for i in 0..1000 {
+            it.on_sample(DataValue::new(f64::from(i)));
+        }
+        assert!(it.queue.len() < 25, "{}", it.queue.len());
+        assert_eq!(it.queue.back().unwrap().0.value, Some(Variant::Double(999.0)));
+        assert_eq!(it.queue[0].0.status().bits() & OVERFLOW_BITS, OVERFLOW_BITS);
+        assert!(budget.used() <= budget.limit());
+        let mut out = Notifications::default();
+        it.drain_into(&mut out, usize::MAX);
+        assert_eq!(budget.used(), 0);
+        it.on_sample(DataValue::new(1.0));
+        drop(it);
+        assert_eq!(budget.used(), 0);
+    }
+
+    #[test]
+    fn large_value_without_memory() {
+        let (mut it, budget) = budgeted(2_000);
+        let large = |b: u8| DataValue::new(Variant::ByteString(vec![b; 5_000].into()));
+        for i in 0..5 {
+            it.on_sample(large(i));
+        }
+        let refused = |d: &DataValue| d.value.is_none() && d.status().code() == StatusCode::BAD_OUT_OF_MEMORY;
+        assert!(!it.queue.is_empty() && it.queue.iter().all(|(d, _)| refused(d)));
+        assert!(budget.used() < 1_000);
+        // small values are still reported when others use all the memory
+        it.clear_values();
+        let _others = budget.try_reserve(budget.available()).unwrap();
+        it.on_sample(DataValue::new(3.0));
+        it.on_sample(DataValue::new(4.0));
+        assert_eq!(it.queue.len(), 1);
+        assert_eq!(it.queue[0].0.value, Some(Variant::Double(4.0)));
+    }
+
+    #[test]
+    fn large_messages_are_split() {
+        let mut it = item(10, true);
+        for i in 0..4 {
+            it.on_sample(DataValue::new(Variant::ByteString(vec![i; 5 << 20].into())));
+        }
+        let mut out = Notifications::default();
+        assert_eq!(it.drain_into(&mut out, usize::MAX), 2);
+        assert!(it.has_queued());
     }
 }

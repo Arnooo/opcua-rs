@@ -29,8 +29,9 @@ use opcua_rs_address_space::{AccessContext, AddressSpace, EventReceiver};
 use opcua_rs_secure_channel::ResponseSender;
 use opcua_rs_types::{
     AttributeId, DataChangeNotification, DataValue, DateTime, DiagnosticInfo, EventNotificationList,
-    ExtensionObject, MemoryBudget, MonitoringMode, NotificationMessage, PublishResponse, ReadValueId,
-    ResponseHeader, ServiceFault, ServiceResponse, StatusChangeNotification, StatusCode, TimestampsToReturn,
+    ExtensionObject, MemoryBudget, MemoryReservation, MonitoringMode, NotificationMessage, PublishResponse,
+    ReadValueId, ResponseHeader, ServiceFault, ServiceResponse, StatusChangeNotification, StatusCode,
+    TimestampsToReturn,
 };
 use parking_lot::{Mutex, RwLock};
 use tokio::sync::{Notify, watch};
@@ -50,6 +51,8 @@ pub(crate) struct SubscriptionEnv {
     pub metrics: Arc<Metrics>,
     /// Raw values of the items with an aggregate filter.
     pub aggregate_memory: Arc<MemoryBudget>,
+    /// What is kept for the sessions: queued values, messages for Republish, browse results.
+    pub session_memory: Arc<MemoryBudget>,
 }
 
 // ------------------------------------------------------------------ publish queue
@@ -85,6 +88,7 @@ impl PendingPublish {
         available: Vec<u32>,
         more_notifications: bool,
         message: NotificationMessage,
+        reservation: MemoryReservation,
     ) {
         let response = PublishResponse {
             response_header: ResponseHeader::for_handle(self.request_handle, StatusCode::GOOD),
@@ -95,7 +99,11 @@ impl PendingPublish {
             results: self.results,
             diagnostic_infos: None,
         };
-        if self.sender.send(self.request_id, response.into()).await.is_err() {
+        let sent = self
+            .sender
+            .send_reserved(self.request_id, response.into(), reservation)
+            .await;
+        if sent.is_err() {
             tracing::debug!(subscription_id, "publish response lost: channel closed");
         }
     }
@@ -308,7 +316,8 @@ impl SessionSubscriptions {
                 self.queue.inner.lock().ready.push_front((id, msg));
                 return;
             };
-            p.deliver(id, Vec::new(), false, msg).await;
+            p.deliver(id, Vec::new(), false, msg, MemoryReservation::none())
+                .await;
         }
     }
 }
@@ -400,7 +409,8 @@ pub(crate) struct SubState {
     pub items: HashMap<u32, MonitoredItem>,
     pub next_item_id: u32,
     seq: u32,
-    retransmission: VecDeque<NotificationMessage>,
+    retransmission: VecDeque<(NotificationMessage, MemoryReservation)>,
+    session_memory: Arc<MemoryBudget>,
     keep_alive_counter: u32,
     lifetime_counter: u32,
     late: bool,
@@ -425,7 +435,10 @@ impl SubState {
     }
 
     fn available(&self) -> Vec<u32> {
-        self.retransmission.iter().map(|m| m.sequence_number).collect()
+        self.retransmission
+            .iter()
+            .map(|(m, _)| m.sequence_number)
+            .collect()
     }
 
     fn has_notifications(&self) -> bool {
@@ -490,6 +503,7 @@ impl SubState {
     }
 
     fn data_message(&mut self, notifications: Notifications) -> NotificationMessage {
+        let bytes = notifications.bytes;
         let mut data = Vec::new();
         if !notifications.data.is_empty() {
             data.push(ExtensionObject::from_value(DataChangeNotification {
@@ -507,9 +521,19 @@ impl SubState {
             publish_time: DateTime::now(),
             notification_data: Some(data),
         };
-        self.retransmission.push_back(message.clone());
-        while self.retransmission.len() > self.max_retransmission.max(1) {
+        while self.retransmission.len() >= self.max_retransmission.max(1) {
             self.retransmission.pop_front();
+        }
+        // without memory left, the oldest messages are not kept any more, then none
+        let memory = loop {
+            match self.session_memory.try_reserve(bytes) {
+                Ok(m) => break Some(m),
+                Err(_) if self.retransmission.pop_front().is_some() => {}
+                Err(_) => break None,
+            }
+        };
+        if let Some(memory) = memory {
+            self.retransmission.push_back((message.clone(), memory));
         }
         message
     }
@@ -524,7 +548,11 @@ impl SubState {
 
     /// Acknowledges a notification message.
     pub fn acknowledge(&mut self, seq: u32) -> StatusCode {
-        match self.retransmission.iter().position(|m| m.sequence_number == seq) {
+        match self
+            .retransmission
+            .iter()
+            .position(|(m, _)| m.sequence_number == seq)
+        {
             Some(pos) => {
                 self.retransmission.remove(pos);
                 StatusCode::GOOD
@@ -540,8 +568,8 @@ impl SubState {
     pub fn republish(&self, seq: u32) -> Option<NotificationMessage> {
         self.retransmission
             .iter()
-            .find(|m| m.sequence_number == seq)
-            .cloned()
+            .find(|(m, _)| m.sequence_number == seq)
+            .map(|(m, _)| m.clone())
     }
 
     /// Takes publish requests and builds the messages to send now. `force` sends a
@@ -555,12 +583,18 @@ impl SubState {
                     break;
                 };
                 let (notifications, more) = self.collect();
+                // sent anyway: it was accounted for in the queues until now
+                let reservation = self
+                    .session_memory
+                    .try_reserve(notifications.bytes)
+                    .unwrap_or_default();
                 let message = self.data_message(notifications);
                 out.push(Outgoing {
                     request: req,
                     available: self.available(),
                     more,
                     message,
+                    reservation,
                 });
                 self.late = false;
                 self.keep_alive_counter = 0;
@@ -582,6 +616,7 @@ impl SubState {
                         available: self.available(),
                         more: false,
                         message: self.keep_alive_message(),
+                        reservation: MemoryReservation::none(),
                     });
                     self.keep_alive_counter = 0;
                     self.lifetime_counter = 0;
@@ -600,6 +635,7 @@ struct Outgoing {
     available: Vec<u32>,
     more: bool,
     message: NotificationMessage,
+    reservation: MemoryReservation,
 }
 
 /// A subscription and its task handle.
@@ -639,6 +675,7 @@ impl Subscription {
                 next_item_id: 1,
                 seq: 1,
                 retransmission: VecDeque::new(),
+                session_memory: env.session_memory.clone(),
                 // the first publishing cycle sends a keep-alive when there is no data
                 keep_alive_counter: params.max_keep_alive_count.saturating_sub(1),
                 lifetime_counter: 0,
@@ -695,13 +732,13 @@ impl Subscription {
             if forget {
                 st.retransmission.clear();
                 for item in st.items.values_mut() {
-                    item.queue.clear();
-                    item.last_value = None;
+                    item.clear_values();
+                    item.forget_last();
                     item.forget_samples();
                 }
                 st.forget_events();
             }
-            let targets = st
+            let targets: Vec<_> = st
                 .items
                 .values()
                 .filter(|i| i.mode != MonitoringMode::Disabled && i.attribute != AttributeId::EventNotifier)
@@ -718,15 +755,15 @@ impl Subscription {
             (targets, epoch)
         };
         events::recheck(self, env, &access, epoch);
-        let values: Vec<(u32, u64, DataValue)> = {
-            let space = env.address_space.read();
-            let both = TimestampsToReturn::Both;
-            targets
-                .into_iter()
-                .map(|(id, g, r)| (id, g, crate::services::read_one(&space, &r, both, 0.0, &access)))
-                .collect()
-        };
-        {
+        for targets in targets.chunks(READ_BATCH) {
+            let values: Vec<(u32, u64, DataValue)> = {
+                let space = env.address_space.read();
+                let both = TimestampsToReturn::Both;
+                targets
+                    .iter()
+                    .map(|(id, g, r)| (*id, *g, crate::services::read_one(&space, r, both, 0.0, &access)))
+                    .collect()
+            };
             let mut st = self.state.lock();
             if st.access_epoch != epoch {
                 return; // changed again meanwhile: the other call samples the items
@@ -773,6 +810,9 @@ impl Subscription {
 }
 
 // ------------------------------------------------------------------ task
+
+/// Values read at once, with the lock of the address space, before they are queued.
+const READ_BATCH: usize = 64;
 
 struct Group {
     interval: Duration,
@@ -983,34 +1023,29 @@ fn sample_due(sub: &Subscription, env: &SubscriptionEnv, groups: &mut BTreeMap<u
             .collect();
         (targets, st.access.clone(), st.access_epoch)
     };
-    let values: Vec<(u32, u64, DataValue)> = {
-        let space = env.address_space.read();
-        targets
-            .into_iter()
-            .map(|(id, generation, node, attr, range, enc)| {
-                let range = (!range.is_null() && !range.as_str().is_empty()).then_some(range);
-                let dv = space.read(
-                    &node,
-                    attr,
-                    range.as_ref(),
-                    &enc,
-                    TimestampsToReturn::Both,
-                    0.0,
-                    &ctx,
-                );
-                (id, generation, dv)
-            })
-            .collect()
-    };
-    let mut st = sub.state.lock();
-    if st.access_epoch != epoch {
-        return; // read for the previous user
-    }
-    for (id, generation, dv) in values {
-        if let Some(item) = st.items.get_mut(&id)
-            && item.generation == generation
-        {
-            item.on_sample(dv);
+    for targets in targets.chunks(READ_BATCH) {
+        let values: Vec<(u32, u64, DataValue)> = {
+            let space = env.address_space.read();
+            targets
+                .iter()
+                .map(|(id, generation, node, attr, range, enc)| {
+                    let range = (!range.is_null() && !range.as_str().is_empty()).then_some(range);
+                    let both = TimestampsToReturn::Both;
+                    let dv = space.read(node, *attr, range, enc, both, 0.0, &ctx);
+                    (*id, *generation, dv)
+                })
+                .collect()
+        };
+        let mut st = sub.state.lock();
+        if st.access_epoch != epoch {
+            return; // read for the previous user
+        }
+        for (id, generation, dv) in values {
+            if let Some(item) = st.items.get_mut(&id)
+                && item.generation == generation
+            {
+                item.on_sample(dv);
+            }
         }
     }
 }
@@ -1075,7 +1110,9 @@ async fn send_all(sub: &Subscription, outgoing: Vec<Outgoing>) {
     let id = sub.id;
     for o in outgoing {
         sub.counters.count_message(&o.message);
-        o.request.deliver(id, o.available, o.more, o.message).await;
+        o.request
+            .deliver(id, o.available, o.more, o.message, o.reservation)
+            .await;
     }
 }
 

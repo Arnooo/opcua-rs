@@ -31,6 +31,11 @@ fn max_references(inner: &ServerInner, requested: u32) -> usize {
     usize::try_from(n).unwrap_or(usize::MAX)
 }
 
+/// Approximate size in memory.
+fn size_of(r: &ReferenceDescription) -> usize {
+    std::mem::size_of::<ReferenceDescription>().saturating_add(r.byte_len())
+}
+
 /// Splits the references into a first page and a continuation point.
 fn page(session: &Session, inner: &ServerInner, refs: Vec<ReferenceDescription>, max: usize) -> BrowseResult {
     if refs.len() <= max {
@@ -40,14 +45,22 @@ fn page(session: &Session, inner: &ServerInner, refs: Vec<ReferenceDescription>,
             references: Some(refs),
         };
     }
+    let none = BrowseResult {
+        status_code: StatusCode::BAD_NO_CONTINUATION_POINTS,
+        continuation_point: ByteString::null(),
+        references: None,
+    };
     let mut cps = session.continuation_points.lock();
     if cps.len() >= inner.config.limits.max_browse_continuation_points.max(1) {
-        return BrowseResult {
-            status_code: StatusCode::BAD_NO_CONTINUATION_POINTS,
-            continuation_point: ByteString::null(),
-            references: None,
-        };
+        return none;
     }
+    let Ok(memory) = inner
+        .env
+        .session_memory
+        .try_reserve(refs.iter().skip(max).map(size_of).sum())
+    else {
+        return none;
+    };
     let mut remaining: VecDeque<ReferenceDescription> = refs.into();
     let first: Vec<_> = remaining.drain(..max).collect();
     let id = random_bytes(16);
@@ -55,6 +68,7 @@ fn page(session: &Session, inner: &ServerInner, refs: Vec<ReferenceDescription>,
         id: id.clone(),
         remaining,
         max,
+        memory,
     });
     BrowseResult {
         status_code: StatusCode::GOOD,
@@ -95,12 +109,8 @@ pub(crate) fn browse(
                     references: None,
                 },
             };
-            let size = result
-                .references
-                .iter()
-                .flatten()
-                .map(|r| std::mem::size_of::<ReferenceDescription>().saturating_add(r.byte_len()));
-            let charged = memory.take(size.sum::<usize>().saturating_add(64));
+            let size: usize = result.references.iter().flatten().map(size_of).sum();
+            let charged = memory.take(size.saturating_add(64));
             results.push(result);
             if let Err(s) = charged {
                 // the client will not know these continuation points
@@ -156,6 +166,7 @@ pub(crate) fn browse_next(inner: &ServerInner, session: &Session, r: &BrowseNext
             };
             let n = c.max.min(c.remaining.len());
             let refs: Vec<_> = c.remaining.drain(..n).collect();
+            c.memory.shrink(refs.iter().map(size_of).sum());
             let continuation_point = if c.remaining.is_empty() {
                 cps.remove(pos);
                 ByteString::null()
